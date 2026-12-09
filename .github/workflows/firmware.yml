@@ -1,0 +1,116 @@
+# Baut die Funk-Scanner-Firmware und „machsdir Sensor“ (Selbstbau) für ESP32 und Heltec V3/V4 als zusammengeführte .bin-Dateien
+# für „Im Browser installieren“ (ESP Web Tools). Ergebnis: Artefakt „machsdir-firmware“ →
+# Inhalt nach public/downloads/fw/ kopieren.
+name: Firmware
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/esp32/**'
+      - 'tools/firmware/**'
+      - '.github/workflows/firmware.yml'
+
+env:
+  ESP32_CORE: '3.2.0'        # Espressif Arduino-Core
+  RADIOLIB: '7.7.1'          # RadioLib 7.x (8.x hat eine neue Schnittstelle)
+  ARDUINOJSON: '7.4.3'
+  ONEWIRE: '2.3.8'
+  DALLAS: '4.0.3'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Core und Bibliotheken
+        run: |
+          URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index --additional-urls "$URL"
+          arduino-cli core install "esp32:esp32@${ESP32_CORE}" --additional-urls "$URL"
+          arduino-cli lib install "RadioLib@${RADIOLIB}" "ArduinoJson@${ARDUINOJSON}" "OneWire@${ONEWIRE}" "DallasTemperature@${DALLAS}"
+
+      - name: ESP32 bauen
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
+            --export-binaries --output-dir out/esp32 tools/esp32/machsdir-scanner
+          ls -la out/esp32
+
+      - name: Heltec V3/V4 bauen (ESP32-S3, USB-CDC an – V4 hat natives USB)
+        run: |
+          arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" \
+            --export-binaries --output-dir out/heltec tools/esp32/machsdir-heltec
+          ls -la out/heltec
+
+      - name: Gemeinsame Dateien in die Sketches kopieren
+        run: bash tools/dev/sync-firmware.sh
+
+      - name: machsdir Sensor – ESP32-Familie
+        run: |
+          set -e
+          node() { arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node; }
+          node esp32  "esp32:esp32:esp32:PartitionScheme=huge_app"
+          node s3     "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app"
+          node s2     "esp32:esp32:esp32s2:CDCOnBoot=cdc,PartitionScheme=huge_app"
+          node c3     "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app"
+          node c6     "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app"
+          node heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC"
+
+      - name: machsdir Sensor – ESP32-P4 (vorbereitet)
+        continue-on-error: true
+        run: arduino-cli compile --fqbn esp32:esp32:esp32p4 --export-binaries --output-dir out/node-p4 tools/firmware/machsdir-node
+
+      - name: Raspberry Pi Pico (arduino-pico)
+        continue-on-error: true
+        run: |
+          set -e
+          URL=https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+          arduino-cli core update-index --additional-urls "$URL"
+          arduino-cli core install rp2040:rp2040 --additional-urls "$URL"
+          pico() { arduino-cli compile --fqbn "rp2040:rp2040:$2" --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node; }
+          pico picow  "rpipicow:flash=2097152_65536"
+          pico pico2w "rpipico2w:flash=4194304_65536"
+          pico pico   "rpipico:flash=2097152_65536"
+          pico pico2  "rpipico2:flash=4194304_65536"
+
+      - name: STM32 (STM32duino)
+        continue-on-error: true
+        run: |
+          set -e
+          URL=https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
+          arduino-cli core update-index --additional-urls "$URL"
+          arduino-cli core install STMicroelectronics:stm32 --additional-urls "$URL"
+          arduino-cli lib install "STM32duino STM32Ethernet" "STM32duino LwIP" "SSLClient" "WiFiEspAT" "STM32duino LoRaWAN" "STM32duino RTC"
+          stm() { arduino-cli compile --fqbn "STMicroelectronics:stm32:$2" --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32; }
+          stm stm32-f429zi "Nucleo_144:pnum=NUCLEO_F429ZI"
+          stm stm32-f767zi "Nucleo_144:pnum=NUCLEO_F767ZI"
+          stm stm32-wl55jc "Nucleo_64:pnum=NUCLEO_WL55JC1"
+          stm stm32-f411   "GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen"
+          stm stm32-f401   "GenF4:pnum=BLACKPILL_F401CE,usb=CDCgen"
+          stm stm32-f103   "GenF1:pnum=BLUEPILL_F103C8,usb=CDCgen"
+
+      - name: Zusammenstellen
+        run: |
+          mkdir -p fw
+          cp out/esp32/machsdir-scanner.ino.merged.bin fw/machsdir-esp32.bin
+          cp out/heltec/machsdir-heltec.ino.merged.bin fw/machsdir-heltec.bin
+          for f in esp32 s3 s2 c3 c6 p4 heltec; do
+            [ -f out/node-$f/machsdir-node.ino.merged.bin ] && cp out/node-$f/machsdir-node.ino.merged.bin fw/machsdir-node-$f.bin
+          done
+          for f in picow pico2w pico pico2; do
+            [ -f out/node-$f/machsdir-node.ino.uf2 ] && cp out/node-$f/machsdir-node.ino.uf2 fw/machsdir-node-$f.uf2
+          done
+          for f in stm32-f429zi stm32-f767zi stm32-wl55jc stm32-f411 stm32-f401 stm32-f103; do
+            [ -f out/$f/machsdir-stm32.ino.bin ] && cp out/$f/machsdir-stm32.ino.bin fw/machsdir-$f.bin
+          done
+          cp public/downloads/fw/manifest-*.json fw/
+          (cd fw && sha256sum *.bin *.uf2 > SHA256SUMS.txt 2>/dev/null; cat SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: machsdir-firmware
+          path: fw/
+          if-no-files-found: error
