@@ -107,7 +107,7 @@ static void apply(const char* json) {
     const Field& x = fields[i];
     JsonVariant v = d[x.key];
     if (v.isNull()) continue;
-    if (x.type == STR) p.putString(x.key, v.as<String>().substring(0, 1500));
+    if (x.type == STR) p.putString(x.key, v.as<String>().substring(0, 2500));
     else if (x.type == INT) p.putInt(x.key, v.as<int>());
     else p.putBool(x.key, v.as<bool>());
     n++;
@@ -130,7 +130,7 @@ static void read(Stream& in, String& buf) {
   while (in.available()) {
     char c = (char)in.read();
     if (c == '\n') line(buf);
-    else if (c != '\r' && buf.length() < 3000) buf += c;
+    else if (c != '\r' && buf.length() < 5000) buf += c;
   }
 }
 

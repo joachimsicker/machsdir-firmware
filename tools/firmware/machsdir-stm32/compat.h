@@ -134,3 +134,35 @@ static TwoWire* md_i2c(int sda, int scl, bool second) {
   return &Wire;
 #endif
 }
+
+// Kurze, zeitkritische Abschnitte (DHT22, HX711): Unterbrechungen sperren.
+#if defined(ARDUINO_ARCH_ESP32)
+static portMUX_TYPE md_mux = portMUX_INITIALIZER_UNLOCKED;
+static inline void md_lock() { portENTER_CRITICAL(&md_mux); }
+static inline void md_unlock() { portEXIT_CRITICAL(&md_mux); }
+#else
+static inline void md_lock() { noInterrupts(); }
+static inline void md_unlock() { interrupts(); }
+#endif
+#ifndef IRAM_ATTR
+#define IRAM_ATTR
+#endif
+
+// Serielle Schnittstelle für UART-Sensoren (MH-Z19, SDS011, PMS5003) auf freien Pins.
+#if defined(ARDUINO_ARCH_STM32)
+#include <SoftwareSerial.h>
+#endif
+static Stream* md_uart(int rx, int tx, uint32_t baud) {
+#if defined(ARDUINO_ARCH_ESP32)
+  Serial1.begin(baud, SERIAL_8N1, rx, tx);
+  return &Serial1;
+#elif defined(ARDUINO_ARCH_RP2040)
+  SerialPIO* s = new SerialPIO(tx, rx, 64);  // PIO: jeder Pin geht
+  s->begin(baud);
+  return s;
+#else
+  SoftwareSerial* s = new SoftwareSerial(rx, tx);
+  s->begin(baud);
+  return s;
+#endif
+}

@@ -11,6 +11,8 @@
 #include <ArduinoJson.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
+#include <VL53L0X.h>
+#include <VL53L1X.h>
 
 namespace sens {
 
@@ -25,6 +27,24 @@ struct Mods {
   bool soil = false;   int soilPin = 34; int soilDry = 2800, soilWet = 1200;
   bool ldr = false;    int ldrPin = 35;
   bool sr = false;     int trig = 5, echo = 18;
+  // Klima und Luft (I²C ohne eigene Pins)
+  bool sht = false, aht = false, b68 = false, scd = false, sgp = false;
+  bool dht = false;    int dhtPin = 4;   int dhtType = 22;
+  // UART-Sensoren (einer zur Zeit): Sensor-TX → uartRx, Sensor-RX ← uartTx
+  bool mhz = false, sds = false, pms = false;  int uartRx = 18, uartTx = 5;
+  // Energie und Wasser
+  bool ina = false;    int inaShunt = 100;  // mΩ
+  bool acs = false;    int acsPin = 34;  int acsSens = 185;  int acsZero = 0;  bool acsAc = false;
+  bool pulse = false;  int pulsePin = 26; int pulseKind = 0;  float pulsePer = 1000;  // 0 Strom, 1 Wasser, 2 Regen, 3 Zähler
+  bool leak = false;   int leakPin = 27; bool leakInv = false;
+  // Abstand, Gewicht, Bewegung
+  bool vl = false, mpu = false;
+  bool hx = false;     int hxDt = 18, hxSck = 5;  long hxOff = 0;  float hxScale = 0;  // Zählschritte pro Gramm
+  // Feinstaub, Gas, Sonstiges
+  bool mq = false;     int mqPin = 35;
+  bool tc = false, rtd = false;  int spiSck = 5, spiMiso = 18, spiMosi = 26, spiCs = 27;
+  int rtdR0 = 100, rtdRef = 430, rtdWires = 4;
+  bool tsl = false;
 };
 
 static Mods m;
@@ -35,6 +55,10 @@ static void defaults() {
   m = Mods();
   m.sda = MD_DEF[0]; m.scl = MD_DEF[1]; m.dsPin = MD_DEF[2]; m.pirPin = MD_DEF[3]; m.conPin = MD_DEF[4];
   m.soilPin = MD_DEF[5]; m.ldrPin = MD_DEF[6]; m.trig = MD_DEF[7]; m.echo = MD_DEF[8];
+  // Neue Module nutzen dieselben Standard-Pins (Boards.php: ALIAS) – einzeln umstellbar
+  m.dhtPin = MD_DEF[2]; m.leakPin = MD_DEF[3]; m.pulsePin = MD_DEF[4]; m.acsPin = MD_DEF[5]; m.mqPin = MD_DEF[6];
+  m.uartTx = m.hxSck = m.spiSck = MD_DEF[7]; m.uartRx = m.hxDt = m.spiMiso = MD_DEF[8];
+  m.spiCs = MD_DEF[3]; m.spiMosi = MD_DEF[4];
 }
 
 static void fromJson(const String& s) {
@@ -42,6 +66,8 @@ static void fromJson(const String& s) {
   if (s.length() == 0 || deserializeJson(d, s)) return;
   auto I = [&](const char* k, int& v) { if (!d[k].isNull()) v = d[k].as<int>(); };
   auto B = [&](const char* k, bool& v) { if (!d[k].isNull()) v = d[k].as<bool>(); };
+  auto L = [&](const char* k, long& v) { if (!d[k].isNull()) v = d[k].as<long>(); };
+  auto F = [&](const char* k, float& v) { if (!d[k].isNull()) v = d[k].as<float>(); };
   I("sda", m.sda); I("scl", m.scl);
   B("ds18b20", m.ds); I("ds_pin", m.dsPin);
   B("bh1750", m.bh);
@@ -51,19 +77,55 @@ static void fromJson(const String& s) {
   B("soil", m.soil); I("soil_pin", m.soilPin); I("soil_dry", m.soilDry); I("soil_wet", m.soilWet);
   B("ldr", m.ldr); I("ldr_pin", m.ldrPin);
   B("hcsr04", m.sr); I("trig", m.trig); I("echo", m.echo);
+  B("sht", m.sht); B("aht20", m.aht); B("bme680", m.b68); B("scd4x", m.scd); B("sgp", m.sgp);
+  B("dht", m.dht); I("dht_pin", m.dhtPin); I("dht_type", m.dhtType);
+  B("mhz19", m.mhz); B("sds011", m.sds); B("pms5003", m.pms); I("uart_rx", m.uartRx); I("uart_tx", m.uartTx);
+  B("ina", m.ina); I("ina_shunt", m.inaShunt);
+  B("acs712", m.acs); I("acs_pin", m.acsPin); I("acs_sens", m.acsSens); I("acs_zero", m.acsZero); B("acs_ac", m.acsAc);
+  B("pulse", m.pulse); I("pulse_pin", m.pulsePin); I("pulse_kind", m.pulseKind); F("pulse_per", m.pulsePer);
+  B("leak", m.leak); I("leak_pin", m.leakPin); B("leak_inv", m.leakInv);
+  B("vl53", m.vl); B("mpu6050", m.mpu);
+  B("hx711", m.hx); I("hx_dt", m.hxDt); I("hx_sck", m.hxSck); L("hx_off", m.hxOff); F("hx_scale", m.hxScale);
+  B("mq", m.mq); I("mq_pin", m.mqPin);
+  B("max6675", m.tc); B("max31865", m.rtd); I("spi_sck", m.spiSck); I("spi_miso", m.spiMiso); I("spi_mosi", m.spiMosi); I("spi_cs", m.spiCs);
+  I("rtd_r0", m.rtdR0); I("rtd_ref", m.rtdRef); I("rtd_wires", m.rtdWires);
+  B("tsl2591", m.tsl);
+  if (m.pulsePer <= 0) m.pulsePer = 1;
 }
 
-static void toJson(JsonObject o) {
+// all = false: nur eingeschaltete Module mit ihren Einstellungen (zum Speichern – der STM32 hat wenig Platz).
+// Fehlende Schlüssel gelten beim Laden als Standard (defaults()).
+static void toJson(JsonObject o, bool all = true) {
+  auto on = [&](const char* k, bool v) { if (all || v) o[k] = v; return all || v; };
   o["sda"] = m.sda; o["scl"] = m.scl;
-  o["ds18b20"] = m.ds; o["ds_pin"] = m.dsPin;
-  o["bh1750"] = m.bh;
-  o["bme280"] = m.bme;
-  o["pir"] = m.pir; o["pir_pin"] = m.pirPin;
-  o["contact"] = m.con; o["contact_pin"] = m.conPin; o["contact_inv"] = m.conInv;
-  o["soil"] = m.soil; o["soil_pin"] = m.soilPin; o["soil_dry"] = m.soilDry; o["soil_wet"] = m.soilWet;
-  o["ldr"] = m.ldr; o["ldr_pin"] = m.ldrPin;
-  o["hcsr04"] = m.sr; o["trig"] = m.trig; o["echo"] = m.echo;
+  if (on("ds18b20", m.ds)) o["ds_pin"] = m.dsPin;
+  on("bh1750", m.bh);
+  on("bme280", m.bme);
+  if (on("pir", m.pir)) o["pir_pin"] = m.pirPin;
+  if (on("contact", m.con)) { o["contact_pin"] = m.conPin; o["contact_inv"] = m.conInv; }
+  o["soil_dry"] = m.soilDry; o["soil_wet"] = m.soilWet;  // Kalibrierung immer behalten
+  if (on("soil", m.soil)) o["soil_pin"] = m.soilPin;
+  if (on("ldr", m.ldr)) o["ldr_pin"] = m.ldrPin;
+  if (on("hcsr04", m.sr)) { o["trig"] = m.trig; o["echo"] = m.echo; }
+  on("sht", m.sht); on("aht20", m.aht); on("bme680", m.b68); on("scd4x", m.scd); on("sgp", m.sgp);
+  if (on("dht", m.dht)) { o["dht_pin"] = m.dhtPin; o["dht_type"] = m.dhtType; }
+  bool u = on("mhz19", m.mhz) | on("sds011", m.sds) | on("pms5003", m.pms);
+  if (u) { o["uart_rx"] = m.uartRx; o["uart_tx"] = m.uartTx; }
+  if (on("ina", m.ina)) o["ina_shunt"] = m.inaShunt;
+  if (on("acs712", m.acs)) { o["acs_pin"] = m.acsPin; o["acs_sens"] = m.acsSens; o["acs_zero"] = m.acsZero; o["acs_ac"] = m.acsAc; }
+  if (on("pulse", m.pulse)) { o["pulse_pin"] = m.pulsePin; o["pulse_kind"] = m.pulseKind; o["pulse_per"] = m.pulsePer; }
+  if (on("leak", m.leak)) { o["leak_pin"] = m.leakPin; o["leak_inv"] = m.leakInv; }
+  on("vl53", m.vl); on("mpu6050", m.mpu);
+  if (on("hx711", m.hx)) { o["hx_dt"] = m.hxDt; o["hx_sck"] = m.hxSck; o["hx_off"] = m.hxOff; o["hx_scale"] = m.hxScale; }
+  if (on("mq", m.mq)) o["mq_pin"] = m.mqPin;
+  bool sp = on("max6675", m.tc) | on("max31865", m.rtd);
+  if (sp) { o["spi_sck"] = m.spiSck; o["spi_miso"] = m.spiMiso; o["spi_mosi"] = m.spiMosi; o["spi_cs"] = m.spiCs; }
+  if (all || m.rtd) { o["rtd_r0"] = m.rtdR0; o["rtd_ref"] = m.rtdRef; o["rtd_wires"] = m.rtdWires; }
+  on("tsl2591", m.tsl);
 }
+
+// Braucht das Gerät den I²C-Bus?
+static bool needI2c() { return m.bh || m.bme || m.sht || m.aht || m.b68 || m.scd || m.sgp || m.ina || m.vl || m.mpu || m.tsl; }
 
 // ---------------- I²C-Hilfen ----------------
 static bool i2cWrite(uint8_t a, uint8_t reg, uint8_t v) {
@@ -241,13 +303,637 @@ static int adcMv(int pin) {
   return (int)(s / 8);
 }
 
+// ---------------- Sensirion-Hilfen (SHT, SCD4x, SGP) ----------------
+static uint8_t crc8(const uint8_t* d, int n) {
+  uint8_t c = 0xFF;
+  for (int i = 0; i < n; i++) {
+    c ^= d[i];
+    for (int b = 0; b < 8; b++) c = (c & 0x80) ? (uint8_t)((c << 1) ^ 0x31) : (uint8_t)(c << 1);
+  }
+  return c;
+}
+static bool cmd16(uint8_t a, uint16_t c) {
+  bus->beginTransmission(a);
+  bus->write((uint8_t)(c >> 8));
+  bus->write((uint8_t)c);
+  return bus->endTransmission() == 0;
+}
+static bool rawRead(uint8_t a, uint8_t* b, size_t n) {
+  if (bus->requestFrom(a, (uint8_t)n) != n) return false;
+  for (size_t i = 0; i < n; i++) b[i] = (uint8_t)bus->read();
+  return true;
+}
+// n Wörter mit je 2 Byte + CRC lesen
+static bool words(uint8_t a, uint16_t* w, int n) {
+  uint8_t b[18];
+  if (n > 6 || !rawRead(a, b, n * 3)) return false;
+  for (int i = 0; i < n; i++) {
+    if (crc8(b + i * 3, 2) != b[i * 3 + 2]) return false;
+    w[i] = ((uint16_t)b[i * 3] << 8) | b[i * 3 + 1];
+  }
+  return true;
+}
+static bool reg16(uint8_t a, uint8_t reg, uint16_t& v) {
+  uint8_t b[2];
+  if (!i2cRead(a, reg, b, 2)) return false;
+  v = ((uint16_t)b[0] << 8) | b[1];
+  return true;
+}
+static bool wreg16(uint8_t a, uint8_t reg, uint16_t v) {
+  bus->beginTransmission(a);
+  bus->write(reg);
+  bus->write((uint8_t)(v >> 8));
+  bus->write((uint8_t)v);
+  return bus->endTransmission() == 0;
+}
+
+// ---------------- SHT3x / SHT4x ----------------
+static uint8_t shtAddr = 0;
+static bool sht4 = false;
+static void shtBegin() {
+  for (uint8_t a : {(uint8_t)0x44, (uint8_t)0x45, (uint8_t)0x46}) {
+    if (!present(a)) continue;
+    uint16_t w[2];
+    if (cmd16(a, 0xF32D)) {  // SHT3x: Status lesen (1 Wort)
+      delay(2);
+      if (words(a, w, 1)) { shtAddr = a; sht4 = false; return; }
+    }
+    bus->beginTransmission(a);  // SHT4x: Seriennummer (2 Wörter)
+    bus->write(0x89);
+    if (bus->endTransmission() == 0) {
+      delay(2);
+      if (words(a, w, 2)) { shtAddr = a; sht4 = true; return; }
+    }
+  }
+}
+static bool shtRead(float& t, float& h) {
+  if (!shtAddr) return false;
+  if (sht4) {
+    bus->beginTransmission(shtAddr);
+    bus->write(0xFD);  // hohe Genauigkeit
+    if (bus->endTransmission() != 0) return false;
+    delay(10);
+  } else {
+    if (!cmd16(shtAddr, 0x2400)) return false;  // Einzelmessung, hohe Wiederholbarkeit
+    delay(16);
+  }
+  uint16_t w[2];
+  if (!words(shtAddr, w, 2)) return false;
+  t = -45.0f + 175.0f * w[0] / 65535.0f;
+  h = sht4 ? -6.0f + 125.0f * w[1] / 65535.0f : 100.0f * w[1] / 65535.0f;
+  h = constrain(h, 0.0f, 100.0f);
+  return true;
+}
+
+// ---------------- AHT20 / AHT10 ----------------
+static bool ahtOk = false;
+static void ahtBegin() {
+  if (!present(0x38)) return;
+  uint8_t st = 0;
+  delay(40);
+  rawRead(0x38, &st, 1);
+  if (!(st & 0x08)) {  // nicht kalibriert → Initialisieren (AHT20: 0xBE, AHT10: 0xE1)
+    uint8_t c[2][3] = {{0xBE, 0x08, 0x00}, {0xE1, 0x08, 0x00}};
+    for (auto& x : c) {
+      bus->beginTransmission(0x38);
+      bus->write(x, 3);
+      bus->endTransmission();
+      delay(15);
+      if (rawRead(0x38, &st, 1) && (st & 0x08)) break;
+    }
+  }
+  ahtOk = true;
+}
+static bool ahtRead(float& t, float& h) {
+  if (!ahtOk) return false;
+  uint8_t c[3] = {0xAC, 0x33, 0x00}, d[6];
+  bus->beginTransmission(0x38);
+  bus->write(c, 3);
+  if (bus->endTransmission() != 0) return false;
+  delay(85);
+  if (!rawRead(0x38, d, 6) || (d[0] & 0x80)) return false;  // noch beschäftigt
+  uint32_t rh = ((uint32_t)d[1] << 12) | ((uint32_t)d[2] << 4) | (d[3] >> 4);
+  uint32_t rt = (((uint32_t)d[3] & 0x0F) << 16) | ((uint32_t)d[4] << 8) | d[5];
+  h = rh * 100.0f / 1048576.0f;
+  t = rt * 200.0f / 1048576.0f - 50.0f;
+  return true;
+}
+
+// ---------------- BME680 (Formeln aus der Bosch-BME68x-API, Gleitkomma) ----------------
+static uint8_t b68Addr = 0;
+static float bT1, bT2, bT3, bP1, bP2, bP3, bP4, bP5, bP6, bP7, bP8, bP9, bP10, bH1, bH2, bH3, bH4, bH5, bH6, bH7, bG1, bG2, bG3;
+static uint8_t bHeatRange, bHeatVal;
+static int8_t bSwErr;
+static float b68Amb = 25;
+static void b68Begin() {
+  for (uint8_t a : {(uint8_t)0x77, (uint8_t)0x76}) {
+    uint8_t id = 0;
+    if (i2cRead(a, 0xD0, &id, 1) && id == 0x61) { b68Addr = a; break; }
+  }
+  if (!b68Addr) return;
+  uint8_t c[42];
+  if (!i2cRead(b68Addr, 0x8A, c, 23) || !i2cRead(b68Addr, 0xE1, c + 23, 14) || !i2cRead(b68Addr, 0x00, c + 37, 5)) { b68Addr = 0; return; }
+  auto U = [&](int m, int l) { return (float)(uint16_t)((c[m] << 8) | c[l]); };
+  auto S = [&](int m, int l) { return (float)(int16_t)((c[m] << 8) | c[l]); };
+  bT1 = U(32, 31); bT2 = S(1, 0); bT3 = (int8_t)c[2];
+  bP1 = U(5, 4); bP2 = S(7, 6); bP3 = (int8_t)c[8]; bP4 = S(11, 10); bP5 = S(13, 12); bP6 = (int8_t)c[15]; bP7 = (int8_t)c[14];
+  bP8 = S(19, 18); bP9 = S(21, 20); bP10 = c[22];
+  bH1 = (float)(uint16_t)((c[25] << 4) | (c[24] & 0x0F)); bH2 = (float)(uint16_t)((c[23] << 4) | (c[24] >> 4));
+  bH3 = (int8_t)c[26]; bH4 = (int8_t)c[27]; bH5 = (int8_t)c[28]; bH6 = c[29]; bH7 = (int8_t)c[30];
+  bG2 = S(34, 33); bG1 = (int8_t)c[35]; bG3 = (int8_t)c[36];
+  bHeatVal = c[37]; bHeatRange = (c[39] & 0x30) >> 4; bSwErr = (int8_t)(c[41] & 0xF0) / 16;
+}
+static bool b68Read(float& t, float& p, float& h, float& gas) {
+  if (!b68Addr) return false;
+  // Heizplatte 320 °C für 100 ms
+  float v1 = bG1 / 16.0f + 49.0f, v2 = (bG2 / 32768.0f) * 0.0005f + 0.00235f, v3 = bG3 / 1024.0f;
+  float v5 = v1 * (1.0f + v2 * 320.0f) + v3 * b68Amb;
+  uint8_t heat = (uint8_t)(3.4f * ((v5 * (4.0f / (4.0f + bHeatRange)) * (1.0f / (1.0f + bHeatVal * 0.002f))) - 25));
+  i2cWrite(b68Addr, 0x5A, heat);
+  i2cWrite(b68Addr, 0x64, 0x59);  // 100 ms
+  i2cWrite(b68Addr, 0x71, 0x10);  // Gasmessung an, Profil 0
+  i2cWrite(b68Addr, 0x72, 0x01);  // Feuchte x1
+  i2cWrite(b68Addr, 0x75, 0x00);
+  i2cWrite(b68Addr, 0x74, (2 << 5) | (5 << 2) | 1);  // Temp x2, Druck x16, Einzelmessung
+  delay(200);
+  uint8_t d[15];
+  if (!i2cRead(b68Addr, 0x1D, d, 15) || !(d[0] & 0x80)) return false;
+  float aP = (float)(((uint32_t)d[2] << 12) | ((uint32_t)d[3] << 4) | (d[4] >> 4));
+  float aT = (float)(((uint32_t)d[5] << 12) | ((uint32_t)d[6] << 4) | (d[7] >> 4));
+  float aH = (float)(((uint16_t)d[8] << 8) | d[9]);
+  uint16_t aG = ((uint16_t)d[13] << 2) | (d[14] >> 6);
+  uint8_t gr = d[14] & 0x0F;
+  float x1 = (aT / 16384.0f - bT1 / 1024.0f) * bT2;
+  float x2 = (aT / 131072.0f - bT1 / 8192.0f);
+  x2 = x2 * x2 * (bT3 * 16.0f);
+  float fine = x1 + x2;
+  t = fine / 5120.0f;
+  b68Amb = t;
+  x1 = fine / 2.0f - 64000.0f;
+  x2 = x1 * x1 * (bP6 / 131072.0f) + x1 * bP5 * 2.0f;
+  x2 = x2 / 4.0f + bP4 * 65536.0f;
+  x1 = ((bP3 * x1 * x1) / 16384.0f + bP2 * x1) / 524288.0f;
+  x1 = (1.0f + x1 / 32768.0f) * bP1;
+  p = NAN;
+  if (x1 != 0) {
+    float pr = ((1048576.0f - aP) - x2 / 4096.0f) * 6250.0f / x1;
+    float y1 = bP9 * pr * pr / 2147483648.0f, y2 = pr * (bP8 / 32768.0f), y3 = (pr / 256.0f) * (pr / 256.0f) * (pr / 256.0f) * (bP10 / 131072.0f);
+    p = (pr + (y1 + y2 + y3 + bP7 * 128.0f) / 16.0f) / 100.0f;
+  }
+  float hv1 = aH - (bH1 * 16.0f + (bH3 / 2.0f) * t);
+  float hv2 = hv1 * ((bH2 / 262144.0f) * (1.0f + (bH4 / 16384.0f) * t + (bH5 / 1048576.0f) * t * t));
+  h = hv2 + (bH6 / 16384.0f + (bH7 / 2097152.0f) * t) * hv2 * hv2;
+  h = constrain(h, 0.0f, 100.0f);
+  static const float K1[16] = {0, 0, 0, 0, 0, -1, 0, -0.8f, 0, 0, -0.2f, -0.5f, 0, -1, 0, 0};
+  static const float K2[16] = {0, 0, 0, 0, 0.1f, 0.7f, 0, -0.8f, -0.1f, 0, 0, 0, 0, 0, 0, 0};
+  gas = NAN;
+  if ((d[14] & 0x30) == 0x30) {  // gültig und Heizplatte stabil
+    float g1 = (1340.0f + 5.0f * bSwErr) * (1.0f + K1[gr] / 100.0f), g2 = 1.0f + K2[gr] / 100.0f;
+    gas = 1.0f / (g2 * 0.000000125f * (float)(1u << gr) * ((aG - 512.0f) / g1 + 1.0f)) / 1000.0f;  // kΩ
+  }
+  return true;
+}
+
+// ---------------- SCD40/SCD41 (CO₂) ----------------
+static bool scdOk = false;
+static float scdCo2 = NAN, scdT = NAN, scdH = NAN;
+static void scdBegin() {
+  if (!present(0x62)) return;
+  cmd16(0x62, 0x3F86);  // laufende Messung stoppen
+  delay(500);
+  scdOk = cmd16(0x62, 0x21B1);  // alle 5 s messen
+}
+static void scdPoll() {
+  if (!scdOk) return;
+  uint16_t w[3];
+  if (!cmd16(0x62, 0xE4B8)) return;
+  delay(2);
+  if (!words(0x62, w, 1) || (w[0] & 0x07FF) == 0) return;  // noch nichts Neues
+  if (!cmd16(0x62, 0xEC05)) return;
+  delay(2);
+  if (!words(0x62, w, 3) || w[0] == 0) return;
+  scdCo2 = w[0];
+  scdT = -45.0f + 175.0f * w[1] / 65535.0f;
+  scdH = 100.0f * w[2] / 65535.0f;
+}
+
+// ---------------- SGP30 / SGP40 (Luftgüte) ----------------
+static uint8_t sgpAddr = 0;
+static float sgpCo2 = NAN, sgpVoc = NAN;
+static uint32_t sgpAt = 0, sgpStart = 0;
+static void sgpBegin() {
+  if (present(0x58)) {  // SGP30
+    sgpAddr = 0x58;
+    cmd16(0x58, 0x2003);
+    sgpStart = millis();
+  } else if (present(0x59)) sgpAddr = 0x59;  // SGP40
+}
+static void sgp30Tick() {  // Der SGP30 will jede Sekunde gemessen werden (Grundlinie)
+  if (sgpAddr != 0x58 || millis() - sgpAt < 1000) return;
+  sgpAt = millis();
+  uint16_t w[2];
+  if (!cmd16(0x58, 0x2008)) return;
+  delay(13);
+  if (words(0x58, w, 2) && millis() - sgpStart > 15000) { sgpCo2 = w[0]; sgpVoc = w[1]; }
+}
+static bool sgp40Raw(uint16_t& raw) {
+  if (sgpAddr != 0x59) return false;
+  const uint8_t c[8] = {0x26, 0x0F, 0x80, 0x00, 0xA2, 0x66, 0x66, 0x93};  // Standard: 50 %, 25 °C
+  bus->beginTransmission(0x59);
+  bus->write(c, 8);
+  if (bus->endTransmission() != 0) return false;
+  delay(30);
+  return words(0x59, &raw, 1);
+}
+
+// ---------------- INA219 / INA226 (Gleichstrom) ----------------
+static uint8_t inaAddr = 0;
+static bool ina226 = false;
+static void inaBegin() {
+  for (uint8_t a : {(uint8_t)0x40, (uint8_t)0x41}) {  // 0x44/0x45 gehören den SHT-Sensoren
+    if (!present(a)) continue;
+    uint16_t id = 0;
+    inaAddr = a;
+    ina226 = reg16(a, 0xFE, id) && id == 0x5449;
+    if (ina226) wreg16(a, 0x00, 0x4527);  // 16-fach mitteln
+    return;
+  }
+}
+static bool inaRead(float& v, float& i) {
+  if (!inaAddr) return false;
+  uint16_t sh, bv;
+  if (!reg16(inaAddr, 0x01, sh) || !reg16(inaAddr, 0x02, bv)) return false;
+  float shuntMv = ina226 ? (int16_t)sh * 0.0025f : (int16_t)sh * 0.01f;
+  v = ina226 ? bv * 0.00125f : (bv >> 3) * 0.004f;
+  i = shuntMv / (float)(m.inaShunt > 0 ? m.inaShunt : 100);  // mV / mΩ = A
+  return true;
+}
+
+// ---------------- TSL2591 (Helligkeit bis 88 000 lx) ----------------
+static bool tslOk = false;
+static uint8_t tslGain = 1;  // 0 niedrig, 1 mittel, 2 hoch, 3 maximal
+static void tslSet() {
+  i2cWrite(0x29, 0xA1, (uint8_t)(tslGain << 4));  // Verstärkung, 100 ms
+}
+static void tslBegin() {
+  uint8_t id = 0;
+  if (!i2cRead(0x29, 0xB2, &id, 1) || id != 0x50) return;
+  tslOk = true;
+  i2cWrite(0x29, 0xA0, 0x03);  // an + Messung
+  tslSet();
+}
+static bool tslRead(float& lx) {
+  if (!tslOk) return false;
+  uint8_t d[4];
+  if (!i2cRead(0x29, 0xB4, d, 4)) return false;
+  float c0 = (uint16_t)(d[0] | (d[1] << 8)), c1 = (uint16_t)(d[2] | (d[3] << 8));
+  static const float G[4] = {1, 25, 428, 9876};
+  float g = G[tslGain];
+  if (c0 >= 37000 && tslGain > 0) { tslGain--; tslSet(); }       // zu hell: nächstes Mal weniger Verstärkung
+  else if (c0 < 100 && tslGain < 3) { tslGain++; tslSet(); }     // zu dunkel: mehr
+  if (c0 <= 0 || c0 >= 65535) return false;
+  float cpl = 100.0f * g / 408.0f;
+  lx = (c0 - c1) * (1.0f - c1 / c0) / cpl;
+  if (lx < 0) lx = 0;
+  return true;
+}
+
+// ---------------- VL53L0X / VL53L1X (Laser-Abstand, Pololu-Bibliotheken) ----------------
+static VL53L0X* vl0 = nullptr;
+static VL53L1X* vl1 = nullptr;
+static void vlBegin() {
+  vl1 = new VL53L1X();
+  vl1->setBus(bus);
+  vl1->setTimeout(500);
+  if (vl1->init()) {
+    vl1->setDistanceMode(VL53L1X::Long);
+    vl1->setMeasurementTimingBudget(50000);
+    vl1->startContinuous(100);
+    return;
+  }
+  delete vl1;
+  vl1 = nullptr;
+  vl0 = new VL53L0X();
+  vl0->setBus(bus);
+  vl0->setTimeout(500);
+  if (vl0->init()) {
+    vl0->startContinuous(100);
+    return;
+  }
+  delete vl0;
+  vl0 = nullptr;
+}
+static bool vlRead(float& cm) {
+  if (vl1) {
+    uint16_t mm = vl1->read();
+    if (vl1->timeoutOccurred() || vl1->ranging_data.range_status != VL53L1X::RangeValid) return false;
+    cm = mm / 10.0f;
+    return true;
+  }
+  if (vl0) {
+    uint16_t mm = vl0->readRangeContinuousMillimeters();
+    if (vl0->timeoutOccurred() || mm >= 8190) return false;
+    cm = mm / 10.0f;
+    return true;
+  }
+  return false;
+}
+
+// ---------------- MPU6050 (Neigung, Vibration) ----------------
+static uint8_t mpuAddr = 0;
+static float mpuPeak = 0;
+static uint32_t mpuAt = 0;
+static void mpuBegin() {
+  for (uint8_t a : {(uint8_t)0x68, (uint8_t)0x69}) {
+    uint8_t id = 0;
+    if (i2cRead(a, 0x75, &id, 1) && (id == 0x68 || id == 0x70 || id == 0x71 || id == 0x73)) { mpuAddr = a; break; }
+  }
+  if (!mpuAddr) return;
+  i2cWrite(mpuAddr, 0x6B, 0x00);  // aufwecken
+  i2cWrite(mpuAddr, 0x1A, 0x03);  // Tiefpass 44 Hz
+  i2cWrite(mpuAddr, 0x1C, 0x00);  // ±2 g
+}
+static bool mpuAccel(float& x, float& y, float& z) {
+  uint8_t d[6];
+  if (!mpuAddr || !i2cRead(mpuAddr, 0x3B, d, 6)) return false;
+  x = (int16_t)((d[0] << 8) | d[1]) / 16384.0f;
+  y = (int16_t)((d[2] << 8) | d[3]) / 16384.0f;
+  z = (int16_t)((d[4] << 8) | d[5]) / 16384.0f;
+  return true;
+}
+static void mpuTick() {  // 50-mal pro Sekunde: Ausschlag merken, langsam abklingen lassen (~10 s)
+  if (!mpuAddr || millis() - mpuAt < 20) return;
+  mpuAt = millis();
+  float x, y, z;
+  if (!mpuAccel(x, y, z)) return;
+  float dev = fabsf(sqrtf(x * x + y * y + z * z) - 1.0f);
+  mpuPeak = std::max(mpuPeak * 0.9965f, dev);
+}
+
+// ---------------- DHT22 / DHT11 ----------------
+static int dhtPulse(int level) {
+  uint32_t s = micros();
+  while (digitalRead(m.dhtPin) == level)
+    if (micros() - s > 200) return -1;
+  return (int)(micros() - s);
+}
+static uint32_t dhtAt = 0;
+static bool dhtRead(float& t, float& h) {
+  if (millis() - dhtAt < 2100 && dhtAt) delay(2100 - (millis() - dhtAt));  // höchstens alle 2 s
+  dhtAt = millis();
+  uint8_t d[5] = {0, 0, 0, 0, 0};
+  pinMode(m.dhtPin, OUTPUT);
+  digitalWrite(m.dhtPin, LOW);
+  delay(m.dhtType == 11 ? 20 : 2);
+  pinMode(m.dhtPin, INPUT_PULLUP);
+  delayMicroseconds(55);
+  int lo[40], hi[40];
+  bool ok = true;
+  md_lock();
+  if (dhtPulse(LOW) < 0 || dhtPulse(HIGH) < 0) ok = false;
+  for (int i = 0; i < 40 && ok; i++) {
+    lo[i] = dhtPulse(LOW);
+    hi[i] = dhtPulse(HIGH);
+    if (lo[i] < 0 || hi[i] < 0) ok = false;
+  }
+  md_unlock();
+  if (!ok) return false;
+  for (int i = 0; i < 40; i++) d[i / 8] = (uint8_t)((d[i / 8] << 1) | (hi[i] > lo[i] ? 1 : 0));
+  if ((uint8_t)(d[0] + d[1] + d[2] + d[3]) != d[4]) return false;
+  if (m.dhtType == 11) {
+    h = d[0] + d[1] / 10.0f;
+    t = (d[2] & 0x7F) + d[3] / 10.0f;
+    if (d[2] & 0x80) t = -t;
+  } else {
+    h = (((uint16_t)d[0] << 8) | d[1]) / 10.0f;
+    t = ((((uint16_t)d[2] & 0x7F) << 8) | d[3]) / 10.0f;
+    if (d[2] & 0x80) t = -t;
+  }
+  return h >= 0 && h <= 100 && t > -45 && t < 90;
+}
+
+// ---------------- UART: MH-Z19 (CO₂), SDS011 und PMS5003 (Feinstaub) ----------------
+static Stream* uart = nullptr;
+static uint8_t ubuf[32];
+static uint8_t un = 0;
+static float pm1 = NAN, pm25 = NAN, pm10 = NAN;
+static uint32_t pmAt = 0;
+static void uartTick() {  // Feinstaub-Sensoren senden selbstständig – laufend einsammeln
+  if (!uart || m.mhz) return;
+  while (uart->available()) {
+    uint8_t c = (uint8_t)uart->read();
+    if (m.sds) {
+      if (un == 0 && c != 0xAA) continue;
+      if (un == 1 && c != 0xC0) { un = 0; continue; }
+      ubuf[un++] = c;
+      if (un == 10) {
+        uint8_t cs = 0;
+        for (int i = 2; i < 8; i++) cs += ubuf[i];
+        if (cs == ubuf[8] && ubuf[9] == 0xAB) {
+          pm25 = (ubuf[2] | (ubuf[3] << 8)) / 10.0f;
+          pm10 = (ubuf[4] | (ubuf[5] << 8)) / 10.0f;
+          pmAt = millis();
+        }
+        un = 0;
+      }
+    } else {
+      if (un == 0 && c != 0x42) continue;
+      if (un == 1 && c != 0x4D) { un = 0; continue; }
+      ubuf[un++] = c;
+      if (un == 32) {
+        uint16_t cs = 0;
+        for (int i = 0; i < 30; i++) cs += ubuf[i];
+        if (cs == ((ubuf[30] << 8) | ubuf[31])) {
+          pm1 = (ubuf[10] << 8) | ubuf[11];  // Werte für die Außenluft („atmospheric“)
+          pm25 = (ubuf[12] << 8) | ubuf[13];
+          pm10 = (ubuf[14] << 8) | ubuf[15];
+          pmAt = millis();
+        }
+        un = 0;
+      }
+    }
+  }
+}
+static bool mhzRead(int& ppm) {
+  if (!uart) return false;
+  while (uart->available()) uart->read();
+  const uint8_t q[9] = {0xFF, 0x01, 0x86, 0, 0, 0, 0, 0, 0x79};
+  uart->write(q, 9);
+  uint8_t r[9];
+  int n = 0;
+  uint32_t t = millis();
+  while (n < 9 && millis() - t < 300) {
+    if (uart->available()) {
+      uint8_t c = (uint8_t)uart->read();
+      if (n == 0 && c != 0xFF) continue;
+      r[n++] = c;
+    } else delay(2);
+  }
+  if (n < 9 || r[1] != 0x86) return false;
+  uint8_t cs = 0;
+  for (int i = 1; i < 8; i++) cs += r[i];
+  if ((uint8_t)(0xFF - cs + 1) != r[8]) return false;
+  ppm = r[2] * 256 + r[3];
+  return ppm > 0 && ppm < 10000;
+}
+
+// ---------------- Impulse: S0-Stromzähler, Durchfluss YF-S201, Regenmesser, Zähler ----------------
+static volatile uint32_t pCount = 0, pLast = 0, pGap = 0;
+static uint16_t pDebounce = 20;
+static void IRAM_ATTR onPulse() {
+  uint32_t n = millis();
+  if (n - pLast < pDebounce) return;
+  if (pLast) pGap = n - pLast;
+  pLast = n;
+  pCount++;
+}
+static float pRate = 0;  // Impulse pro Sekunde
+static uint32_t pTickAt = 0, pTickCount = 0;
+static void pulseTick() {
+  if (!m.pulse || millis() - pTickAt < 2000) return;
+  uint32_t now = millis(), c, last, gap;
+  md_lock();
+  c = pCount; last = pLast; gap = pGap;
+  md_unlock();
+  uint32_t dp = c - pTickCount, dt = now - pTickAt;
+  pTickAt = now;
+  pTickCount = c;
+  if (dp >= 3) pRate = dp * 1000.0f / dt;                            // viele Impulse: über das Zeitfenster
+  else if (dp > 0 && gap > 0) pRate = 1000.0f / gap;                 // wenige: Abstand der letzten zwei
+  else if (last && now - last > 3600000UL) pRate = 0;                 // eine Stunde nichts: steht
+  else if (last) pRate = std::min(pRate, 1000.0f / (now - last));     // seit dem letzten Impuls nichts mehr
+}
+
+// ---------------- HX711 (Wägezelle) ----------------
+static bool hxRaw(long& v) {
+  uint32_t t = millis();
+  while (digitalRead(m.hxDt) == HIGH) {
+    if (millis() - t > 300) return false;
+    delay(1);
+  }
+  uint32_t x = 0;
+  md_lock();
+  for (int i = 0; i < 24; i++) {
+    digitalWrite(m.hxSck, HIGH);
+    delayMicroseconds(1);
+    x = (x << 1) | (digitalRead(m.hxDt) ? 1 : 0);
+    digitalWrite(m.hxSck, LOW);
+    delayMicroseconds(1);
+  }
+  digitalWrite(m.hxSck, HIGH);  // 25. Takt: Kanal A, Verstärkung 128
+  delayMicroseconds(1);
+  digitalWrite(m.hxSck, LOW);
+  md_unlock();
+  if (x & 0x800000) x |= 0xFF000000;
+  v = (long)(int32_t)x;
+  return true;
+}
+static long hxLast = 0;
+static bool hxMedian(long& v) {
+  long r[5];
+  int n = 0;
+  for (int i = 0; i < 5; i++)
+    if (hxRaw(r[n])) n++;
+  if (!n) return false;
+  std::sort(r, r + n);
+  v = hxLast = r[n / 2];
+  return true;
+}
+
+// ---------------- MAX6675 (Thermoelement Typ K) und MAX31865 (PT100/PT1000), Software-SPI ----------------
+static uint8_t spiByte(uint8_t out) {  // Modus 1: schreiben bei steigender, lesen bei fallender Flanke
+  uint8_t in = 0;
+  for (int i = 7; i >= 0; i--) {
+    digitalWrite(m.spiSck, HIGH);
+    digitalWrite(m.spiMosi, (out >> i) & 1);
+    delayMicroseconds(2);
+    digitalWrite(m.spiSck, LOW);
+    delayMicroseconds(2);
+    in = (uint8_t)((in << 1) | (digitalRead(m.spiMiso) ? 1 : 0));
+  }
+  return in;
+}
+static bool tcRead(float& t) {
+  digitalWrite(m.spiSck, LOW);
+  digitalWrite(m.spiCs, LOW);
+  delayMicroseconds(10);
+  uint16_t v = 0;
+  for (int i = 15; i >= 0; i--) {
+    digitalWrite(m.spiSck, LOW);
+    delayMicroseconds(10);
+    if (digitalRead(m.spiMiso)) v |= (uint16_t)(1u << i);
+    digitalWrite(m.spiSck, HIGH);
+    delayMicroseconds(10);
+  }
+  digitalWrite(m.spiSck, LOW);
+  digitalWrite(m.spiCs, HIGH);
+  if (v & 0x4) return false;  // kein Fühler angeschlossen
+  t = (v >> 3) * 0.25f;
+  return true;
+}
+static void rtdWrite(uint8_t reg, uint8_t v) {
+  digitalWrite(m.spiCs, LOW);
+  spiByte(reg | 0x80);
+  spiByte(v);
+  digitalWrite(m.spiCs, HIGH);
+}
+static uint8_t rtdCfg() { return 0xC1 | (m.rtdWires == 3 ? 0x10 : 0); }  // Vorspannung, Dauerwandlung, 50-Hz-Filter
+static void rtdBegin() { rtdWrite(0x00, rtdCfg() | 0x02); }
+static bool rtdRead(float& t, float& ohm) {
+  digitalWrite(m.spiCs, LOW);
+  spiByte(0x01);
+  uint16_t v = ((uint16_t)spiByte(0xFF) << 8) | spiByte(0xFF);
+  digitalWrite(m.spiCs, HIGH);
+  if (v & 1) {  // Fehler: Fühler offen oder Kurzschluss → Fehler löschen
+    rtdWrite(0x00, rtdCfg() | 0x02);
+    return false;
+  }
+  ohm = (v >> 1) * (float)m.rtdRef / 32768.0f;
+  if (ohm < 1) return false;
+  const float A = 3.9083e-3f, B = -5.775e-7f, R0 = (float)m.rtdR0;
+  t = (sqrtf(A * A - 4 * B + 4 * B / R0 * ohm) - A) / (2 * B);  // Callendar-Van-Dusen ab 0 °C
+  if (t < 0) {  // darunter Näherungspolynom
+    float r = ohm / R0 * 100, p = r;
+    t = -242.02f + 2.2228f * p;
+    p *= r; t += 2.5859e-3f * p;
+    p *= r; t -= 4.8260e-6f * p;
+    p *= r; t -= 2.8183e-8f * p;
+    p *= r; t += 1.5243e-10f * p;
+  }
+  return true;
+}
+
+// ---------------- Analog: ACS712 (Strom), MQ-2/MQ-135 (Gas) ----------------
+// Beide Module laufen an 5 V; zwischen Ausgang und Pin sitzt ein Teiler 10 kΩ / 20 kΩ (× 2/3).
+static float acsRead(int& mvOut) {
+  int zero = m.acsZero > 0 ? m.acsZero : 1667;  // 2,5 V × 2/3
+  float sens = (float)(m.acsSens > 0 ? m.acsSens : 185);
+  if (!m.acsAc) {
+    mvOut = adcMv(m.acsPin);
+    return (mvOut - zero) * 1.5f / sens;
+  }
+  double sq = 0;  // Wechselstrom: Effektivwert über 200 ms (10 Perioden bei 50 Hz)
+  long sum = 0;
+  int n = 0;
+  uint32_t t = millis();
+  while (millis() - t < 200 && n < 4000) {
+    int v = md_adc_mv(m.acsPin);
+    float d = (float)(v - zero);
+    sq += d * d;
+    sum += v;
+    n++;
+  }
+  mvOut = n ? (int)(sum / n) : 0;
+  return n ? (float)sqrt(sq / n) * 1.5f / sens : 0;
+}
+
 // ---------------- Start, Ereignisse, Messen ----------------
-static int lastPir = -1, lastCon = -1;
+static int lastPir = -1, lastCon = -1, lastLeak = -1;
 static int soilMv = 0;
 
 static void begin() {
   md_adc_begin();
-  if (m.bh || m.bme) {
+  if (needI2c()) {
 #if defined(MD_HELTEC)
     bus = md_i2c(m.sda, m.scl, true);  // Wire gehört dem Display
 #else
@@ -255,22 +941,67 @@ static void begin() {
 #endif
     if (m.bh) bhBegin();
     if (m.bme) bmeBegin();
+    if (m.sht) shtBegin();
+    if (m.aht) ahtBegin();
+    if (m.b68) b68Begin();
+    if (m.scd) scdBegin();
+    if (m.sgp) sgpBegin();
+    if (m.ina) inaBegin();
+    if (m.tsl) tslBegin();
+    if (m.vl) vlBegin();
+    if (m.mpu) mpuBegin();
   }
   if (m.ds) dsBegin();
+  if (m.dht) pinMode(m.dhtPin, INPUT_PULLUP);
   if (m.pir) pinMode(m.pirPin, INPUT);
   if (m.con) pinMode(m.conPin, INPUT_PULLUP);
+  if (m.leak) pinMode(m.leakPin, INPUT_PULLUP);
   if (m.sr) {
     pinMode(m.trig, OUTPUT);
     digitalWrite(m.trig, LOW);
     pinMode(m.echo, INPUT);
   }
+  if (m.mhz || m.sds || m.pms) uart = md_uart(m.uartRx, m.uartTx, 9600);
+  if (m.pulse) {
+    static const uint16_t DB[4] = {20, 1, 60, 5};  // Entprellen je Art (ms)
+    pDebounce = DB[constrain(m.pulseKind, 0, 3)];
+    pinMode(m.pulsePin, INPUT_PULLUP);
+    attachInterrupt(digitalPinToInterrupt(m.pulsePin), onPulse, FALLING);
+    pTickAt = millis();
+  }
+  if (m.hx) {
+    pinMode(m.hxDt, INPUT);
+    pinMode(m.hxSck, OUTPUT);
+    digitalWrite(m.hxSck, LOW);
+  }
+  if (m.tc || m.rtd) {
+    pinMode(m.spiSck, OUTPUT);
+    pinMode(m.spiCs, OUTPUT);
+    pinMode(m.spiMiso, INPUT);
+    digitalWrite(m.spiCs, HIGH);
+    digitalWrite(m.spiSck, LOW);
+    if (m.rtd) {
+      pinMode(m.spiMosi, OUTPUT);
+      rtdBegin();
+    }
+  }
+}
+
+// Laufende Arbeit zwischen den Messungen (wird aus changed() bei jedem Schleifendurchlauf aufgerufen)
+static void tick() {
+  sgp30Tick();
+  mpuTick();
+  uartTick();
+  pulseTick();
 }
 
 static bool pirNow() { return digitalRead(m.pirPin) == HIGH; }
 static bool conOpen() { return (digitalRead(m.conPin) == HIGH) != m.conInv; }
+static bool leakWet() { return (digitalRead(m.leakPin) == LOW) != m.leakInv; }  // Melder ziehen bei Wasser nach GND
 
-// true, wenn sich Bewegung oder Kontakt geändert hat (→ sofort melden)
+// true, wenn sich Bewegung, Kontakt oder Wassermelder geändert hat (→ sofort melden)
 static bool changed() {
+  tick();
   bool c = false;
   if (m.pir) {
     int v = pirNow();
@@ -282,7 +1013,20 @@ static bool changed() {
     if (lastCon >= 0 && v != lastCon) c = true;
     lastCon = v;
   }
+  if (m.leak) {
+    int v = leakWet();
+    if (lastLeak >= 0 && v != lastLeak) c = true;
+    lastLeak = v;
+  }
   return c;
+}
+
+static float r1(float v) { return roundf(v * 10) / 10; }
+static float r2(float v) { return roundf(v * 100) / 100; }
+static void climate(JsonObject o, const char* key, float t, float h) {
+  JsonObject x = o[key].to<JsonObject>();
+  x["temperature"] = r2(t);
+  if (!std::isnan(h)) x["humidity"] = r1(h);
 }
 
 // Alle aktiven Sensoren lesen und in o eintragen. Liefert die Zahl gefundener Sensoren.
@@ -300,16 +1044,106 @@ static int read(JsonObject o) {
     dt->requestTemperatures();  // nächste Messung läuft im Hintergrund
     dsAsked = millis();
   }
-  float a, b, c;
+  float a, b, c, g;
   if (m.bh && bhRead(a)) {
-    o["bh1750:0"]["illuminance"] = roundf(a * 10) / 10;
+    o["bh1750:0"]["illuminance"] = r1(a);
     n++;
   }
   if (m.bme && bmeRead(a, b, c)) {
     JsonObject x = o[bmeHum ? "bme280:0" : "bmp280:0"].to<JsonObject>();
-    x["temperature"] = roundf(a * 100) / 100;
-    if (!std::isnan(b)) x["pressure"] = roundf(b * 10) / 10;
-    if (bmeHum && !std::isnan(c)) x["humidity"] = roundf(c * 10) / 10;
+    x["temperature"] = r2(a);
+    if (!std::isnan(b)) x["pressure"] = r1(b);
+    if (bmeHum && !std::isnan(c)) x["humidity"] = r1(c);
+    n++;
+  }
+  if (m.sht && shtRead(a, b)) { climate(o, sht4 ? "sht4x:0" : "sht3x:0", a, b); n++; }
+  if (m.aht && ahtRead(a, b)) { climate(o, "aht20:0", a, b); n++; }
+  if (m.dht && dhtRead(a, b)) { climate(o, m.dhtType == 11 ? "dht11:0" : "dht22:0", a, b); n++; }
+  if (m.b68 && b68Read(a, b, c, g)) {
+    JsonObject x = o["bme680:0"].to<JsonObject>();
+    x["temperature"] = r2(a);
+    x["humidity"] = r1(c);
+    if (!std::isnan(b)) x["pressure"] = r1(b);
+    if (!std::isnan(g)) x["gas_resistance"] = r1(g);
+    n++;
+  }
+  if (m.scd) {
+    scdPoll();
+    if (!std::isnan(scdCo2)) {
+      JsonObject x = o["scd4x:0"].to<JsonObject>();
+      x["co2"] = (int)scdCo2;
+      x["temperature"] = r2(scdT);
+      x["humidity"] = r1(scdH);
+      n++;
+    }
+  }
+  if (m.sgp) {
+    uint16_t raw;
+    if (sgpAddr == 0x58 && !std::isnan(sgpCo2)) {
+      JsonObject x = o["sgp30:0"].to<JsonObject>();
+      x["eco2"] = (int)sgpCo2;
+      x["tvoc"] = (int)sgpVoc;
+      n++;
+    } else if (sgp40Raw(raw)) {
+      o["sgp40:0"]["voc_raw"] = raw;
+      n++;
+    }
+  }
+  int ppm;
+  if (m.mhz && mhzRead(ppm)) {
+    o["mhz19:0"]["co2"] = ppm;
+    n++;
+  }
+  if ((m.sds || m.pms) && pmAt && millis() - pmAt < 30000) {
+    JsonObject x = o[m.sds ? "sds011:0" : "pms5003:0"].to<JsonObject>();
+    if (m.pms) x["pm1"] = r1(pm1);
+    x["pm25"] = r1(pm25);
+    x["pm10"] = r1(pm10);
+    n++;
+  }
+  if (m.ina && inaRead(a, b)) {
+    JsonObject x = o[ina226 ? "ina226:0" : "ina219:0"].to<JsonObject>();
+    x["voltage"] = roundf(a * 1000) / 1000;
+    x["current"] = roundf(b * 1000) / 1000;
+    x["power"] = r2(a * b);
+    n++;
+  }
+  if (m.acs) {
+    int mv;
+    float i = acsRead(mv);
+    JsonObject x = o["acs712:0"].to<JsonObject>();
+    x["current"] = r2(i);
+    x["raw_mv"] = mv;
+    n++;
+  }
+  if (m.pulse) {
+    uint32_t cnt;
+    md_lock();
+    cnt = pCount;
+    md_unlock();
+    JsonObject x = o["pulse:0"].to<JsonObject>();
+    float per = m.pulsePer > 0 ? m.pulsePer : 1;
+    switch (m.pulseKind) {
+      case 0:  // Strom: Impulse pro kWh
+        x["power"] = roundf(pRate * 3600.0f / per * 1000.0f);
+        x["energy"] = roundf(cnt / per * 1000) / 1000;
+        break;
+      case 1:  // Wasser: Impulse pro Liter
+        x["flow"] = r2(pRate * 60.0f / per);
+        x["volume"] = r2(cnt / per);
+        break;
+      case 2:  // Regen: Impulse pro mm
+        x["rain"] = r2(cnt / per);
+        x["rain_rate"] = r2(pRate * 3600.0f / per);
+        break;
+      default:
+        x["per_min"] = r1(pRate * 60.0f);
+    }
+    x["pulses"] = cnt;
+    n++;
+  }
+  if (m.leak) {
+    o["leak:0"]["water"] = leakWet();
     n++;
   }
   if (m.pir) {
@@ -333,14 +1167,84 @@ static int read(JsonObject o) {
     o["ldr:0"]["light"] = roundf(constrain(adcMv(m.ldrPin) * 100.0f / 3100.0f, 0.0f, 100.0f));
     n++;
   }
+  if (m.tsl && tslRead(a)) {
+    o["tsl2591:0"]["illuminance"] = r1(a);
+    n++;
+  }
+  if (m.mq) {
+    int mv = adcMv(m.mqPin);
+    JsonObject x = o["mq:0"].to<JsonObject>();
+    x["gas"] = roundf(constrain(mv * 100.0f / 3300.0f, 0.0f, 100.0f));
+    x["raw_mv"] = mv;
+    n++;
+  }
   if (m.sr) {
     float d = srRead();
-    if (!std::isnan(d) && d >= 2 && d <= 450) {
-      o["hcsr04:0"]["distance"] = roundf(d * 10) / 10;
+    if (!std::isnan(d) && d >= 2 && d <= 600) {
+      o["hcsr04:0"]["distance"] = r1(d);
       n++;
     }
   }
+  if (m.vl && vlRead(a)) {
+    o[vl1 ? "vl53l1x:0" : "vl53l0x:0"]["distance"] = r1(a);
+    n++;
+  }
+  if (m.mpu) {
+    float x, y, z;
+    if (mpuAccel(x, y, z)) {
+      JsonObject q = o["mpu6050:0"].to<JsonObject>();
+      q["pitch"] = r1(atan2f(-x, sqrtf(y * y + z * z)) * 57.2958f);
+      q["roll"] = r1(atan2f(y, z) * 57.2958f);
+      q["vibration"] = roundf(mpuPeak * 1000) / 1000;
+      n++;
+    }
+  }
+  if (m.hx) {
+    long raw;
+    if (hxMedian(raw)) {
+      JsonObject x = o["hx711:0"].to<JsonObject>();
+      if (m.hxScale != 0) x["weight"] = roundf((raw - m.hxOff) / m.hxScale) / 1000.0f;  // kg
+      x["raw"] = raw;
+      n++;
+    }
+  }
+  if (m.tc && tcRead(a)) {
+    o["max6675:0"]["temperature"] = r2(a);
+    n++;
+  }
+  if (m.rtd && rtdRead(a, b)) {
+    JsonObject x = o["max31865:0"].to<JsonObject>();
+    x["temperature"] = r2(a);
+    x["resistance"] = r2(b);
+    n++;
+  }
   return n;
+}
+
+// Kalibrieren über die Weboberfläche: soil dry/wet, hx711 tare/weight (Gramm in v), acs712 zero.
+// Liefert false, wenn das Modul aus ist.
+static bool calib(const String& what, float v) {
+  if (what == "dry" || what == "wet") {
+    if (!m.soil) return false;
+    int mv = adcMv(m.soilPin);
+    if (what == "dry") m.soilDry = mv;
+    else m.soilWet = mv;
+    return true;
+  }
+  if (what == "tare" || what == "weight") {
+    long raw;
+    if (!m.hx || !hxMedian(raw)) return false;
+    if (what == "tare") m.hxOff = raw;
+    else if (v > 0 && raw != m.hxOff) m.hxScale = (raw - m.hxOff) / v;
+    else return false;
+    return true;
+  }
+  if (what == "zero") {
+    if (!m.acs) return false;
+    m.acsZero = adcMv(m.acsPin);
+    return true;
+  }
+  return false;
 }
 
 // Für die Weboberfläche: was wurde gefunden?
@@ -348,7 +1252,18 @@ static void info(JsonObject o) {
   if (m.ds) o["ds18b20"] = dsCount;
   if (m.bh) o["bh1750"] = bhAddr ? 1 : 0;
   if (m.bme) o["bme280"] = bmeAddr ? (bmeHum ? "BME280" : "BMP280") : "";
+  if (m.sht) o["sht"] = shtAddr ? (sht4 ? "SHT4x" : "SHT3x") : "";
+  if (m.aht) o["aht20"] = ahtOk ? 1 : 0;
+  if (m.b68) o["bme680"] = b68Addr ? 1 : 0;
+  if (m.scd) o["scd4x"] = scdOk ? 1 : 0;
+  if (m.sgp) o["sgp"] = sgpAddr == 0x58 ? "SGP30" : (sgpAddr == 0x59 ? "SGP40" : "");
+  if (m.ina) o["ina"] = inaAddr ? (ina226 ? "INA226" : "INA219") : "";
+  if (m.tsl) o["tsl2591"] = tslOk ? 1 : 0;
+  if (m.vl) o["vl53"] = vl1 ? "VL53L1X" : (vl0 ? "VL53L0X" : "");
+  if (m.mpu) o["mpu6050"] = mpuAddr ? 1 : 0;
+  if (m.sds || m.pms) o[m.sds ? "sds011" : "pms5003"] = pmAt ? 1 : 0;
   if (m.soil) o["soil_mv"] = soilMv;
+  if (m.hx) o["hx_raw"] = hxLast;
 }
 
 }  // namespace sens

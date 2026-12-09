@@ -376,7 +376,7 @@ static void hConfig() {
     serializeJson(d["mods"], in);
     sens::fromJson(in);
     JsonDocument m;
-    sens::toJson(m.to<JsonObject>());
+    sens::toJson(m.to<JsonObject>(), false);
     String out;
     serializeJson(m, out);
     store("mods", out);
@@ -423,16 +423,13 @@ static void hScan() {
 static void hCalib() {
   JsonDocument d;
   if (!jsonPost(d)) return;
-  if (!sens::m.soil) {
+  String w = d["what"] | "";
+  if (!sens::calib(w, d["value"] | 0.0f)) {  // Bodenfeuchte trocken/nass, Waage tarieren/Gewicht, Strom-Nullpunkt
     web.send(200, "application/json", "{\"ok\":false}");
     return;
   }
-  int mv = sens::adcMv(sens::m.soilPin);
-  String w = d["what"] | "";
-  if (w == "dry") sens::m.soilDry = mv;
-  else sens::m.soilWet = mv;
   JsonDocument m;
-  sens::toJson(m.to<JsonObject>());
+  sens::toJson(m.to<JsonObject>(), false);
   cMods = "";
   serializeJson(m, cMods);
   store("mods", cMods);
