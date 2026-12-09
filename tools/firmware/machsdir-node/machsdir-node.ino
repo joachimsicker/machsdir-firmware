@@ -479,8 +479,12 @@ static void hCaptive() {
 }
 
 static void webBegin() {
+#if defined(ARDUINO_ARCH_RP2040)
+  web.collectHeaders("Content-Type");  // arduino-pico: nur die Variante mit einzelnen Namen
+#else
   const char* hdr[] = {"Content-Type"};
   web.collectHeaders(hdr, 1);
+#endif
   web.on("/", HTTP_GET, hRoot);
   web.on("/api/state", HTTP_GET, hState);
   web.on("/api/config", HTTP_POST, hConfig);
