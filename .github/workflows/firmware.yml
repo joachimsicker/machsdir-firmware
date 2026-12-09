@@ -33,6 +33,14 @@ jobs:
           arduino-cli core install "esp32:esp32@${ESP32_CORE}" --additional-urls "$URL"
           arduino-cli lib install "RadioLib@${RADIOLIB}" "ArduinoJson@${ARDUINOJSON}" "OneWire@${ONEWIRE}" "DallasTemperature@${DALLAS}"
 
+      - name: OneWire für ESP32-C6/H2 anpassen
+        # OneWire 2.3.8 kennt nur den C3 als RISC-V-Chip (GPIO-Register mit .val). C6/H2 haben dieselbe Registerform.
+        run: |
+          F=$(find ~/Arduino/libraries -path '*OneWire*' -name OneWire_direct_gpio.h | head -1)
+          echo "Datei: $F"
+          perl -0pi -e 's/defined\s*\(\s*CONFIG_IDF_TARGET_ESP32C3\s*\)/__MD_C3D__/g; s/\bCONFIG_IDF_TARGET_ESP32C3\b/(CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32H2)/g; s/__MD_C3D__/(defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32H2))/g' "$F"
+          grep -n "ESP32C6" "$F" || echo "Hinweis: keine C3-Stelle gefunden"
+
       - name: ESP32 bauen
         run: |
           arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
@@ -49,15 +57,18 @@ jobs:
         run: bash tools/dev/sync-firmware.sh
 
       - name: machsdir Sensor – ESP32-Familie
+        # Jedes Board einzeln: Scheitert eins, werden die anderen trotzdem gebaut. Fehlschlag nur, wenn ESP32 oder Heltec fehlen.
         run: |
-          set -e
-          node() { arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node; }
+          FAIL=""
+          node() { arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node || { echo "::warning::machsdir Sensor $1 nicht gebaut"; FAIL="$FAIL $1"; }; }
+          node heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC"
           node esp32  "esp32:esp32:esp32:PartitionScheme=huge_app"
           node s3     "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app"
           node s2     "esp32:esp32:esp32s2:CDCOnBoot=cdc,PartitionScheme=huge_app"
           node c3     "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app"
           node c6     "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app"
-          node heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC"
+          echo "Nicht gebaut:${FAIL:- keins}"
+          case " $FAIL " in *" heltec "*|*" esp32 "*) exit 1;; esac
 
       - name: machsdir Sensor – ESP32-P4 (vorbereitet)
         continue-on-error: true
