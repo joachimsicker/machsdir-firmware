@@ -1,0 +1,17 @@
+#!/bin/sh
+# Kopiert die gemeinsamen Firmware-Dateien (tools/firmware/common) in alle Sketches.
+# Arduino IDE und arduino-cli kompilieren nur Dateien im Sketch-Ordner – deshalb liegen Kopien dort.
+# tests/diy.php prüft, dass die Kopien aktuell sind.
+set -e
+cd "$(dirname "$0")/../.."
+C=tools/firmware/common
+for d in tools/firmware/machsdir-node tools/firmware/machsdir-stm32; do
+  [ -d "$d" ] || continue
+  for f in mdcfg.h sensors.h boards.h compat.h; do cp "$C/$f" "$d/$f"; done
+done
+cp "$C/webui.h" tools/firmware/machsdir-node/webui.h
+[ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h
+# Weboberfläche auch für den Raspberry Pi (Go, eingebettet)
+mkdir -p tools/cli
+sed -n '/R"HTML(/,/)HTML"/p' "$C/webui.h" | sed '1s/.*R"HTML(//; $s/)HTML".*//' > tools/cli/webui.html
+echo "Firmware-Dateien abgeglichen."

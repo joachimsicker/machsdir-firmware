@@ -1,0 +1,26 @@
+machsdir Sensor für STM32 (STM32duino)
+======================================
+
+Boards und Verbindung (automatisch je Board):
+  Nucleo-F429ZI, Nucleo-F767ZI  Ethernet (LAN-Buchse, DHCP), HTTPS mit Let's-Encrypt-Vertrauensankern (trust_anchors.h)
+  Nucleo-WL55JC                 LoRaWAN (OTAA, EU868), Port 10, Cayenne LPP – machsdir entschlüsselt selbst
+  Black Pill F411/F401          WLAN über ESP32/ESP-01 mit AT-Firmware an PA2 (TX → RX des ESP) / PA3 (RX ← TX), 3V3, GND
+  Blue Pill F103C8              nur USB (64 KB Flash)
+Jede Messung geht zusätzlich als Zeile „MDREP {…}“ über USB – `machsdir sensor --serial …` leitet sie weiter.
+
+Einrichtung: machsdir → Schnittstelle → „Über USB einrichten“ (Chrome/Edge). Dort Geräteschlüssel bzw.
+LoRaWAN-Schlüssel (DevEUI, JoinEUI, AppKey), WLAN des ESP-Moduls und Module mit Pins einstellen.
+
+Aufspielen:
+  Nucleo: .bin-Datei auf das Laufwerk NODE_… bzw. NOD_… ziehen.
+  Black/Blue Pill: BOOT0 halten, anstecken (USB-DFU), STM32CubeProgrammer – oder ST-Link.
+
+Standard-Pins:  Nucleo: SDA D14, SCL D15, 1-Wire D2, PIR D3, Kontakt D4, Boden A0, LDR A1, TRIG D5, ECHO D6
+                Black Pill: PB7/PB6, PB12, PB13, PB14, PA1, PA4, PB15, PA8 · Blue Pill: wie Black Pill, Boden PA0, LDR PA1
+Nucleo-F429ZI/F767ZI: D11 (PA7) gehört dem Ethernet.
+
+Selbst kompilieren: tools/dev/sync-firmware.sh, dann Boardverwalter „STM32 MCU based boards“, Bibliotheken
+ArduinoJson 7.x, OneWire, DallasTemperature, je nach Board STM32duino STM32Ethernet + STM32duino LwIP + SSLClient,
+WiFiEspAT bzw. STM32duino LoRaWAN + STM32duino RTC.
+
+Nicht auf echter Hardware getestet. Lizenz: MIT – machsdir.io

@@ -1,0 +1,614 @@
+/*
+  machsdir Sensor – Selbstbau-Sensoren für ESP32, ESP32-S2/S3/C3/C6/P4, Heltec V3/V4, Raspberry Pi Pico W / Pico 2 W / Pico
+  ------------------------------------------------------------------------------------------------------------------------
+  WLAN-Boards:
+  - Erster Start (oder kein WLAN erreichbar): eigenes WLAN „machsdir-XXXX“ mit Einrichtungsseite (192.168.4.1)
+  - Im Heim-WLAN: Weboberfläche unter http://machsdir-xxxx.local bzw. der IP-Adresse (Heltec: steht auf dem Display)
+    → Geräteschlüssel (mdk_…) aus machsdir eintragen, angeschlossene Module einschalten, Pins wählen
+  Pico ohne W: meldet als Zeile „MDREP {…}“ über USB; `machsdir sensor --serial` reicht das an machsdir weiter.
+  - Meldet alle INTERVAL Sekunden; Bewegung und Tür/Fenster sofort
+  - Module: DS18B20/DS1820, BH1750, BME280/BMP280, PIR, Reed-Kontakt, Bodenfeuchte, LDR, HC-SR04
+  - Einrichtung auch über USB (MDCFG-Protokoll, z. B. aus machsdir im Browser)
+
+  Installieren:
+    a) ESP32: machsdir → Schnittstellen → Selbstbau-Sensor → „Firmware im Browser installieren“ (Chrome/Edge)
+       Pico: .uf2-Datei mit gedrückter BOOTSEL-Taste auf das Laufwerk ziehen
+    b) Arduino IDE: Bibliotheken „ArduinoJson“ (7.x), „OneWire“, „DallasTemperature“.
+       ESP32: Boardverwalter „esp32“ (Espressif, Core 3.x). Heltec: Board „Heltec WiFi LoRa 32(V3)“ (gilt auch für V4)
+       oder ein ESP32-S3-Board mit -DMD_HELTEC. Pico: Boardverwalter „Raspberry Pi Pico/RP2040/RP2350“ (Earle Philhower).
+    Vor dem Kompilieren: tools/dev/sync-firmware.sh (kopiert die gemeinsamen Dateien aus tools/firmware/common).
+
+  Werkseinstellungen: BOOT/PRG-Taste (Pico: BOOTSEL) 6 Sekunden gedrückt halten.
+  Lizenz: MIT – machsdir.io
+*/
+
+#include <ArduinoJson.h>
+#include "compat.h"
+#include "boards.h"
+#include "mdcfg.h"
+#include "sensors.h"
+#if MD_WIFI
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#if defined(ARDUINO_ARCH_RP2040)
+#include <LEAmDNS.h>
+#define MD_OPEN ENC_TYPE_NONE
+#else
+#include <ESPmDNS.h>
+#define MD_OPEN WIFI_AUTH_OPEN
+#endif
+#include "webui.h"
+#endif
+#if defined(MD_HELTEC)
+#include "heltec.h"
+#include "oled.h"
+#define HELTEC 1
+#else
+#define HELTEC 0
+#endif
+
+static const char* FW = "machsdir-node/1.1";
+
+// ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
+String cName = "";
+String cSsid = "";
+String cPass = "";
+String cKey = "";  // mdk_<token>_<geheimnis>
+String cServer = "https://api.machsdir.io/v1/in/";
+int cInterval = 300;
+String cUiPass = "";
+String cMods = "";
+
+mdcfg::Field FIELDS[] = {
+    {"name", mdcfg::STR, &cName, false},     {"ssid", mdcfg::STR, &cSsid, false},
+    {"pass", mdcfg::STR, &cPass, true},      {"key", mdcfg::STR, &cKey, true},
+    {"server", mdcfg::STR, &cServer, false}, {"interval", mdcfg::INT, &cInterval, false},
+    {"uipass", mdcfg::STR, &cUiPass, true},  {"mods", mdcfg::STR, &cMods, false},
+};
+
+#if MD_WIFI
+WebServer web(80);
+DNSServer dns;
+#endif
+String nodeId, host, apSsid, boardName;
+bool apOn = false, wifiFail = false;
+uint32_t staLostAt = 0, staOkAt = 0, wifiTryAt = 0, lastSend = 0, lastEvent = 0, lastRead = 0, btnAt = 0;
+int lastCode = 0;
+String lastMsg = "";
+String liveJson = "{}";
+int batMv = 0;
+#if HELTEC
+Oled oled;
+#endif
+
+// ---------------- Speichern ----------------
+static void store(const char* k, const String& v) {
+  Preferences p;
+  p.begin("mdcfg", false);
+  p.putString(k, v);
+  p.end();
+}
+static void storeInt(const char* k, int v) {
+  Preferences p;
+  p.begin("mdcfg", false);
+  p.putInt(k, v);
+  p.end();
+}
+
+// ---------------- Pins je Board (für die Auswahl in der Weboberfläche) ----------------
+static void pinLists(JsonObject o) {
+  JsonArray r = o["reserved"].to<JsonArray>();
+  for (int x : MD_RES) r.add(x);
+  JsonObject p = o["pins"].to<JsonObject>();
+  JsonArray d = p["dig"].to<JsonArray>();
+  JsonArray i = p["in"].to<JsonArray>();
+  JsonArray a = p["adc"].to<JsonArray>();
+  for (int x : MD_DIG) { d.add(x); i.add(x); }
+  for (int x : MD_INONLY) if (x >= 0) i.add(x);  // nur Eingang (ESP32: 34–39)
+  for (int x : MD_ADC) a.add(x);
+}
+
+// Für die Einrichtung über USB: Pins, Module und aktuelle Werte mit ausgeben
+static void cfgExtra(JsonObject o) {
+  pinLists(o);
+  sens::toJson(o["mods"].to<JsonObject>());
+  JsonDocument live;
+  deserializeJson(live, liveJson);
+  o["values"] = live.as<JsonObject>();
+  o["node"] = nodeId;
+  o["wifi"] = MD_WIFI;
+}
+
+// ---------------- Schlüssel ----------------
+static bool keyParts(String& token, String& secret) {
+  if (!cKey.startsWith("mdk_") || cKey.length() < 4 + 64 + 1 + 12) return false;
+  token = cKey.substring(4, 68);
+  secret = cKey.substring(69);
+  if (cKey.charAt(68) != '_') return false;
+  for (size_t i = 0; i < token.length(); i++) if (!isxdigit((unsigned char)token.charAt(i))) return false;
+  for (size_t i = 0; i < secret.length(); i++) if (!isalnum((unsigned char)secret.charAt(i))) return false;
+  return true;
+}
+
+// ---------------- Messen und Melden ----------------
+static void readLive() {
+  JsonDocument d;
+  sens::read(d.to<JsonObject>());
+  liveJson = "";
+  serializeJson(d, liveJson);
+#if HELTEC
+  batMv = board::batteryMv();
+#endif
+  lastRead = millis();
+}
+
+static void baseDoc(JsonDocument& doc) {
+  doc["node"] = nodeId;
+  doc["name"] = cName.length() ? cName : nodeId;
+  doc["fw"] = FW;
+  doc["board"] = boardName;
+  doc["uptime"] = (uint32_t)(millis() / 1000);
+  if (batMv) doc["bat"]["mv"] = batMv;
+  JsonDocument live;
+  deserializeJson(live, liveJson);
+  doc["sensors"] = live.as<JsonObject>();
+}
+
+#if MD_WIFI
+static int report() {
+  String token, secret;
+  if (!keyParts(token, secret)) { lastCode = -1; lastMsg = "key"; lastSend = millis(); return -1; }
+  if (WiFi.status() != WL_CONNECTED) { lastCode = -2; lastMsg = "wifi"; lastSend = millis(); return -2; }
+  readLive();
+  JsonDocument doc;
+  baseDoc(doc);
+  doc["rssi"] = WiFi.RSSI();
+  doc["ip"] = WiFi.localIP().toString();
+  String body;
+  serializeJson(doc, body);
+
+  String url = cServer;
+  if (!url.endsWith("/")) url += "/";
+  url += token;
+  HTTPClient http;
+  WiFiClientSecure tls;
+  WiFiClient plain;
+  if (url.startsWith("https")) {
+    tls.setInsecure();  // ohne Zertifikatsprüfung (einfach). Für mehr Sicherheit tls.setCACert(…) verwenden.
+    http.begin(tls, url);
+  } else {
+    http.begin(plain, url);
+  }
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Machsdir-Secret", secret.c_str());
+  http.setTimeout(15000);
+  int code = http.POST(body);
+  String resp = http.getString();
+  http.end();
+  lastCode = code;
+  lastMsg = "";
+  if (code != 200) {
+    JsonDocument e;
+    if (!deserializeJson(e, resp)) lastMsg = e["error"]["message"] | "";
+    mdcfg::out.printf("Bericht: HTTP %d %s\n", code, lastMsg.c_str());
+  } else {
+    mdcfg::out.println("Bericht: OK");
+  }
+  lastSend = millis();
+  return code;
+}
+#else
+// Ohne Funk: eine Zeile über USB, `machsdir sensor --serial` schickt sie mit dem Geräteschlüssel weiter
+static int report() {
+  readLive();
+  JsonDocument doc;
+  baseDoc(doc);
+  mdcfg::out.print("MDREP ");
+  serializeJson(doc, mdcfg::out);
+  mdcfg::out.println();
+  lastCode = 200;
+  lastMsg = "usb";
+  lastSend = millis();
+  return 200;
+}
+#endif
+
+static void factoryReset() {
+  Preferences p;
+  p.begin("mdcfg", false);
+  p.clear();
+  p.end();
+  mdcfg::out.println("Werkseinstellungen – Neustart");
+  delay(300);
+  md_restart();
+}
+
+// ---------------- WLAN ----------------
+#if MD_WIFI
+static void startAp() {
+  if (apOn) return;
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(apSsid.c_str());
+  dns.start(53, "*", WiFi.softAPIP());
+  apOn = true;
+  mdcfg::out.printf("Einrichtung: WLAN %s, http://192.168.4.1\n", apSsid.c_str());
+}
+static void stopAp() {
+  if (!apOn) return;
+  dns.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  apOn = false;
+}
+static void connectSta() {
+  if (cSsid.length() == 0) return;
+  WiFi.begin(cSsid.c_str(), cPass.c_str());
+  wifiTryAt = millis();
+  wifiFail = false;
+}
+
+static void wifiLoop() {
+  bool ok = WiFi.status() == WL_CONNECTED;
+  if (ok) {
+    if (!staOkAt) {
+      staOkAt = millis();
+      mdcfg::out.printf("WLAN verbunden: %s, http://%s.local\n", WiFi.localIP().toString().c_str(), host.c_str());
+      MDNS.begin(host.c_str());
+      MDNS.addService("http", "tcp", 80);
+    }
+    staLostAt = 0;
+    // Einrichtungs-WLAN 2 Minuten nach erfolgreicher Verbindung abschalten (wenn niemand mehr dran hängt)
+    if (apOn && millis() - staOkAt > 120000 && WiFi.softAPgetStationNum() == 0) stopAp();
+  } else {
+    staOkAt = 0;
+    if (!staLostAt) staLostAt = millis();
+    if (wifiTryAt && millis() - wifiTryAt > 25000) wifiFail = true;
+    if (cSsid.length() == 0 || millis() - staLostAt > 60000) startAp();
+    if (cSsid.length() && millis() - wifiTryAt > 30000) connectSta();  // erneut versuchen
+  }
+}
+
+// ---------------- Weboberfläche ----------------
+static bool auth() {
+  if (cUiPass.length() == 0) return true;
+  if (web.authenticate("admin", cUiPass.c_str())) return true;
+  web.requestAuthentication(BASIC_AUTH, "machsdir Sensor");
+  return false;
+}
+// Schreibende Anfragen nur als JSON: Fremde Webseiten können so nichts heimlich ändern (CORS-Vorabprüfung).
+static bool jsonPost(JsonDocument& d) {
+  if (!auth()) return false;
+  if (!web.header("Content-Type").startsWith("application/json") || deserializeJson(d, web.arg("plain"))) {
+    web.send(400, "application/json", "{\"ok\":false,\"error\":\"json\"}");
+    return false;
+  }
+  return true;
+}
+static void sendJson(JsonDocument& d) {
+  String s;
+  serializeJson(d, s);
+  web.sendHeader("Cache-Control", "no-store");
+  web.send(200, "application/json", s);
+}
+
+static void hState() {
+  if (!auth()) return;
+  JsonDocument d;
+  d["node"] = nodeId;
+  d["name"] = cName;
+  d["fw"] = FW;
+  d["board"] = boardName;
+  d["host"] = host;
+  d["uptime"] = (uint32_t)(millis() / 1000);
+  d["bat_mv"] = batMv;
+  d["wifi_fail"] = wifiFail;
+  JsonObject ap = d["ap"].to<JsonObject>();
+  ap["on"] = apOn;
+  ap["ssid"] = apSsid;
+  ap["clients"] = apOn ? WiFi.softAPgetStationNum() : 0;
+  JsonObject sta = d["sta"].to<JsonObject>();
+  bool ok = WiFi.status() == WL_CONNECTED;
+  sta["ok"] = ok;
+  sta["ssid"] = cSsid;
+  sta["ip"] = ok ? WiFi.localIP().toString() : String("");
+  sta["rssi"] = ok ? WiFi.RSSI() : 0;
+  JsonObject r = d["report"].to<JsonObject>();
+  r["code"] = lastCode;
+  r["msg"] = lastMsg;
+  r["ago"] = lastSend ? (millis() - lastSend) / 1000 : 0;
+  uint32_t due = (uint32_t)cInterval * 1000;
+  r["next"] = lastSend && millis() - lastSend < due ? (due - (millis() - lastSend)) / 1000 : 0;
+  JsonDocument live;
+  deserializeJson(live, liveJson);
+  d["values"] = live.as<JsonObject>();
+  sens::info(d["found"].to<JsonObject>());
+  if (sens::m.soil) d["soil_mv"] = sens::soilMv;
+  JsonObject c = d["cfg"].to<JsonObject>();
+  c["name"] = cName;
+  c["ssid"] = cSsid;
+  c["server"] = cServer;
+  c["interval"] = cInterval;
+  c["key_set"] = cKey.length() > 0;
+  c["pass_set"] = cPass.length() > 0;
+  c["uipass_set"] = cUiPass.length() > 0;
+  sens::toJson(c["mods"].to<JsonObject>());
+  pinLists(d.as<JsonObject>());
+  sendJson(d);
+}
+
+static void restartSoon() {
+  web.client().flush();
+  delay(400);
+  md_restart();
+}
+
+static void hConfig() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  if (!d["key"].isNull()) {
+    String k = d["key"].as<String>();
+    k.trim();
+    String old = cKey, t, s;
+    cKey = k;
+    if (!keyParts(t, s)) {
+      cKey = old;
+      web.send(200, "application/json", "{\"ok\":false,\"error\":\"key\"}");
+      return;
+    }
+    store("key", k);
+  }
+  if (!d["name"].isNull()) store("name", d["name"].as<String>().substring(0, 24));
+  if (!d["server"].isNull()) {
+    String s = d["server"].as<String>();
+    if (s.startsWith("http")) store("server", s.substring(0, 200));
+  }
+  if (!d["interval"].isNull()) storeInt("interval", constrain(d["interval"].as<int>(), 30, 86400));
+  if (!d["uipass"].isNull()) {
+    String p = d["uipass"].as<String>();
+    store("uipass", p == "-" ? String("") : p.substring(0, 64));
+  }
+  if (d["mods"].is<JsonObject>()) {
+    sens::fromJson(cMods);  // bestehende Werte (z. B. Kalibrierung) behalten
+    String in;
+    serializeJson(d["mods"], in);
+    sens::fromJson(in);
+    JsonDocument m;
+    sens::toJson(m.to<JsonObject>());
+    String out;
+    serializeJson(m, out);
+    store("mods", out);
+  }
+  web.send(200, "application/json", "{\"ok\":true,\"restart\":true}");
+  restartSoon();
+}
+
+static void hWifi() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  String ssid = d["ssid"] | "";
+  ssid.trim();
+  if (ssid.length() == 0 || ssid.length() > 32) {
+    web.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  cSsid = ssid;
+  cPass = d["pass"] | "";
+  store("ssid", cSsid);
+  store("pass", cPass);
+  web.send(200, "application/json", "{\"ok\":true}");
+  staOkAt = 0;
+  WiFi.disconnect();
+  connectSta();
+}
+
+static void hScan() {
+  if (!auth()) return;
+  int n = WiFi.scanNetworks(false, false);
+  JsonDocument d;
+  JsonArray a = d.to<JsonArray>();
+  for (int i = 0; i < n && i < 25; i++) {
+    if (WiFi.SSID(i).length() == 0) continue;
+    JsonObject o = a.add<JsonObject>();
+    o["ssid"] = WiFi.SSID(i);
+    o["rssi"] = WiFi.RSSI(i);
+    o["lock"] = WiFi.encryptionType(i) != MD_OPEN;
+  }
+  WiFi.scanDelete();
+  sendJson(d);
+}
+
+static void hCalib() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  if (!sens::m.soil) {
+    web.send(200, "application/json", "{\"ok\":false}");
+    return;
+  }
+  int mv = sens::adcMv(sens::m.soilPin);
+  String w = d["what"] | "";
+  if (w == "dry") sens::m.soilDry = mv;
+  else sens::m.soilWet = mv;
+  JsonDocument m;
+  sens::toJson(m.to<JsonObject>());
+  cMods = "";
+  serializeJson(m, cMods);
+  store("mods", cMods);
+  web.send(200, "application/json", "{\"ok\":true}");
+}
+
+static void hSend() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  int c = report();
+  web.send(200, "application/json", String("{\"code\":") + c + "}");
+}
+
+static void hRestart() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  web.send(200, "application/json", "{\"ok\":true}");
+  restartSoon();
+}
+
+static void hReset() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  web.send(200, "application/json", "{\"ok\":true}");
+  web.client().flush();
+  delay(300);
+  factoryReset();
+}
+
+static void hRoot() {
+  if (!auth()) return;
+  web.sendHeader("Cache-Control", "no-store");
+  web.send(200, "text/html; charset=utf-8", WEBUI_HTML);
+}
+
+// Handys prüfen beim Verbinden bekannte Adressen – im Einrichtungs-WLAN leiten wir alles auf die Seite um
+static void hCaptive() {
+  if (apOn && web.hostHeader() != WiFi.softAPIP().toString() && web.hostHeader() != host + ".local") {
+    web.sendHeader("Location", "http://192.168.4.1/", true);
+    web.send(302, "text/plain", "");
+    return;
+  }
+  web.send(404, "text/plain", "404");
+}
+
+static void webBegin() {
+  const char* hdr[] = {"Content-Type"};
+  web.collectHeaders(hdr, 1);
+  web.on("/", HTTP_GET, hRoot);
+  web.on("/api/state", HTTP_GET, hState);
+  web.on("/api/config", HTTP_POST, hConfig);
+  web.on("/api/wifi", HTTP_POST, hWifi);
+  web.on("/api/wifi/scan", HTTP_GET, hScan);
+  web.on("/api/calib", HTTP_POST, hCalib);
+  web.on("/api/send", HTTP_POST, hSend);
+  web.on("/api/restart", HTTP_POST, hRestart);
+  web.on("/api/reset", HTTP_POST, hReset);
+  web.onNotFound(hCaptive);
+  web.begin();
+}
+#endif  // MD_WIFI
+
+// ---------------- Display (Heltec) ----------------
+#if HELTEC
+static void showOled() {
+  if (!oled.ok()) return;
+  oled.clear();
+  oled.text(0, cName.length() ? cName : nodeId, true);
+  if (WiFi.status() == WL_CONNECTED) oled.text(1, WiFi.localIP().toString());
+  else if (apOn) oled.text(1, "WLAN " + apSsid);
+  else oled.text(1, "WLAN ...");
+  String st = lastCode == 200 ? "OK vor " + String((millis() - lastSend) / 1000) + " s"
+              : lastCode == 0 ? (cKey.length() ? "wartet" : "Schluessel fehlt")
+              : "Fehler " + String(lastCode);
+  if (batMv) st += "  " + String(batMv / 1000.0f, 2) + "V";
+  oled.text(2, st);
+  JsonDocument live;
+  deserializeJson(live, liveJson);
+  int line = 3;
+  for (JsonPair s : live.as<JsonObject>()) {
+    for (JsonPair f : s.value().as<JsonObject>()) {
+      if (line > 5) break;
+      String v = f.value().is<bool>() ? (f.value().as<bool>() ? "ja" : "nein") : f.value().as<String>();
+      oled.text(line++, String(f.key().c_str()) + ": " + v);
+    }
+  }
+  oled.show();
+}
+#endif
+
+// ---------------- Start ----------------
+void setup() {
+#if HELTEC
+  int v = board::detect();
+  board::begin(v, -1);
+  boardName = v == 4 ? "heltec-v4" : "heltec-v3";
+  board::vext(true);
+  delay(50);
+  oled.begin(board::OLED_SDA, board::OLED_SCL, board::OLED_RST);
+#else
+  boardName = MD_BOARD;
+#endif
+  mdcfg::extra = cfgExtra;
+  mdcfg::begin(FIELDS, sizeof(FIELDS) / sizeof(FIELDS[0]), FW, boardName.c_str());
+  if (MD_BTN >= 0) pinMode(MD_BTN, INPUT_PULLUP);
+
+  uint64_t mac = md_chip_id();
+  char b[16];
+  snprintf(b, sizeof(b), "%02x%02x%02x", (uint8_t)(mac >> 24), (uint8_t)(mac >> 32), (uint8_t)(mac >> 40));
+  nodeId = String("machsdir-") + b;
+  host = String("machsdir-") + String(b).substring(2);
+  snprintf(b, sizeof(b), "%02X%02X", (uint8_t)(mac >> 32), (uint8_t)(mac >> 40));
+  apSsid = String("machsdir-") + b;
+
+  sens::defaults();
+  sens::fromJson(cMods);
+  sens::begin();
+
+#if MD_WIFI
+#if defined(ARDUINO_ARCH_ESP32)
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
+#endif
+  WiFi.setHostname(host.c_str());
+  WiFi.mode(WIFI_STA);
+  if (cSsid.length()) connectSta();
+  else startAp();
+  webBegin();
+#endif
+  readLive();
+  mdcfg::out.printf("%s %s (%s) bereit\n", FW, nodeId.c_str(), boardName.c_str());
+}
+
+static bool buttonDown() {
+#if defined(ARDUINO_ARCH_RP2040)
+  return BOOTSEL;
+#else
+  return MD_BTN >= 0 && digitalRead(MD_BTN) == LOW;
+#endif
+}
+
+void loop() {
+  mdcfg::poll();
+#if MD_WIFI
+  if (apOn) dns.processNextRequest();
+  web.handleClient();
+#if defined(ARDUINO_ARCH_RP2040)
+  MDNS.update();
+#endif
+  wifiLoop();
+#endif
+
+  // Werkseinstellungen: Taste 6 s halten
+  if (buttonDown()) {
+    if (!btnAt) btnAt = millis();
+    if (millis() - btnAt > 6000) factoryReset();
+  } else {
+    btnAt = 0;
+  }
+
+  // Bewegung/Tür sofort melden (höchstens alle 3 s)
+  if (sens::changed() && millis() - lastEvent > 3000) {
+    lastEvent = millis();
+    report();
+  }
+  if (millis() - lastRead > 5000) {
+    readLive();
+#if HELTEC
+    showOled();
+#endif
+  }
+#if MD_WIFI
+  bool ready = WiFi.status() == WL_CONNECTED && cKey.length();
+#else
+  bool ready = true;
+#endif
+  if (ready && (lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000)) report();
+  delay(5);
+}

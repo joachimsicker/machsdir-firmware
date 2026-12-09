@@ -1,0 +1,48 @@
+machsdir Sensor – Selbstbau-Sensoren (ESP32-Familie, Heltec V3/V4, Raspberry Pi Pico W / Pico 2 W / Pico)
+=========================================================================================================
+
+Bauanleitungen und Anschlusspläne für jedes Board: https://machsdir.io/build
+
+Einrichten (WLAN-Boards)
+------------------------
+1. In machsdir unter Schnittstellen eine „Selbstbau-Sensor“-Schnittstelle anlegen.
+2. ESP32: „Firmware im Browser installieren“ (Chrome/Edge, USB-Datenkabel), Board wählen.
+   Pico W / Pico 2 W: .uf2-Datei laden, BOOTSEL halten, anstecken, Datei auf das Laufwerk ziehen.
+3. Das Gerät öffnet das WLAN „machsdir-XXXX“. Verbinden – die Einrichtungsseite öffnet sich
+   (sonst http://192.168.4.1). Heim-WLAN wählen, Passwort eingeben.
+4. Im Heim-WLAN die Weboberfläche öffnen: http://machsdir-xxxx.local oder die IP-Adresse
+   (Heltec: Display; sonst serieller Monitor, 115200 Baud).
+5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
+Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
+
+Pico ohne W
+-----------
+Kein Funk: Der Pico schreibt jede Messung als Zeile „MDREP {…}“ über USB. Auf einem PC oder
+Raspberry Pi leitet `machsdir sensor --serial /dev/ttyACM0` sie mit dem Geräteschlüssel weiter.
+Module über „Über USB einrichten“ einstellen.
+
+Standard-Pins (in der Einrichtung änderbar)
+-------------------------------------------
+                 SDA  SCL  1-Wire PIR  Kontakt Boden LDR  TRIG ECHO
+ESP32            21   22   4      27   26      34    35   5    18
+ESP32-S3         8    9    4      5    6       1     2    17   18
+ESP32-S2         8    9    4      5    6       1     2    10   11
+ESP32-C3         5    6    7      10   3       0     1    4    18
+ESP32-C6         22   23   21     20   19      2     3    10   11
+ESP32-P4 (EV)    7    8    5      6    4       20    21   32   33
+Heltec V3/V4     41   42   47     48   39      6     4    40   3
+Pico (alle)      GP4  GP5  GP2    GP3  GP6     GP26  GP27 GP14 GP15
+Widerstände: DS18B20 4,7 kΩ von DQ nach 3V3; LDR 10 kΩ vom Analog-Pin nach GND;
+HC-SR04 an 5 V: 1 kΩ in ECHO, 2 kΩ von ECHO-Pin nach GND.
+
+Selbst kompilieren
+------------------
+Zuerst tools/dev/sync-firmware.sh (kopiert die gemeinsamen Dateien aus tools/firmware/common).
+Bibliotheken: ArduinoJson 7.x, OneWire, DallasTemperature.
+- ESP32: Boardverwalter „esp32“ (Espressif, Core 3.x), Partition „Huge APP“. USB-CDC beim S2/S3/C3/C6 an.
+- Heltec: ESP32-S3 mit -DMD_HELTEC oder Board „Heltec WiFi LoRa 32(V3)“ (gilt auch für V4).
+- Pico: Boardverwalter „Raspberry Pi Pico/RP2040/RP2350“ (Earle Philhower), Flash mit 64 KB Dateisystem.
+Werkseinstellungen: BOOT/PRG-Taste (Pico: BOOTSEL) 6 Sekunden halten.
+
+Nicht auf echter Hardware getestet: bitte Rückmeldung, wenn etwas nicht klappt.
+Lizenz: MIT – machsdir.io
