@@ -18,6 +18,9 @@
        oder ein ESP32-S3-Board mit -DMD_HELTEC. Pico: Boardverwalter „Raspberry Pi Pico/RP2040/RP2350“ (Earle Philhower).
     Vor dem Kompilieren: tools/dev/sync-firmware.sh (kopiert die gemeinsamen Dateien aus tools/firmware/common).
 
+  Heltec V3/V4: Funkstrecke ohne LoRaWAN-Netz (lora.h) – Sender, Empfänger, Repeater, Kurznachrichten.
+    Bibliothek „RadioLib“ (7.x). Region in der Weboberfläche wählen – vorher sendet das Board nichts.
+
   Werkseinstellungen: BOOT/PRG-Taste (Pico: BOOTSEL) 6 Sekunden gedrückt halten.
   Lizenz: MIT – machsdir.io
 */
@@ -45,12 +48,14 @@
 #if defined(MD_HELTEC)
 #include "heltec.h"
 #include "oled.h"
+#include <esp_wifi.h>
+#include "lora.h"
 #define HELTEC 1
 #else
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.1";
+static const char* FW = "machsdir-node/1.2";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -67,6 +72,11 @@ mdcfg::Field FIELDS[] = {
     {"pass", mdcfg::STR, &cPass, true},      {"key", mdcfg::STR, &cKey, true},
     {"server", mdcfg::STR, &cServer, false}, {"interval", mdcfg::INT, &cInterval, false},
     {"uipass", mdcfg::STR, &cUiPass, true},  {"mods", mdcfg::STR, &cMods, false},
+#if HELTEC
+    {"lmode", mdcfg::INT, &lora::cMode, false}, {"lregion", mdcfg::STR, &lora::cRegion, false},
+    {"ldbm", mdcfg::INT, &lora::cDbm, false},   {"lgain", mdcfg::INT, &lora::cGain, false},
+    {"lsf", mdcfg::INT, &lora::cSf, false},     {"lnet", mdcfg::STR, &lora::cNet, true},
+#endif
 };
 
 #if MD_WIFI
@@ -158,18 +168,11 @@ static void baseDoc(JsonDocument& doc) {
 }
 
 #if MD_WIFI
-static int report() {
+// Bericht als JSON an machsdir schicken (eigener oder – beim LoRa-Empfänger – weitergereichter)
+static int httpPost(const String& body, String& errMsg) {
   String token, secret;
-  if (!keyParts(token, secret)) { lastCode = -1; lastMsg = "key"; lastSend = millis(); return -1; }
-  if (WiFi.status() != WL_CONNECTED) { lastCode = -2; lastMsg = "wifi"; lastSend = millis(); return -2; }
-  readLive();
-  JsonDocument doc;
-  baseDoc(doc);
-  doc["rssi"] = WiFi.RSSI();
-  doc["ip"] = WiFi.localIP().toString();
-  String body;
-  serializeJson(doc, body);
-
+  if (!keyParts(token, secret)) return -1;
+  if (WiFi.status() != WL_CONNECTED) return -2;
   String url = cServer;
   if (!url.endsWith("/")) url += "/";
   url += token;
@@ -188,15 +191,29 @@ static int report() {
   int code = http.POST(body);
   String resp = http.getString();
   http.end();
-  lastCode = code;
-  lastMsg = "";
+  errMsg = "";
   if (code != 200) {
     JsonDocument e;
-    if (!deserializeJson(e, resp)) lastMsg = e["error"]["message"] | "";
-    mdcfg::out.printf("Bericht: HTTP %d %s\n", code, lastMsg.c_str());
-  } else {
-    mdcfg::out.println("Bericht: OK");
+    if (!deserializeJson(e, resp)) errMsg = e["error"]["message"] | "";
   }
+  return code;
+}
+
+static int report() {
+  String token, secret;
+  if (!keyParts(token, secret)) { lastCode = -1; lastMsg = "key"; lastSend = millis(); return -1; }
+  if (WiFi.status() != WL_CONNECTED) { lastCode = -2; lastMsg = "wifi"; lastSend = millis(); return -2; }
+  readLive();
+  JsonDocument doc;
+  baseDoc(doc);
+  doc["rssi"] = WiFi.RSSI();
+  doc["ip"] = WiFi.localIP().toString();
+  String body;
+  serializeJson(doc, body);
+  int code = httpPost(body, lastMsg);
+  lastCode = code;
+  if (code != 200) mdcfg::out.printf("Bericht: HTTP %d %s\n", code, lastMsg.c_str());
+  else mdcfg::out.println("Bericht: OK");
   lastSend = millis();
   return code;
 }
@@ -336,6 +353,9 @@ static void hState() {
   c["uipass_set"] = cUiPass.length() > 0;
   sens::toJson(c["mods"].to<JsonObject>());
   pinLists(d.as<JsonObject>());
+#if HELTEC
+  lora::state(d["lora"].to<JsonObject>());
+#endif
   sendJson(d);
 }
 
@@ -459,6 +479,82 @@ static void hReset() {
   factoryReset();
 }
 
+#if HELTEC
+// ---------------- Funkstrecke (LoRa) ----------------
+static String fwdQ[6];
+static int fwdN = 0;
+static void loraForward(const String& j) {
+  if (fwdN < 6) fwdQ[fwdN++] = j;
+}
+static void forwardLoop() {
+  if (!fwdN || WiFi.status() != WL_CONNECTED) return;
+  String err;
+  int c = httpPost(fwdQ[0], err);
+  if (c != 200) mdcfg::out.printf("LoRa weiterreichen: HTTP %d %s\n", c, err.c_str());
+  if (c == 200 || c > 0) {  // Serverantwort (auch Fehler): nicht endlos wiederholen
+    for (int i = 1; i < fwdN; i++) fwdQ[i - 1] = fwdQ[i];
+    fwdN--;
+  }
+}
+
+static void hLora() {
+  if (!auth()) return;
+  JsonDocument d;
+  lora::state(d.to<JsonObject>());
+  sendJson(d);
+}
+static void hLoraCfg() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  String m = d["mode"] | "";
+  int mode = m == "sender" ? 1 : m == "receiver" ? 2 : m == "repeater" ? 3 : 0;
+  String r = d["region"] | "";
+  if (r.length() && !p2p::region(r.c_str())) r = "";
+  storeInt("lmode", mode);
+  store("lregion", r);
+  storeInt("ldbm", constrain(d["dbm"] | 14, -9, 30));
+  storeInt("lgain", constrain(d["gain"] | 2, 0, 12));
+  storeInt("lsf", constrain(d["sf"] | 9, 7, 12));
+  web.send(200, "application/json", "{\"ok\":true,\"restart\":true}");
+  restartSoon();
+}
+static void hLoraPair() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  String a = d["action"] | "";
+  if (a == "open") lora::pairOpen();
+  else if (a == "join") lora::pairJoin();
+  else if (a == "stop") lora::pairMode = 0;
+  else if (a == "forget") {
+    store("lnet", "");
+    web.send(200, "application/json", "{\"ok\":true,\"restart\":true}");
+    restartSoon();
+    return;
+  } else {
+    web.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  web.send(200, "application/json", "{\"ok\":true}");
+}
+static void loraResult(int r) { web.send(200, "application/json", String("{\"ok\":") + (r == 0 ? "true" : "false") + ",\"code\":" + r + "}"); }
+static void hLoraMsg() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  loraResult(lora::sendMsg(lora::parseId(d["to"] | "*"), d["text"] | ""));
+}
+static void hLoraReq() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  loraResult(lora::sendReq(lora::parseId(d["to"] | "*")));
+}
+static void hLoraSend() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  readLive();
+  loraResult(lora::sendData());
+}
+#endif
+
 static void hRoot() {
   if (!auth()) return;
   web.sendHeader("Cache-Control", "no-store");
@@ -491,6 +587,14 @@ static void webBegin() {
   web.on("/api/send", HTTP_POST, hSend);
   web.on("/api/restart", HTTP_POST, hRestart);
   web.on("/api/reset", HTTP_POST, hReset);
+#if HELTEC
+  web.on("/api/lora", HTTP_GET, hLora);
+  web.on("/api/lora", HTTP_POST, hLoraCfg);
+  web.on("/api/lora/pair", HTTP_POST, hLoraPair);
+  web.on("/api/lora/msg", HTTP_POST, hLoraMsg);
+  web.on("/api/lora/req", HTTP_POST, hLoraReq);
+  web.on("/api/lora/send", HTTP_POST, hLoraSend);
+#endif
   web.onNotFound(hCaptive);
   web.begin();
 }
@@ -510,6 +614,25 @@ static void showOled() {
               : "Fehler " + String(lastCode);
   if (batMv) st += "  " + String(batMv / 1000.0f, 2) + "V";
   oled.text(2, st);
+  if (lora::cMode) {
+    JsonDocument ls;
+    lora::state(ls.to<JsonObject>());
+    if (!ls["code"].isNull()) {
+      oled.text(3, "Kopplung: Code", true);
+      oled.text(4, ls["code"].as<String>() + " " + ls["code_peer"].as<String>());
+      oled.show();
+      return;
+    }
+    String pm = ls["pair"].as<String>();
+    String l = String("LoRa ") + (pm == "open" ? String("Netz offen") : pm == "join" ? String("koppelt ...") : !lora::ok ? "aus: " + lora::lastErr
+               : String(lora::cMode == 1 ? "S" : lora::cMode == 2 ? "E" : "R") + " " + String(lora::txCount) + "/" + String(lora::rxCount));
+    oled.text(3, l);
+    if (lora::inboxN) {
+      oled.text(4, lora::inbox[lora::inboxN - 1].text.substring(0, 21));
+      oled.show();
+      return;
+    }
+  }
   JsonDocument live;
   deserializeJson(live, liveJson);
   int line = 3;
@@ -564,6 +687,16 @@ void setup() {
   webBegin();
 #endif
   readLive();
+#if HELTEC
+  lora::forward = loraForward;
+  lora::myValues = []() { return liveJson; };
+  lora::myName = []() { return cName.length() ? cName : nodeId; };
+  lora::myBattery = []() { return batMv; };
+  if (lora::begin((uint32_t)md_chip_id())) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
+  else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
+  // WLAN-Ländereinstellung passend zur Region (Kanäle, Sendeleistung)
+  if (lora::reg) esp_wifi_set_country_code(lora::reg->wifi, true);
+#endif
   mdcfg::out.printf("%s %s (%s) bereit\n", FW, nodeId.c_str(), boardName.c_str());
 }
 
@@ -594,10 +727,24 @@ void loop() {
     btnAt = 0;
   }
 
+#if HELTEC
+  lora::loop(cInterval);
+  forwardLoop();
+  // Sender/Repeater melden über Funk statt über WLAN
+  bool viaLora = lora::cMode == lora::SENDER || lora::cMode == lora::REPEATER;
+#else
+  bool viaLora = false;
+#endif
   // Bewegung/Tür sofort melden (höchstens alle 3 s)
   if (sens::changed() && millis() - lastEvent > 3000) {
     lastEvent = millis();
-    report();
+#if HELTEC
+    if (viaLora) {
+      readLive();
+      lora::event();
+    } else
+#endif
+      report();
   }
   if (millis() - lastRead > 5000) {
     readLive();
@@ -610,6 +757,6 @@ void loop() {
 #else
   bool ready = true;
 #endif
-  if (ready && (lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000)) report();
+  if (ready && !viaLora && (lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000)) report();
   delay(5);
 }
