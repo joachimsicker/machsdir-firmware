@@ -1,11 +1,14 @@
-machsdir Sensor – Selbstbau-Sensoren (ESP32-Familie, Heltec V3/V4, Raspberry Pi Pico W / Pico 2 W / Pico)
-=========================================================================================================
+machsdir Firmware – Sensor und Funk-Scanner (ESP32-Familie, Heltec V3/V4, Raspberry Pi Pico W / Pico 2 W / Pico)
+==================================================================================================================
+
+Eine Firmware für alles. Die Betriebsart auf der Weboberfläche legt fest, was das Gerät tut:
+Sensor (Messwerte), Funk-Scanner (Bluetooth-Geräte in der Nähe; nur Boards mit Bluetooth) oder beides.
 
 Bauanleitungen und Anschlusspläne für jedes Board: https://machsdir.io/build
 
 Einrichten (WLAN-Boards)
 ------------------------
-1. In machsdir unter Schnittstellen eine „Selbstbau-Sensor“-Schnittstelle anlegen.
+1. In machsdir unter Schnittstellen eine Schnittstelle „Eigenes Gerät“ anlegen.
 2. ESP32: „Firmware im Browser installieren“ (Chrome/Edge, USB-Datenkabel), Board wählen.
    Pico W / Pico 2 W: .uf2-Datei laden, BOOTSEL halten, anstecken, Datei auf das Laufwerk ziehen.
 3. Das Gerät öffnet das WLAN „machsdir-XXXX“. Verbinden – die Einrichtungsseite öffnet sich

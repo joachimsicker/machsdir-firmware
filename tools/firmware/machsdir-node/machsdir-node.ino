@@ -30,6 +30,7 @@
 #include "boards.h"
 #include "mdcfg.h"
 #include "sensors.h"
+#include "scan.h"  // Betriebsart Funk-Scanner (ESP32 mit Bluetooth)
 #if MD_WIFI
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -55,7 +56,7 @@
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.2.1";
+static const char* FW = "machsdir-node/1.3";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -72,6 +73,8 @@ mdcfg::Field FIELDS[] = {
     {"pass", mdcfg::STR, &cPass, true},      {"key", mdcfg::STR, &cKey, true},
     {"server", mdcfg::STR, &cServer, false}, {"interval", mdcfg::INT, &cInterval, false},
     {"uipass", mdcfg::STR, &cUiPass, true},  {"mods", mdcfg::STR, &cMods, false},
+    {"opmode", mdcfg::INT, &scan::cMode, false}, {"scan_wifi", mdcfg::BOOL, &scan::cWifi, false},
+    {"probes", mdcfg::BOOL, &scan::cProbes, false}, {"commands", mdcfg::BOOL, &scan::cCommands, false},
 #if HELTEC
     {"lmode", mdcfg::INT, &lora::cMode, false}, {"lregion", mdcfg::STR, &lora::cRegion, false},
     {"ldbm", mdcfg::INT, &lora::cDbm, false},   {"lgain", mdcfg::INT, &lora::cGain, false},
@@ -105,6 +108,12 @@ static void storeInt(const char* k, int v) {
   Preferences p;
   p.begin("mdcfg", false);
   p.putInt(k, v);
+  p.end();
+}
+static void storeBool(const char* k, bool v) {
+  Preferences p;
+  p.begin("mdcfg", false);
+  p.putBool(k, v);
   p.end();
 }
 
@@ -169,7 +178,7 @@ static void baseDoc(JsonDocument& doc) {
 
 #if MD_WIFI
 // Bericht als JSON an machsdir schicken (eigener oder – beim LoRa-Empfänger – weitergereichter)
-static int httpPost(const String& body, String& errMsg) {
+static int httpPost(const String& body, String& errMsg, String* respOut = nullptr) {
   String token, secret;
   if (!keyParts(token, secret)) return -1;
   if (WiFi.status() != WL_CONNECTED) return -2;
@@ -191,6 +200,7 @@ static int httpPost(const String& body, String& errMsg) {
   int code = http.POST(body);
   String resp = http.getString();
   http.end();
+  if (respOut) *respOut = resp;
   errMsg = "";
   if (code != 200) {
     JsonDocument e;
@@ -216,6 +226,18 @@ static int report() {
   else mdcfg::out.println("Bericht: OK");
   lastSend = millis();
   return code;
+}
+// Funk-Scanner-Bericht (Betriebsart „Funk-Scanner“ oder „beides“) an dieselbe Schnittstelle
+static void scanReport() {
+  JsonDocument doc;
+  scan::build(doc, cName.length() ? cName : nodeId, FW);
+  String body, err, resp;
+  serializeJson(doc, body);
+  int code = httpPost(body, err, &resp);
+  scan::answer(code, resp);
+  scan::lastMsg = err;
+  scan::lastReport = millis();
+  mdcfg::out.printf("Scanner-Bericht: HTTP %d, %d Bluetooth-Geräte\n", code, scan::lastBle);
 }
 #else
 // Ohne Funk: eine Zeile über USB, `machsdir sensor --serial` schickt sie mit dem Geräteschlüssel weiter
@@ -355,6 +377,7 @@ static void hState() {
   c["pass_set"] = cPass.length() > 0;
   c["uipass_set"] = cUiPass.length() > 0;
   sens::toJson(c["mods"].to<JsonObject>());
+  scan::state(d["scan"].to<JsonObject>());
   pinLists(d.as<JsonObject>());
 #if HELTEC
   lora::state(d["lora"].to<JsonObject>());
@@ -389,6 +412,9 @@ static void hConfig() {
     if (s.startsWith("http")) store("server", s.substring(0, 200));
   }
   if (!d["interval"].isNull()) storeInt("interval", constrain(d["interval"].as<int>(), 30, 86400));
+  if (!d["opmode"].isNull()) storeInt("opmode", constrain(d["opmode"].as<int>(), 0, MD_SCAN ? 2 : 0));
+  for (const char* k : {"scan_wifi", "probes", "commands"})
+    if (!d[k].isNull()) storeBool(k, d[k].as<bool>());
   if (!d["uipass"].isNull()) {
     String p = d["uipass"].as<String>();
     store("uipass", p == "-" ? String("") : p.substring(0, 64));
@@ -710,6 +736,11 @@ void setup() {
   if (lora::begin((uint32_t)md_chip_id())) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
   else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
 #endif
+#if MD_WIFI
+  if (!MD_SCAN) scan::cMode = 0;  // Board ohne Bluetooth: nur Sensor
+  scan::begin(cName.length() ? cName : host);
+  if (scan::active()) mdcfg::out.printf("Betriebsart: %s\n", scan::cMode == 1 ? "Funk-Scanner" : "Sensor + Funk-Scanner");
+#endif
   mdcfg::out.printf("%s %s (%s) bereit\n", FW, nodeId.c_str(), boardName.c_str());
 }
 
@@ -749,7 +780,7 @@ void loop() {
   bool viaLora = false;
 #endif
   // Bewegung/Tür sofort melden (höchstens alle 3 s)
-  if (sens::changed() && millis() - lastEvent > 3000) {
+  if (scan::sensors() && sens::changed() && millis() - lastEvent > 3000) {
     lastEvent = millis();
 #if HELTEC
     if (viaLora) {
@@ -770,6 +801,10 @@ void loop() {
 #else
   bool ready = true;
 #endif
-  if (ready && !viaLora && (lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000)) report();
+  if (ready && !viaLora && scan::sensors() && (lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000)) report();
+#if MD_WIFI
+  // Funk-Scanner: Bluetooth-Suche läuft im Hintergrund, Bericht alle 30 s (oder wie machsdir es vorgibt)
+  if (scan::active() && scan::loop(ready, apOn)) scanReport();
+#endif
   delay(5);
 }

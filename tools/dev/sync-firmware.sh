@@ -11,6 +11,7 @@ for d in tools/firmware/machsdir-node tools/firmware/machsdir-stm32; do
 done
 cp "$C/webui.h" tools/firmware/machsdir-node/webui.h
 cp "$C/p2p.h" tools/firmware/machsdir-node/p2p.h  # Funkstrecke (Heltec)
+cp "$C/scan.h" tools/firmware/machsdir-node/scan.h  # Betriebsart Funk-Scanner (ESP32 mit Bluetooth)
 [ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h
 # Weboberfläche auch für den Raspberry Pi (Go, eingebettet)
 mkdir -p tools/cli

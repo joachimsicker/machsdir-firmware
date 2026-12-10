@@ -1,0 +1,305 @@
+// Funk-Scanner als Betriebsart von „machsdir Sensor“ (ESP32-Familie mit Bluetooth: ESP32, S3, C3, C6, Heltec).
+// Meldet an dieselbe Schnittstelle wie die Sensoren – machsdir erkennt die Scanner-Meldung am Feld "scanner":
+//   - Bluetooth-LE-Werbepakete (machsdir entschlüsselt BTHome/Shelly BLU, RuuviTag, Xiaomi ATC/pvvx, iBeacon)
+//   - WLAN-Netze in Reichweite (optional)
+//   - Anzahl suchender Handys (optional; Adressen nur gesalzen gehasht im RAM, nie gesendet)
+//   - Befehle der Gerätebrücke (BLE lesen/schreiben bei Geräten mit eingetragener MAC)
+// Der Suchlauf läuft im Hintergrund – die Weboberfläche bleibt erreichbar.
+// Gemeinsame Datei: tools/firmware/common → tools/dev/sync-firmware.sh kopiert sie in die Sketches.
+#pragma once
+
+#if defined(ARDUINO_ARCH_ESP32)
+#include "soc/soc_caps.h"
+#endif
+#if defined(ARDUINO_ARCH_ESP32) && defined(SOC_BLE_SUPPORTED) && SOC_BLE_SUPPORTED
+#define MD_SCAN 1
+#else
+#define MD_SCAN 0
+#endif
+
+namespace scan {
+
+// Betriebsart: 0 = Sensor, 1 = Funk-Scanner, 2 = beides
+static int cMode = 0;
+static bool cWifi = true;      // WLAN-Netze melden
+static bool cProbes = true;    // suchende Handys zählen
+static bool cCommands = true;  // BLE-Befehle der Gerätebrücke
+static int cBleSeconds = 6;
+
+static bool sensors() { return cMode != 1; }
+static bool active() { return MD_SCAN && cMode != 0; }
+static uint32_t intervalMs = 30000;
+static uint32_t lastReport = 0;
+static int lastCode = 0, lastBle = 0;
+static String lastMsg = "";
+
+#if MD_SCAN
+}  // namespace scan
+#include <BLEDevice.h>
+#include <BLEScan.h>
+#include <BLEAdvertisedDevice.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
+#include <map>
+#include <vector>
+#include <algorithm>
+namespace scan {
+
+struct Seen {
+  int rssi;
+  String adv;  // Werbedaten mit Messwerten
+  String rsp;  // Scan-Antwort (meist der Name)
+};
+static std::map<String, Seen> seen;
+static std::map<String, uint8_t> addrType;
+static SemaphoreHandle_t lock = nullptr;
+static BLEScan* scanner = nullptr;
+static BLEClient* client = nullptr;
+static volatile bool scanning = false;
+static JsonDocument results;  // Ergebnisse von Befehlen für den nächsten Bericht
+static bool started = false;
+
+static const int PROBE_MAX = 512;
+static volatile uint32_t probeHash[PROBE_MAX];
+static volatile int probeCount = 0;
+static uint32_t probeSalt = 0;
+static portMUX_TYPE probeMux = portMUX_INITIALIZER_UNLOCKED;
+static bool sniffing = false;
+
+static String toHex(const uint8_t* p, size_t n) {
+  static const char* h = "0123456789abcdef";
+  String s;
+  s.reserve(n * 2);
+  for (size_t i = 0; i < n; i++) {
+    s += h[p[i] >> 4];
+    s += h[p[i] & 15];
+  }
+  return s;
+}
+static size_t fromHex(const String& s, uint8_t* out, size_t max) {
+  size_t n = 0;
+  for (size_t i = 0; i + 1 < s.length() && n < max; i += 2) {
+    char b[3] = {s[i], s[i + 1], 0};
+    out[n++] = (uint8_t)strtol(b, nullptr, 16);
+  }
+  return n;
+}
+static bool hasData(const uint8_t* p, size_t n) {
+  for (size_t i = 0; i < n;) {
+    uint8_t l = p[i];
+    if (l == 0 || i + 1 + l > n) break;
+    if (p[i + 1] == 0x16 || p[i + 1] == 0xFF) return true;
+    i += 1 + l;
+  }
+  return false;
+}
+
+class Callback : public BLEAdvertisedDeviceCallbacks {
+  void onResult(BLEAdvertisedDevice d) override {
+    String mac = String(d.getAddress().toString().c_str());
+    mac.toUpperCase();
+    uint8_t* p = d.getPayload();
+    size_t n = d.getPayloadLength();
+    if (n > 31) n = 31;
+    String hex = toHex(p, n);
+    bool data = hasData(p, n);
+    if (xSemaphoreTake(lock, pdMS_TO_TICKS(20)) != pdTRUE) return;
+    if (addrType.size() > 400) addrType.clear();
+    addrType[mac] = (uint8_t)d.getAddressType();
+    auto it = seen.find(mac);
+    if (it == seen.end()) {
+      if (seen.size() < 300) seen[mac] = Seen{d.getRSSI(), data ? hex : String(), data ? String() : hex};
+    } else {
+      if (d.getRSSI() > it->second.rssi) it->second.rssi = d.getRSSI();
+      if (data) it->second.adv = hex;
+      else it->second.rsp = hex;
+    }
+    xSemaphoreGive(lock);
+  }
+};
+static void onDone(BLEScanResults) { scanning = false; }
+
+static void onSniff(void* buf, wifi_promiscuous_pkt_type_t type) {
+  if (type != WIFI_PKT_MGMT) return;
+  const wifi_promiscuous_pkt_t* pkt = (const wifi_promiscuous_pkt_t*)buf;
+  const uint8_t* f = pkt->payload;
+  if (f[0] != 0x40) return;  // nur Probe Request
+  const uint8_t* a = f + 10;
+  uint32_t h = probeSalt;
+  for (int i = 0; i < 6; i++) h = (h ^ a[i]) * 16777619u;  // FNV-1a mit Zufallssalz
+  portENTER_CRITICAL(&probeMux);
+  bool found = false;
+  for (int i = 0; i < probeCount; i++)
+    if (probeHash[i] == h) {
+      found = true;
+      break;
+    }
+  if (!found && probeCount < PROBE_MAX) probeHash[probeCount++] = h;
+  portEXIT_CRITICAL(&probeMux);
+}
+// Mitlauschen nur im Heim-WLAN ohne Einrichtungs-WLAN (stört sonst den Zugangspunkt)
+static void sniff(bool on) {
+  on = on && cProbes;
+  if (on == sniffing) return;
+  if (on) {
+    wifi_promiscuous_filter_t flt = {.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT};
+    esp_wifi_set_promiscuous_filter(&flt);
+    esp_wifi_set_promiscuous_rx_cb(&onSniff);
+  }
+  esp_wifi_set_promiscuous(on);
+  sniffing = on;
+}
+
+static void begin(const String& name) {
+  if (!active() || started) return;
+  lock = xSemaphoreCreateMutex();
+  BLEDevice::init(name.c_str());
+  scanner = BLEDevice::getScan();
+  scanner->setAdvertisedDeviceCallbacks(new Callback(), true);
+  scanner->setActiveScan(true);  // Scan-Antworten liefern die Namen
+  scanner->setInterval(160);
+  scanner->setWindow(80);  // halbe Zeit für WLAN und Weboberfläche
+  client = BLEDevice::createClient();
+  probeSalt = esp_random();
+  cBleSeconds = constrain(cBleSeconds, 2, 30);
+  started = true;
+}
+
+// BLE-Befehl der Gerätebrücke ausführen (blockiert kurz)
+static void runJob(JsonObject job) {
+  JsonObject r = results["results"].add<JsonObject>();
+  r["id"] = job["id"];
+  String mac = job["mac"] | "";
+  String op = job["op"] | "read";
+  String svc = job["service"] | "";
+  String chr = job["char"] | "";
+  String hex = job["hex"] | "";
+  uint8_t type = BLE_ADDR_TYPE_PUBLIC;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  auto it = addrType.find(mac);
+  if (it != addrType.end()) type = it->second;
+  xSemaphoreGive(lock);
+  bool ok = client->connect(BLEAddress(mac.c_str()), (esp_ble_addr_type_t)type);
+  if (!ok && type == BLE_ADDR_TYPE_PUBLIC) ok = client->connect(BLEAddress(mac.c_str()), BLE_ADDR_TYPE_RANDOM);
+  if (!ok) {
+    r["ok"] = false;
+    r["error"] = "Verbindung fehlgeschlagen";
+    return;
+  }
+  BLERemoteService* s = client->getService(BLEUUID(svc.c_str()));
+  BLERemoteCharacteristic* c = s ? s->getCharacteristic(BLEUUID(chr.c_str())) : nullptr;
+  if (!c) {
+    r["ok"] = false;
+    r["error"] = s ? "Merkmal nicht gefunden" : "Dienst nicht gefunden";
+  } else if (op == "write") {
+    uint8_t buf[256];
+    size_t n = fromHex(hex, buf, sizeof(buf));
+    c->writeValue(buf, n, c->canWrite());
+    r["ok"] = true;
+  } else if (c->canRead()) {
+    auto v = c->readValue();
+    r["ok"] = true;
+    r["hex"] = toHex((const uint8_t*)v.c_str(), v.length());
+  } else {
+    r["ok"] = false;
+    r["error"] = "Merkmal nicht lesbar";
+  }
+  client->disconnect();
+}
+
+// Bericht zusammenstellen. WLAN-Suche läuft hier kurz (2–3 s) – dafür ist die Bluetooth-Suche gerade pausiert.
+static void build(JsonDocument& doc, const String& name, const char* fw) {
+  doc["scanner"] = name;
+  doc["fw"] = fw;
+  if (cCommands) doc["caps"].add("gatt");
+  std::vector<std::pair<String, Seen>> list;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  for (auto& kv : seen) list.push_back(kv);
+  seen.clear();
+  xSemaphoreGive(lock);
+  std::sort(list.begin(), list.end(), [](const std::pair<String, Seen>& a, const std::pair<String, Seen>& b) { return a.second.rssi > b.second.rssi; });
+  JsonArray ble = doc["ble"].to<JsonArray>();
+  int nb = 0;
+  for (auto& kv : list) {
+    if (nb >= 120) break;
+    nb++;
+    JsonObject o = ble.add<JsonObject>();
+    o["mac"] = kv.first;
+    o["rssi"] = kv.second.rssi;
+    o["adv"] = kv.second.adv + kv.second.rsp;
+  }
+  lastBle = nb;
+  if (cWifi) {
+    bool was = sniffing;
+    sniff(false);
+    int n = WiFi.scanNetworks(false, true);
+    JsonArray w = doc["wifi"].to<JsonArray>();
+    for (int i = 0; i < n && i < 60; i++) {
+      JsonObject o = w.add<JsonObject>();
+      o["bssid"] = WiFi.BSSIDstr(i);
+      o["ssid"] = WiFi.SSID(i);
+      o["rssi"] = WiFi.RSSI(i);
+      o["ch"] = WiFi.channel(i);
+    }
+    WiFi.scanDelete();
+    sniff(was);
+  }
+  if (cProbes) {
+    portENTER_CRITICAL(&probeMux);
+    doc["probes"] = probeCount;
+    probeCount = 0;
+    portEXIT_CRITICAL(&probeMux);
+    probeSalt = esp_random();  // neue Hashes je Intervall – nichts lässt sich über Berichte hinweg verfolgen
+  }
+  if (results["results"].size() > 0) doc["results"] = results["results"];
+}
+
+// Antwort von machsdir: Intervall und Befehle
+static void answer(int code, const String& resp) {
+  lastCode = code;
+  if (code != 200) return;  // Ergebnisse bleiben für den nächsten Versuch
+  results.clear();
+  JsonDocument in;
+  if (deserializeJson(in, resp)) return;
+  long iv = in["interval"] | 30;
+  intervalMs = (uint32_t)constrain(iv, 10L, 600L) * 1000;
+  if (cCommands) {
+    JsonArray jobs = in["jobs"].as<JsonArray>();
+    if (jobs.size()) {
+      scanner->stop();
+      scanning = false;
+      for (JsonObject j : jobs) runJob(j);
+    }
+  }
+}
+
+// In loop(): Suchlauf im Hintergrund weiterlaufen lassen; true = Bericht fällig
+static bool loop(bool online, bool apOn) {
+  if (!started) return false;
+  sniff(online && !apOn);
+  bool due = online && millis() - lastReport >= intervalMs;
+  if (!scanning && !due) {
+    scanner->clearResults();
+    scanning = scanner->start(cBleSeconds, onDone, false);
+  }
+  return due && !scanning;  // erst berichten, wenn der Suchlauf fertig ist
+}
+#else
+static void begin(const String&) {}
+static void build(JsonDocument&, const String&, const char*) {}
+static void answer(int, const String&) {}
+static bool loop(bool, bool) { return false; }
+#endif
+
+static void state(JsonObject o) {
+  o["mode"] = cMode;
+  o["available"] = (bool)MD_SCAN;
+  o["wifi"] = cWifi;
+  o["probes"] = cProbes;
+  o["commands"] = cCommands;
+  o["ble"] = lastBle;
+  o["code"] = lastCode;
+  o["ago"] = lastReport ? (millis() - lastReport) / 1000 : -1;
+}
+
+}  // namespace scan
