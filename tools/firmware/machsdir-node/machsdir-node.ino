@@ -56,7 +56,7 @@
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.3";
+static const char* FW = "machsdir-node/1.3.1";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -715,7 +715,11 @@ void setup() {
   // Ohne Funk-Stromsparen: Mit dem Standard (Modem-Sleep) antwortet die Weboberfläche im Heimnetz oft gar nicht oder sehr spät,
   // im eigenen Einrichtungs-WLAN dagegen schon – genau das Fehlerbild „über den Router nicht erreichbar“.
 #if defined(ARDUINO_ARCH_ESP32)
-  WiFi.setSleep(false);
+  // Ausnahme Funk-Scanner: Laufen WLAN und Bluetooth zusammen, verlangt der ESP32 Modem-Sleep –
+  // sonst bricht er beim Start von Bluetooth ab (Neustart-Schleife). Dann das leichteste Stromsparen (MIN_MODEM).
+  if (!MD_SCAN) scan::cMode = 0;  // Board ohne Bluetooth: nur Sensor
+  scan::guard();                  // nach wiederholten Abstürzen Scanner für diesen Start aus
+  WiFi.setSleep(scan::active() ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
 #elif defined(ARDUINO_ARCH_RP2040)
   WiFi.noLowPowerMode();
 #endif
@@ -737,7 +741,6 @@ void setup() {
   else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
 #endif
 #if MD_WIFI
-  if (!MD_SCAN) scan::cMode = 0;  // Board ohne Bluetooth: nur Sensor
   scan::begin(cName.length() ? cName : host);
   if (scan::active()) mdcfg::out.printf("Betriebsart: %s\n", scan::cMode == 1 ? "Funk-Scanner" : "Sensor + Funk-Scanner");
 #endif
@@ -802,6 +805,7 @@ void loop() {
   bool ready = true;
 #endif
   if (ready && !viaLora && scan::sensors() && (lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000)) report();
+  scan::stable();
 #if MD_WIFI
   // Funk-Scanner: Bluetooth-Suche läuft im Hintergrund, Bericht alle 30 s (oder wie machsdir es vorgibt)
   if (scan::active() && scan::loop(ready, apOn)) scanReport();

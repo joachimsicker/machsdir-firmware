@@ -21,17 +21,44 @@ namespace scan {
 
 // Betriebsart: 0 = Sensor, 1 = Funk-Scanner, 2 = beides
 static int cMode = 0;
-static bool cWifi = true;      // WLAN-Netze melden
-static bool cProbes = true;    // suchende Handys zählen
+static bool cWifi = false;     // WLAN-Netze melden
+static bool cProbes = false;   // suchende Handys zählen
 static bool cCommands = true;  // BLE-Befehle der Gerätebrücke
 static int cBleSeconds = 6;
 
-static bool sensors() { return cMode != 1; }
-static bool active() { return MD_SCAN && cMode != 0; }
+static bool safe = false;  // Scanner nach wiederholten Abstürzen für diesen Start ausgeschaltet
+static bool sensors() { return cMode != 1 || safe; }
+static bool active() { return MD_SCAN && cMode != 0 && !safe; }
 static uint32_t intervalMs = 30000;
 static uint32_t lastReport = 0;
 static int lastCode = 0, lastBle = 0;
 static String lastMsg = "";
+
+// Absturzschutz: Startet das Gerät zweimal hintereinander nach einem Absturz neu, bleibt der Scanner
+// bei diesem Start aus – das Gerät ist dann als Sensor und über die Weboberfläche weiter erreichbar.
+// Läuft es 2 Minuten stabil, zählt der Schutz wieder von vorn.
+#if defined(ARDUINO_ARCH_ESP32)
+}  // namespace scan
+#include <esp_system.h>
+#include <esp_attr.h>
+namespace scan {
+RTC_NOINIT_ATTR static uint32_t crashMagic;
+RTC_NOINIT_ATTR static uint32_t crashCount;
+static void guard() {
+  esp_reset_reason_t r = esp_reset_reason();
+  bool crash = r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT || r == ESP_RST_BROWNOUT;
+  if (crashMagic != 0x4D445343 || !crash) crashCount = 0;
+  else crashCount++;
+  crashMagic = 0x4D445343;
+  safe = cMode != 0 && crashCount >= 2;
+}
+static void stable() {
+  if (crashCount && millis() > 120000) crashCount = 0;
+}
+#else
+static void guard() {}
+static void stable() {}
+#endif
 
 #if MD_SCAN
 }  // namespace scan
@@ -152,6 +179,7 @@ static void sniff(bool on) {
 
 static void begin(const String& name) {
   if (!active() || started) return;
+  WiFi.setSleep(WIFI_PS_MIN_MODEM);  // Pflicht, wenn WLAN und Bluetooth zusammen laufen (sonst Abbruch)
   lock = xSemaphoreCreateMutex();
   BLEDevice::init(name.c_str());
   scanner = BLEDevice::getScan();
@@ -275,6 +303,7 @@ static void answer(int code, const String& resp) {
 
 // In loop(): Suchlauf im Hintergrund weiterlaufen lassen; true = Bericht fällig
 static bool loop(bool online, bool apOn) {
+  stable();
   if (!started) return false;
   sniff(online && !apOn);
   bool due = online && millis() - lastReport >= intervalMs;
@@ -293,6 +322,7 @@ static bool loop(bool, bool) { return false; }
 
 static void state(JsonObject o) {
   o["mode"] = cMode;
+  o["safe"] = safe;
   o["available"] = (bool)MD_SCAN;
   o["wifi"] = cWifi;
   o["probes"] = cProbes;
