@@ -1,5 +1,5 @@
-# Baut die Funk-Scanner-Firmware und „machsdir Sensor“ (Selbstbau) für ESP32 und Heltec V3/V4 als zusammengeführte .bin-Dateien
-# für „Im Browser installieren“ (ESP Web Tools). Ergebnis: Artefakt „machsdir-firmware“ →
+# Baut die eine machsdir-Firmware (tools/firmware/machsdir-node – Sensor, Funk-Scanner oder beides, je nach Betriebsart)
+# für alle Boards als zusammengeführte .bin-Dateien für „Im Browser installieren“ (ESP Web Tools), dazu Pico (.uf2) und STM32. Ergebnis: Artefakt „machsdir-firmware“ →
 # Inhalt nach public/downloads/fw/ kopieren.
 name: Firmware
 
@@ -7,7 +7,6 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'tools/esp32/**'
       - 'tools/firmware/**'
       - '.github/workflows/firmware.yml'
 
@@ -42,18 +41,6 @@ jobs:
           echo "Datei: $F"
           perl -0pi -e 's/defined\s*\(\s*CONFIG_IDF_TARGET_ESP32C3\s*\)/__MD_C3D__/g; s/\bCONFIG_IDF_TARGET_ESP32C3\b/(CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32P4)/g; s/__MD_C3D__/(defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32H2) || defined(CONFIG_IDF_TARGET_ESP32P4))/g' "$F"
           grep -n "ESP32C6" "$F" || echo "Hinweis: keine C3-Stelle gefunden"
-
-      - name: ESP32 bauen
-        run: |
-          arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
-            --export-binaries --output-dir out/esp32 tools/esp32/machsdir-scanner
-          ls -la out/esp32
-
-      - name: Heltec V3/V4 bauen (ESP32-S3, USB-CDC an – V4 hat natives USB)
-        run: |
-          arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" \
-            --export-binaries --output-dir out/heltec tools/esp32/machsdir-heltec
-          ls -la out/heltec
 
       - name: Gemeinsame Dateien in die Sketches kopieren
         run: bash tools/dev/sync-firmware.sh
@@ -108,8 +95,6 @@ jobs:
       - name: Zusammenstellen
         run: |
           mkdir -p fw
-          cp out/esp32/machsdir-scanner.ino.merged.bin fw/machsdir-esp32.bin
-          cp out/heltec/machsdir-heltec.ino.merged.bin fw/machsdir-heltec.bin
           for f in esp32 s3 s2 c3 c6 p4 heltec; do
             [ -f out/node-$f/machsdir-node.ino.merged.bin ] && cp out/node-$f/machsdir-node.ino.merged.bin fw/machsdir-node-$f.bin
           done
@@ -120,6 +105,16 @@ jobs:
             [ -f out/$f/machsdir-stm32.ino.bin ] && cp out/$f/machsdir-stm32.ino.bin fw/machsdir-$f.bin
           done
           cp public/downloads/fw/manifest-*.json fw/
+          # Version aus der Firmware in die Manifeste schreiben – das Installationsfenster zeigt dann sicher, was wirklich gebaut wurde
+          VER=$(grep -o 'machsdir-node/[0-9][0-9.]*' tools/firmware/machsdir-node/machsdir-node.ino | head -1 | cut -d/ -f2)
+          echo "Firmware-Version: $VER"
+          for m in fw/manifest-node-*.json; do sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VER\"/" "$m"; done
+          # Debug-Dateien (.elf) für die Absturzanalyse – NICHT auf den Server kopieren
+          mkdir -p elf
+          for f in esp32 s3 s2 c3 c6 p4 heltec; do
+            [ -f out/node-$f/machsdir-node.ino.elf ] && cp out/node-$f/machsdir-node.ino.elf elf/machsdir-node-$f.elf
+          done
+          ( cd elf && sha256sum *.elf > SHA256SUMS.txt || true )
           cd fw
           shopt -s nullglob
           sha256sum *.bin *.uf2 > SHA256SUMS.txt
@@ -131,3 +126,9 @@ jobs:
           name: machsdir-firmware
           path: fw/
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: machsdir-firmware-elf
+          path: elf/
+          if-no-files-found: warn
