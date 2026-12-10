@@ -33,6 +33,8 @@ static volatile bool rxFlag = false;
 static void IRAM_ATTR onRx() { rxFlag = true; }
 static String lastErr = "";
 static uint32_t txCount = 0, rxCount = 0, fwdCount = 0, dutyDrops = 0;
+static uint32_t heard = 0;  // alle empfangenen Funkrahmen (auch Kopplung und fremde Netze) – zur Fehlersuche
+static int heardRssi = 0;
 
 struct Peer {
   uint32_t id = 0;
@@ -466,7 +468,11 @@ static void loop(uint32_t intervalS) {
     int rssi = (int)radio.getRSSI();
     float snr = radio.getSNR();
     radio.startReceive();
-    if (st == RADIOLIB_ERR_NONE) handle(buf, n, rssi, snr);
+    if (st == RADIOLIB_ERR_NONE) {
+      heard++;
+      heardRssi = rssi;
+      handle(buf, n, rssi, snr);
+    }
   }
   if (retxLen && (int32_t)(millis() - retxAt) >= 0) {
     txRaw(retxBuf, retxLen);
@@ -510,6 +516,8 @@ static void state(JsonObject o) {
   o["duty_used_s"] = duty.used(nowMin()) / 1000;
   o["tx"] = txCount;
   o["rx"] = rxCount;
+  o["heard"] = heard;
+  o["heard_rssi"] = heardRssi;
   o["fwd"] = fwdCount;
   o["drops"] = dutyDrops;
   o["pair"] = pairMode == 1 ? "open" : pairMode == 2 ? "join" : "";

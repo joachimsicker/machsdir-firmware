@@ -56,7 +56,7 @@
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.3.3";
+static const char* FW = "machsdir-node/1.3.4";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -754,7 +754,12 @@ void setup() {
   lora::myName = []() { return cName.length() ? cName : nodeId; };
   lora::myBattery = []() { return batMv; };
   BOOT("lora");
-  if (lora::begin((uint32_t)md_chip_id())) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
+  // LoRa-Kennung aus den hinteren 4 Byte der MAC: Die vorderen 3 sind die Herstellerkennung (bei allen Heltecs gleich).
+  // Bis 1.3.3 wurden die vorderen 4 Byte genommen – zwei Boards einer Charge hatten dann dieselbe Kennung
+  // und verwarfen die Funkrahmen des anderen als eigene (Kopplung kam nie zustande).
+  uint32_t loraId = (uint32_t)(md_chip_id() >> 16);
+  if (loraId == 0 || loraId == 0xFFFFFFFFu) loraId ^= 0x4D440001u;
+  if (lora::begin(loraId)) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
   else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
 #endif
 #if MD_WIFI
