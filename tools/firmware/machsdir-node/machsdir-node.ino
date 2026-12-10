@@ -56,7 +56,7 @@
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.3.2";
+static const char* FW = "machsdir-node/1.3.3";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -300,6 +300,11 @@ static void wifiLoop() {
       if (mdnsOn) MDNS.end();
       mdnsOn = MDNS.begin(host.c_str());
       if (mdnsOn) MDNS.addService("http", "tcp", 80);
+#if defined(ARDUINO_ARCH_ESP32)
+      // Erst MIT Verbindung das Stromsparen abschalten (die Weboberfläche antwortet dann zuverlässig im Heimnetz).
+      // Neben Bluetooth (Funk-Scanner) muss Modem-Sleep an bleiben.
+      if (!scan::active()) WiFi.setSleep(false);
+#endif
     }
     staLostAt = 0;
     // Einrichtungs-WLAN 2 Minuten nach erfolgreicher Verbindung abschalten (wenn niemand mehr dran hängt)
@@ -678,7 +683,19 @@ static void showOled() {
 #endif
 
 // ---------------- Start ----------------
+// Startschritte auf der seriellen Konsole (ESP Web Tools → Logs & Console): zeigt bei einem Absturz, wie weit der Start kam
+#if defined(ARDUINO_ARCH_ESP32)
+#define BOOT(x) do { Serial0.printf("[start] %s\n", x); Serial0.flush(); } while (0)
+#else
+#define BOOT(x) do { } while (0)
+#endif
+
 void setup() {
+#if defined(ARDUINO_ARCH_ESP32)
+  Serial0.setRxBufferSize(4096);  // vor begin(), sonst bleibt der Puffer klein (Einrichtung über USB braucht 4 KB)
+  Serial0.begin(115200);
+  Serial0.printf("\n[start] %s\n", FW);
+#endif
 #if HELTEC
   int v = board::detect();
   board::begin(v, -1);
@@ -689,6 +706,7 @@ void setup() {
 #else
   boardName = MD_BOARD;
 #endif
+  BOOT("einstellungen");
   mdcfg::extra = cfgExtra;
   mdcfg::begin(FIELDS, sizeof(FIELDS) / sizeof(FIELDS[0]), FW, boardName.c_str());
   if (MD_BTN >= 0) pinMode(MD_BTN, INPUT_PULLUP);
@@ -701,6 +719,7 @@ void setup() {
   snprintf(b, sizeof(b), "%02X%02X", (uint8_t)(mac >> 32), (uint8_t)(mac >> 40));
   apSsid = String("machsdir-") + b;
 
+  BOOT("module");
   sens::defaults();
   sens::fromJson(cMods);
   sens::begin();
@@ -711,30 +730,21 @@ void setup() {
   WiFi.setAutoReconnect(true);
 #endif
   WiFi.setHostname(host.c_str());
-  // Stromsparen VOR WiFi.mode() festlegen: Arduino übernimmt den Wert selbst beim WLAN-Start (STA_START).
-  // Ein Umschalten direkt nach mode() läuft parallel zu diesem Start und lässt den ESP32-S3 abstürzen
-  // (pm_disconnected_wake / „Cache disabled but cached memory region accessed“, Neustart-Schleife – Firmware 1.2.1–1.3.1).
-  // Ohne Funk-Stromsparen antwortet die Weboberfläche im Heimnetz zuverlässig (Modem-Sleep verpasst eingehende Verbindungen).
+  // WLAN startet mit den Werkseinstellungen (wie Firmware 1.1). Den Stromsparmodus beim Start umzustellen,
+  // ließ den ESP32-S3 abstürzen (pm_disconnected_wake, Neustart-Schleife in 1.2.1–1.3.2) – siehe wifiLoop().
 #if defined(ARDUINO_ARCH_ESP32)
-  // Ausnahme Funk-Scanner: Laufen WLAN und Bluetooth zusammen, verlangt der ESP32 Modem-Sleep –
-  // sonst bricht er beim Start von Bluetooth ab. Dann das leichteste Stromsparen (MIN_MODEM).
   if (!MD_SCAN) scan::cMode = 0;  // Board ohne Bluetooth: nur Sensor
   scan::guard();                  // nach wiederholten Abstürzen Scanner für diesen Start aus
-  WiFi.setSleep(scan::active() ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
 #endif
+  BOOT("wlan");
   WiFi.mode(WIFI_STA);
 #if defined(ARDUINO_ARCH_RP2040)
   WiFi.noLowPowerMode();
 #endif
-#if HELTEC
-  // WLAN-Ländereinstellung passend zur LoRa-Region – erst wenn der WLAN-Start durch ist (sonst dieselbe Kollision), vor dem Verbinden
-  if (const p2p::Region* r = p2p::region(lora::cRegion.c_str())) {
-    delay(200);
-    esp_wifi_set_country_code(r->wifi, true);
-  }
-#endif
+  BOOT("verbinden");
   if (cSsid.length()) connectSta();
   else startAp();
+  BOOT("web");
   webBegin();
 #endif
   readLive();
@@ -743,10 +753,12 @@ void setup() {
   lora::myValues = []() { return liveJson; };
   lora::myName = []() { return cName.length() ? cName : nodeId; };
   lora::myBattery = []() { return batMv; };
+  BOOT("lora");
   if (lora::begin((uint32_t)md_chip_id())) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
   else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
 #endif
 #if MD_WIFI
+  BOOT("scanner");
   scan::begin(cName.length() ? cName : host);
   if (scan::active()) mdcfg::out.printf("Betriebsart: %s\n", scan::cMode == 1 ? "Funk-Scanner" : "Sensor + Funk-Scanner");
 #endif
