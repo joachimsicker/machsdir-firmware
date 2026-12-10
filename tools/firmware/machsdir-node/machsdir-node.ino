@@ -56,7 +56,7 @@
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.3.4";
+static const char* FW = "machsdir-node/1.4";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -66,6 +66,7 @@ String cKey = "";  // mdk_<token>_<geheimnis>
 String cServer = "https://api.machsdir.io/v1/in/";
 int cInterval = 300;
 String cUiPass = "";
+String cApPass = "";  // Passwort für das eigene WLAN machsdir-XXXX (leer = offen, sonst mind. 8 Zeichen, WPA2)
 String cMods = "";
 
 mdcfg::Field FIELDS[] = {
@@ -73,6 +74,7 @@ mdcfg::Field FIELDS[] = {
     {"pass", mdcfg::STR, &cPass, true},      {"key", mdcfg::STR, &cKey, true},
     {"server", mdcfg::STR, &cServer, false}, {"interval", mdcfg::INT, &cInterval, false},
     {"uipass", mdcfg::STR, &cUiPass, true},  {"mods", mdcfg::STR, &cMods, false},
+    {"appass", mdcfg::STR, &cApPass, true},
     {"opmode", mdcfg::INT, &scan::cMode, false}, {"scan_wifi", mdcfg::BOOL, &scan::cWifi, false},
     {"probes", mdcfg::BOOL, &scan::cProbes, false}, {"commands", mdcfg::BOOL, &scan::cCommands, false},
 #if HELTEC
@@ -271,10 +273,11 @@ static bool mdnsOn = false;
 static void startAp() {
   if (apOn) return;
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(apSsid.c_str());
+  // Mit Passwort (WPA2) nur, wenn eines gesetzt ist – sonst offen, damit die Ersteinrichtung ohne Vorwissen klappt
+  WiFi.softAP(apSsid.c_str(), cApPass.length() >= 8 ? cApPass.c_str() : nullptr);
   dns.start(53, "*", WiFi.softAPIP());
   apOn = true;
-  mdcfg::out.printf("Einrichtung: WLAN %s, http://192.168.4.1\n", apSsid.c_str());
+  mdcfg::out.printf("Einrichtung: WLAN %s%s, http://192.168.4.1\n", apSsid.c_str(), cApPass.length() >= 8 ? " (mit Passwort)" : " (offen)");
 }
 static void stopAp() {
   if (!apOn) return;
@@ -356,6 +359,7 @@ static void hState() {
   ap["on"] = apOn;
   ap["ssid"] = apSsid;
   ap["clients"] = apOn ? WiFi.softAPgetStationNum() : 0;
+  ap["locked"] = cApPass.length() >= 8;
   JsonObject sta = d["sta"].to<JsonObject>();
   bool ok = WiFi.status() == WL_CONNECTED;
   sta["ok"] = ok;
@@ -381,6 +385,7 @@ static void hState() {
   c["key_set"] = cKey.length() > 0;
   c["pass_set"] = cPass.length() > 0;
   c["uipass_set"] = cUiPass.length() > 0;
+  c["appass_set"] = cApPass.length() >= 8;
   sens::toJson(c["mods"].to<JsonObject>());
   scan::state(d["scan"].to<JsonObject>());
   pinLists(d.as<JsonObject>());
@@ -423,6 +428,15 @@ static void hConfig() {
   if (!d["uipass"].isNull()) {
     String p = d["uipass"].as<String>();
     store("uipass", p == "-" ? String("") : p.substring(0, 64));
+  }
+  if (!d["appass"].isNull()) {
+    String p = d["appass"].as<String>();
+    if (p == "-") store("appass", "");
+    else if (p.length() >= 8 && p.length() <= 63) store("appass", p);
+    else {
+      web.send(200, "application/json", "{\"ok\":false,\"error\":\"appass\"}");
+      return;
+    }
   }
   if (d["mods"].is<JsonObject>()) {
     sens::fromJson(cMods);  // bestehende Werte (z. B. Kalibrierung) behalten
@@ -519,6 +533,29 @@ static String fwdQ[6];
 static int fwdN = 0;
 static void loraForward(const String& j) {
   if (fwdN < 6) fwdQ[fwdN++] = j;
+}
+// Kurznachrichten der Funkstrecke an machsdir weitergeben (gesendete und empfangene), damit man sie dort
+// anzeigen, in einen Baustein schreiben und in Automationen nutzen kann. Ohne Geräteschlüssel bleibt alles lokal.
+static void loraMsg(uint32_t from, uint32_t to, const String& text, bool mine, int rssi, float snr, uint32_t seq) {
+  if (!cKey.length() || !text.length()) return;
+  JsonDocument d;
+  d["node"] = nodeId;
+  d["name"] = cName.length() ? cName : nodeId;
+  d["fw"] = FW;
+  d["board"] = boardName;
+  JsonObject m = d["messages"].to<JsonArray>().add<JsonObject>();
+  m["id"] = lora::idHex(from) + "-" + String(seq);
+  m["from"] = lora::nameOf(from);
+  m["to"] = to == p2p::ALL ? String("*") : lora::nameOf(to);
+  m["text"] = text;
+  m["dir"] = mine ? "out" : "in";
+  if (!mine) {
+    m["rssi"] = rssi;
+    m["snr"] = roundf(snr * 10) / 10;
+  }
+  String s;
+  serializeJson(d, s);
+  loraForward(s);
 }
 static void forwardLoop() {
   if (!fwdN || WiFi.status() != WL_CONNECTED) return;
@@ -750,6 +787,7 @@ void setup() {
   readLive();
 #if HELTEC
   lora::forward = loraForward;
+  lora::onMsg = loraMsg;
   lora::myValues = []() { return liveJson; };
   lora::myName = []() { return cName.length() ? cName : nodeId; };
   lora::myBattery = []() { return batMv; };

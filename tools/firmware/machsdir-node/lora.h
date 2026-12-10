@@ -69,6 +69,8 @@ static bool seenBefore(uint32_t src, uint32_t sq) {
 
 // Weiterleiten an machsdir (Empfänger): wird von der .ino gesetzt
 static void (*forward)(const String& json) = nullptr;
+// Kurznachricht an machsdir weitergeben (gesendet oder empfangen): von, an, Text, eigene?, RSSI, SNR, Zähler
+static void (*onMsg)(uint32_t from, uint32_t to, const String& text, bool mine, int rssi, float snr, uint32_t seq) = nullptr;
 static String (*myValues)() = nullptr;    // aktuelle eigene Messwerte als JSON-Objekt
 static String (*myName)() = nullptr;
 static int (*myBattery)() = nullptr;
@@ -91,6 +93,14 @@ static String idHex(uint32_t id) {
   char b[9];
   snprintf(b, sizeof b, "%08lx", (unsigned long)id);
   return b;
+}
+// Anzeigename eines Geräts im Funknetz (eigener Name, bekannter Name oder lora-xxxxxxxx)
+static String nameOf(uint32_t id) {
+  if (id == p2p::ALL) return "";
+  if (id == myId) return myName ? myName() : "lora-" + idHex(id);
+  for (const Peer& p : peers)
+    if (p.id == id && p.name.length()) return p.name;
+  return "lora-" + idHex(id);
 }
 
 static bool parseNet(const String& s) {
@@ -204,7 +214,10 @@ static int sendMsg(uint32_t to, String text) {
   serializeJson(d, s);
   uint32_t sq = 0;
   int r = tx(p2p::MSG, to, s, &sq);
-  if (r == 0) addMsg(myId, to, text, true, sq);
+  if (r == 0) {
+    addMsg(myId, to, text, true, sq);
+    if (onMsg) onMsg(myId, to, text, true, 0, 0, sq);
+  }
   return r;
 }
 
@@ -402,6 +415,7 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
     }
     case p2p::MSG: {
       addMsg(h.src, h.dst, d["t"] | "", false, h.seq);
+      if (onMsg) onMsg(h.src, h.dst, d["t"] | "", false, rssi, snr, h.seq);
       if (h.dst == myId) {
         JsonDocument a;
         a["a"] = h.seq;
