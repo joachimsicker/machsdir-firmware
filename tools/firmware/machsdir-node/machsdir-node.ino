@@ -56,7 +56,7 @@
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.3.1";
+static const char* FW = "machsdir-node/1.3.2";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -711,21 +711,27 @@ void setup() {
   WiFi.setAutoReconnect(true);
 #endif
   WiFi.setHostname(host.c_str());
-  WiFi.mode(WIFI_STA);
-  // Ohne Funk-Stromsparen: Mit dem Standard (Modem-Sleep) antwortet die Weboberfläche im Heimnetz oft gar nicht oder sehr spät,
-  // im eigenen Einrichtungs-WLAN dagegen schon – genau das Fehlerbild „über den Router nicht erreichbar“.
+  // Stromsparen VOR WiFi.mode() festlegen: Arduino übernimmt den Wert selbst beim WLAN-Start (STA_START).
+  // Ein Umschalten direkt nach mode() läuft parallel zu diesem Start und lässt den ESP32-S3 abstürzen
+  // (pm_disconnected_wake / „Cache disabled but cached memory region accessed“, Neustart-Schleife – Firmware 1.2.1–1.3.1).
+  // Ohne Funk-Stromsparen antwortet die Weboberfläche im Heimnetz zuverlässig (Modem-Sleep verpasst eingehende Verbindungen).
 #if defined(ARDUINO_ARCH_ESP32)
   // Ausnahme Funk-Scanner: Laufen WLAN und Bluetooth zusammen, verlangt der ESP32 Modem-Sleep –
-  // sonst bricht er beim Start von Bluetooth ab (Neustart-Schleife). Dann das leichteste Stromsparen (MIN_MODEM).
+  // sonst bricht er beim Start von Bluetooth ab. Dann das leichteste Stromsparen (MIN_MODEM).
   if (!MD_SCAN) scan::cMode = 0;  // Board ohne Bluetooth: nur Sensor
   scan::guard();                  // nach wiederholten Abstürzen Scanner für diesen Start aus
   WiFi.setSleep(scan::active() ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
-#elif defined(ARDUINO_ARCH_RP2040)
+#endif
+  WiFi.mode(WIFI_STA);
+#if defined(ARDUINO_ARCH_RP2040)
   WiFi.noLowPowerMode();
 #endif
 #if HELTEC
-  // WLAN-Ländereinstellung passend zur LoRa-Region – vor dem Verbinden, damit sie die Verbindung nicht unterbricht
-  if (const p2p::Region* r = p2p::region(lora::cRegion.c_str())) esp_wifi_set_country_code(r->wifi, true);
+  // WLAN-Ländereinstellung passend zur LoRa-Region – erst wenn der WLAN-Start durch ist (sonst dieselbe Kollision), vor dem Verbinden
+  if (const p2p::Region* r = p2p::region(lora::cRegion.c_str())) {
+    delay(200);
+    esp_wifi_set_country_code(r->wifi, true);
+  }
 #endif
   if (cSsid.length()) connectSta();
   else startAp();

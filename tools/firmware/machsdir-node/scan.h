@@ -179,7 +179,7 @@ static void sniff(bool on) {
 
 static void begin(const String& name) {
   if (!active() || started) return;
-  WiFi.setSleep(WIFI_PS_MIN_MODEM);  // Pflicht, wenn WLAN und Bluetooth zusammen laufen (sonst Abbruch)
+  // Modem-Sleep (Pflicht neben Bluetooth) ist schon in setup() vor WiFi.mode() gesetzt – hier nicht erneut umschalten
   lock = xSemaphoreCreateMutex();
   BLEDevice::init(name.c_str());
   scanner = BLEDevice::getScan();
