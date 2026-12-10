@@ -21,6 +21,28 @@ Kein Funk: Der Pico schreibt jede Messung als Zeile „MDREP {…}“ über USB.
 Raspberry Pi leitet `machsdir sensor --serial /dev/ttyACM0` sie mit dem Geräteschlüssel weiter.
 Module über „Über USB einrichten“ einstellen.
 
+Weboberfläche im Heimnetz nicht erreichbar?
+-------------------------------------------
+- Adresse: Die IP steht oben auf dem Display (Heltec), in der USB-Ausgabe („WLAN verbunden: http://…“), in machsdir beim
+  Gerät (Konto → Geräte → Sensoren & Verbindungen) und in der Geräteliste des Routers. Die IP ist sicherer als „machsdir-xxxx.local“ –
+  Android und manche Windows-Rechner kennen .local-Namen nicht.
+- Handy/PC muss im SELBEN WLAN sein, nicht im Gäste-WLAN (dort trennt der Router die Geräte voneinander, „Client-Isolation“).
+- Ab Firmware 1.2.1 ist das WLAN-Stromsparen aus – vorher antwortete die Seite über den Router oft nicht oder sehr spät.
+
+LoRa-Funkstrecke (nur Heltec V3/V4)
+-----------------------------------
+Zwei oder mehr Heltec-Boards verbinden sich direkt per LoRa – ohne LoRaWAN-Netz. Anleitung: https://machsdir.io/build/lora
+- Rollen: Sender (misst, funkt), Empfänger (gibt die Werte per WLAN an machsdir), Repeater (wiederholt, bis 3 Sprünge).
+- Weboberfläche → „Funkstrecke (LoRa)“ → Einstellungen Funk: Rolle und REGION wählen. Ohne Region sendet das Board nicht.
+  Frequenz, Bandbreite, Höchstleistung (abhängig vom Antennengewinn) und Sendezeit pro Stunde hält die Firmware je Region ein
+  (EU868/UK868: 869,525 MHz, max. 500 mW ERP, 10 %; US915/CA915/AU915: 500 kHz; IN865).
+- Koppeln: am Empfänger „Netz öffnen“, am anderen Board „Einem Netz beitreten“. Beide zeigen denselben vierstelligen Code.
+  Schlüsseltausch X25519, danach AES-128-CTR + HMAC-SHA256 (8 Byte) mit Zähler gegen Wiederholungen.
+- Kurznachrichten (an alle oder ein Gerät), Werte anderer Geräte ansehen, Werte anfordern – auch am Handy über das
+  WLAN „machsdir-XXXX“ des Boards. Die letzte Nachricht steht auf dem Display.
+- Über USB einstellbar: lmode (0 aus, 1 Sender, 2 Empfänger, 3 Repeater), lregion, ldbm, lgain, lsf, lnet.
+- Nie ohne Antenne einschalten.
+
 Standard-Pins (in der Einrichtung änderbar)
 -------------------------------------------
                  SDA  SCL  1-Wire PIR  Kontakt Boden LDR  TRIG ECHO
@@ -38,7 +60,7 @@ HC-SR04 an 5 V: 1 kΩ in ECHO, 2 kΩ von ECHO-Pin nach GND.
 Selbst kompilieren
 ------------------
 Zuerst tools/dev/sync-firmware.sh (kopiert die gemeinsamen Dateien aus tools/firmware/common).
-Bibliotheken: ArduinoJson 7.x, OneWire, DallasTemperature.
+Bibliotheken: ArduinoJson 7.x, OneWire, DallasTemperature; Heltec zusätzlich RadioLib 7.x.
 - ESP32: Boardverwalter „esp32“ (Espressif, Core 3.x), Partition „Huge APP“. USB-CDC beim S2/S3/C3/C6 an.
 - Heltec: ESP32-S3 mit -DMD_HELTEC oder Board „Heltec WiFi LoRa 32(V3)“ (gilt auch für V4).
 - Pico: Boardverwalter „Raspberry Pi Pico/RP2040/RP2350“ (Earle Philhower), Flash mit 64 KB Dateisystem.

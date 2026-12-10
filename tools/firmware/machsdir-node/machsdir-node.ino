@@ -55,7 +55,7 @@
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.2";
+static const char* FW = "machsdir-node/1.2.1";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -187,7 +187,7 @@ static int httpPost(const String& body, String& errMsg) {
   }
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Machsdir-Secret", secret.c_str());
-  http.setTimeout(15000);
+  http.setTimeout(8000);  // kürzer: solange gesendet wird, antwortet die Weboberfläche nicht
   int code = http.POST(body);
   String resp = http.getString();
   http.end();
@@ -245,6 +245,7 @@ static void factoryReset() {
 
 // ---------------- WLAN ----------------
 #if MD_WIFI
+static bool mdnsOn = false;
 static void startAp() {
   if (apOn) return;
   WiFi.mode(WIFI_AP_STA);
@@ -272,9 +273,11 @@ static void wifiLoop() {
   if (ok) {
     if (!staOkAt) {
       staOkAt = millis();
-      mdcfg::out.printf("WLAN verbunden: %s, http://%s.local\n", WiFi.localIP().toString().c_str(), host.c_str());
-      MDNS.begin(host.c_str());
-      MDNS.addService("http", "tcp", 80);
+      mdcfg::out.printf("WLAN verbunden: http://%s (oder http://%s.local)\n", WiFi.localIP().toString().c_str(), host.c_str());
+      // Name im Heimnetz nach jeder (Neu-)Verbindung frisch anmelden – sonst ist „….local“ nach einem WLAN-Aussetzer weg
+      if (mdnsOn) MDNS.end();
+      mdnsOn = MDNS.begin(host.c_str());
+      if (mdnsOn) MDNS.addService("http", "tcp", 80);
     }
     staLostAt = 0;
     // Einrichtungs-WLAN 2 Minuten nach erfolgreicher Verbindung abschalten (wenn niemand mehr dran hängt)
@@ -563,7 +566,8 @@ static void hRoot() {
 
 // Handys prüfen beim Verbinden bekannte Adressen – im Einrichtungs-WLAN leiten wir alles auf die Seite um
 static void hCaptive() {
-  if (apOn && web.hostHeader() != WiFi.softAPIP().toString() && web.hostHeader() != host + ".local") {
+  // Nur Anfragen über das Einrichtungs-WLAN umleiten – aus dem Heimnetz nie auf 192.168.4.1 (dort nicht erreichbar)
+  if (apOn && web.client().localIP() == WiFi.softAPIP() && web.hostHeader() != WiFi.softAPIP().toString() && web.hostHeader() != host + ".local") {
     web.sendHeader("Location", "http://192.168.4.1/", true);
     web.send(302, "text/plain", "");
     return;
@@ -682,6 +686,17 @@ void setup() {
 #endif
   WiFi.setHostname(host.c_str());
   WiFi.mode(WIFI_STA);
+  // Ohne Funk-Stromsparen: Mit dem Standard (Modem-Sleep) antwortet die Weboberfläche im Heimnetz oft gar nicht oder sehr spät,
+  // im eigenen Einrichtungs-WLAN dagegen schon – genau das Fehlerbild „über den Router nicht erreichbar“.
+#if defined(ARDUINO_ARCH_ESP32)
+  WiFi.setSleep(false);
+#elif defined(ARDUINO_ARCH_RP2040)
+  WiFi.noLowPowerMode();
+#endif
+#if HELTEC
+  // WLAN-Ländereinstellung passend zur LoRa-Region – vor dem Verbinden, damit sie die Verbindung nicht unterbricht
+  if (const p2p::Region* r = p2p::region(lora::cRegion.c_str())) esp_wifi_set_country_code(r->wifi, true);
+#endif
   if (cSsid.length()) connectSta();
   else startAp();
   webBegin();
@@ -694,8 +709,6 @@ void setup() {
   lora::myBattery = []() { return batMv; };
   if (lora::begin((uint32_t)md_chip_id())) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
   else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
-  // WLAN-Ländereinstellung passend zur Region (Kanäle, Sendeleistung)
-  if (lora::reg) esp_wifi_set_country_code(lora::reg->wifi, true);
 #endif
   mdcfg::out.printf("%s %s (%s) bereit\n", FW, nodeId.c_str(), boardName.c_str());
 }
