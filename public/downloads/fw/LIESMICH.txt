@@ -1,0 +1,13 @@
+Fertige Firmware für „Im Browser installieren“ (Funk-Scanner → Einrichtung).
+
+Hier gehören hin:
+  machsdir-esp32.bin    – aus tools/esp32/machsdir-scanner
+  machsdir-heltec.bin   – aus tools/esp32/machsdir-heltec (V3 und V4)
+  machsdir-node-<board>.bin – „machsdir Sensor“ (Selbstbau) aus tools/firmware/machsdir-node:
+                              esp32, s3, s2, c3, c6, p4, heltec (ESP Web Tools, manifest-node-<board>.json)
+  machsdir-node-<pico>.uf2  – dasselbe für picow, pico2w, pico, pico2 (Download, BOOTSEL-Laufwerk)
+  machsdir-stm32-<board>.bin – tools/firmware/machsdir-stm32: f429zi, f767zi, wl55jc, f411, f401, f103
+Gebaut werden sie vom GitHub-Workflow „Firmware“ (.github/workflows/firmware.yml):
+Actions → Firmware → Lauf → Artefakt „machsdir-firmware“ herunterladen, die .bin-Dateien hierher kopieren.
+Die manifest-*.json gehören zu ESP Web Tools und bleiben hier liegen.
+Fehlt eine .bin, zeigt die Seite statt des Installieren-Knopfs einen Hinweis.
