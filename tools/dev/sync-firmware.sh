@@ -10,6 +10,7 @@ for d in tools/firmware/machsdir-node tools/firmware/machsdir-stm32; do
   for f in mdcfg.h sensors.h boards.h compat.h; do cp "$C/$f" "$d/$f"; done
 done
 cp "$C/webui.h" tools/firmware/machsdir-node/webui.h
+cp "$C/p2p.h" tools/firmware/machsdir-node/p2p.h  # Funkstrecke (Heltec)
 [ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h
 # Weboberfläche auch für den Raspberry Pi (Go, eingebettet)
 mkdir -p tools/cli
