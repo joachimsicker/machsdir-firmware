@@ -1,5 +1,5 @@
 /*
-  machsdir Sensor – Selbstbau-Sensoren für ESP32, ESP32-S2/S3/C3/C6/P4, Heltec V3/V4, Arduino Nano ESP32, Arduino Nesso N1,
+  machsdir Sensor – Selbstbau-Sensoren für ESP32, ESP32-S2/S3/C3/C6/P4, Heltec V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01,
   Raspberry Pi Pico W / Pico 2 W / Pico
   ------------------------------------------------------------------------------------------------------------------------
   WLAN-Boards:
@@ -50,7 +50,7 @@
 #define MD_OPEN WIFI_AUTH_OPEN
 #endif
 #if MD_ETH
-#include <ETH.h>  // Olimex ESP32-POE-ISO: LAN8720
+#include <ETH.h>  // Olimex ESP32-POE-ISO, WT32-ETH01: LAN8720
 #endif
 #include "webui.h"
 #include "roots.h"  // Zertifikate für offene WLANs
@@ -1467,12 +1467,8 @@ void setup() {
 #endif
   BOOT("verbinden");
 #if MD_ETH
-  // LAN8720 an (Takt GPIO 17, WROVER-Variante mit -DMD_ETH_CLK0: GPIO 0)
-#if defined(MD_ETH_CLK0)
-  ETH.begin(ETH_PHY_LAN8720, 0, 23, 18, 12, ETH_CLOCK_GPIO0_OUT);
-#else
-  ETH.begin(ETH_PHY_LAN8720, 0, 23, 18, 12, ETH_CLOCK_GPIO17_OUT);
-#endif
+  // LAN8720 an – Adresse, Strom-/Freigabe-Pin und Takt je Board (common/boards.h)
+  ETH.begin(ETH_PHY_LAN8720, MD_ETH_ADDR, 23, 18, MD_ETH_POWER, MD_ETH_CLK);
   ETH.setHostname(host.c_str());
 #endif
   if (anySaved() || cWopen) connectSta();

@@ -33,6 +33,7 @@ ESP32-C5, Olimex ESP32-POE-ISO, GPS (Heltec V4)
 - ESP32-C5: WLAN auch im 5-GHz-Band (Wi-Fi 6). Braucht den Arduino-Core ab 3.3.
 - Olimex ESP32-POE-ISO (Build mit -DMD_POE): nutzt die LAN-Buchse (LAN8720) automatisch, WLAN zusätzlich möglich.
   Ohne Kabel und WLAN öffnet sich nach 30 s das Einrichtungs-WLAN. WROVER-Variante: zusätzlich -DMD_ETH_CLK0.
+- WT32-ETH01 (Build mit -DMD_WT32): Ethernet wie beim POE-ISO, Takt vom Oszillator an GPIO 0 – GPIO 0 nie beschalten.
 - GPS-Empfänger (Modul „GPS“): NMEA mit 9600 Baud an RX/TX. Heltec V4 mit GNSS-Modul (L76K) an der Buchse:
   Pins und Strom stellt die Firmware selbst ein (GPIO 34 Strom, 39/38 Daten); I²C wandert dann auf GPIO 47/48.
   machsdir legt beim ersten Fix eine „Geräte-Ortung“ an – sie erscheint auf der Karte.

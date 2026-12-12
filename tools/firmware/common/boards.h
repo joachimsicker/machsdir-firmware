@@ -137,6 +137,25 @@ static const int MD_ADC[] = {20, 21, 22, 23, 53, 54};
 static const int MD_RES[] = {35, 36, 37, 38};
 static const int MD_BTN = 35;
 
+// ---------- WT32-ETH01 (ESP32 + LAN8720, Takt vom 50-MHz-Oszillator) ----------
+// Gebaut wie ESP32 mit -DMD_WT32. Ethernet: PHY-Adresse 1, MDC 23, MDIO 18, Oszillator-Freigabe GPIO 16, Takt-Eingang GPIO 0.
+#elif defined(MD_WT32)
+#define MD_FW_ID "wt32"
+#define MD_BOARD "wt32-eth01"
+#define MD_TITLE "WT32-ETH01"
+#define MD_WIFI 1
+#define MD_ETH 1
+#define MD_ETH_ADDR 1
+#define MD_ETH_POWER 16
+#define MD_ETH_CLK ETH_CLOCK_GPIO0_IN
+static const int MD_DEF[9] = {33, 32, 4, 35, 2, 36, 39, 14, 15};  // board:wt32
+static const int MD_DIG[] = {2, 4, 5, 14, 15, 17, 32, 33};
+static const int MD_ADC[] = {32, 33, 35, 36, 39};
+static const int MD_INONLY[] = {35, 36, 39};
+static const int MD_RES[] = {0, 1, 3, 6, 7, 8, 9, 10, 11, 12, 16, 18, 19, 21, 22, 23, 25, 26, 27};
+static const int MD_BTN = -1;  // GPIO 0 ist der Ethernet-Takt – keine Taste abfragen
+#define MD_HAS_INONLY 1
+
 // ---------- Olimex ESP32-POE-ISO (ESP32-WROOM, LAN8720, Strom über das Netzwerkkabel) ----------
 // Gebaut wie ESP32 mit -DMD_POE. Ethernet: MDC 23, MDIO 18, PHY-Strom 12, Takt GPIO 17 (WROVER-Variante: GPIO 0).
 #elif defined(MD_POE)
@@ -145,6 +164,13 @@ static const int MD_BTN = 35;
 #define MD_TITLE "Olimex ESP32-POE-ISO"
 #define MD_WIFI 1
 #define MD_ETH 1
+#define MD_ETH_ADDR 0
+#define MD_ETH_POWER 12
+#if defined(MD_ETH_CLK0)
+#define MD_ETH_CLK ETH_CLOCK_GPIO0_OUT  // WROVER-Variante
+#else
+#define MD_ETH_CLK ETH_CLOCK_GPIO17_OUT
+#endif
 static const int MD_DEF[9] = {13, 16, 4, 33, 32, 36, 35, 5, 14};  // board:poe
 static const int MD_DIG[] = {2, 4, 5, 13, 14, 15, 16, 32, 33};
 static const int MD_ADC[] = {32, 33, 35, 36, 39};
