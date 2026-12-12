@@ -84,7 +84,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.7";
+static const char* FW = "machsdir-node/1.7.1";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -802,6 +802,10 @@ static void hState() {
   d["board"] = boardName;
   d["host"] = host;
   d["uptime"] = (uint32_t)(millis() / 1000);
+#if defined(ARDUINO_ARCH_ESP32)
+  d["heap"] = (uint32_t)ESP.getFreeHeap();          // freier Speicher – hilft bei der Fehlersuche
+  d["heap_max"] = (uint32_t)ESP.getMaxAllocHeap();  // größter zusammenhängender Block
+#endif
   d["bat_mv"] = batMv;
   d["wifi_fail"] = wifiFail;
   JsonObject ap = d["ap"].to<JsonObject>();
@@ -1238,7 +1242,9 @@ static void hLoraSend() {
 static void hRoot() {
   if (!auth()) return;
   web.sendHeader("Cache-Control", "no-store");
-  web.send(200, "text/html; charset=utf-8", WEBUI_HTML);
+  // send_P schreibt direkt aus dem Flash – send(…, String) legte erst eine 44-KB-Kopie an; bei knappem Speicher
+  // (WLAN + TLS + Bluetooth) scheiterte das still und der Browser bekam eine leere weiße Seite.
+  web.send_P(200, "text/html; charset=utf-8", WEBUI_HTML);
 }
 
 // Handys prüfen beim Verbinden bekannte Adressen – im Einrichtungs-WLAN leiten wir alles auf die Seite um
