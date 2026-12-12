@@ -60,10 +60,17 @@ Pico (alle)      GP4  GP5  GP2    GP3  GP6     GP26  GP27 GP14 GP15
 Widerstände: DS18B20 4,7 kΩ von DQ nach 3V3; LDR 10 kΩ vom Analog-Pin nach GND;
 HC-SR04 an 5 V: 1 kΩ in ECHO, 2 kΩ von ECHO-Pin nach GND.
 
+Ausgänge (Aktoren, ab 1.5)
+--------------------------
+Geräteseite → „Ausgänge einrichten“: Relais (an/aus), Impuls (z. B. Garagentor) oder Dimmer/PWM (0–100 %), je mit Pin.
+„umgekehrt“ für Relaisplatinen, die bei LOW schalten. In machsdir erscheint je Ausgang ein Baustein zum Schalten.
+Befehle kommen per MQTT sofort (Broker von machsdir, Einstellung „mqtt“: auto / off / host:port) oder per HTTP alle 10 s.
+Achtung bei Netzspannung: nur fertige, zugelassene Relaismodule verwenden; Arbeiten an 230 V nur durch Elektrofachkräfte.
+
 Selbst kompilieren
 ------------------
 Zuerst tools/dev/sync-firmware.sh (kopiert die gemeinsamen Dateien aus tools/firmware/common).
-Bibliotheken: ArduinoJson 7.x, OneWire, DallasTemperature; Heltec zusätzlich RadioLib 7.x.
+Bibliotheken: ArduinoJson 7.x, OneWire, DallasTemperature, PubSubClient 2.8 (Aktoren per MQTT); Heltec zusätzlich RadioLib 7.x.
 - ESP32: Boardverwalter „esp32“ (Espressif, Core 3.x), Partition „Huge APP“. USB-CDC beim S2/S3/C3/C6 an.
 - Heltec: ESP32-S3 mit -DMD_HELTEC oder Board „Heltec WiFi LoRa 32(V3)“ (gilt auch für V4).
 - Pico: Boardverwalter „Raspberry Pi Pico/RP2040/RP2350“ (Earle Philhower), Flash mit 64 KB Dateisystem.

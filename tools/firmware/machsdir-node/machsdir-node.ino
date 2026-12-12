@@ -31,6 +31,7 @@
 #include "mdcfg.h"
 #include "sensors.h"
 #include "scan.h"  // Betriebsart Funk-Scanner (ESP32 mit Bluetooth)
+#include "act.h"   // Aktoren: Relais, Impuls, Dimmer/PWM
 #if MD_WIFI
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -45,6 +46,7 @@
 #define MD_OPEN WIFI_AUTH_OPEN
 #endif
 #include "webui.h"
+#include <PubSubClient.h>  // MQTT (Aktoren schalten sofort)
 #endif
 #if defined(MD_HELTEC)
 #include "heltec.h"
@@ -56,7 +58,7 @@
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.4";
+static const char* FW = "machsdir-node/1.5";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -68,6 +70,8 @@ int cInterval = 300;
 String cUiPass = "";
 String cApPass = "";  // Passwort für das eigene WLAN machsdir-XXXX (leer = offen, sonst mind. 8 Zeichen, WPA2)
 String cMods = "";
+String cActs = "";      // Aktoren, z. B. "relais1:relay:26:1;tor:pulse:27:0:500;luefter:pwm:25" (siehe act.h)
+String cMqtt = "auto";  // auto = Broker von machsdir, off = nur HTTP, oder host[:port]
 
 mdcfg::Field FIELDS[] = {
     {"name", mdcfg::STR, &cName, false},     {"ssid", mdcfg::STR, &cSsid, false},
@@ -75,6 +79,7 @@ mdcfg::Field FIELDS[] = {
     {"server", mdcfg::STR, &cServer, false}, {"interval", mdcfg::INT, &cInterval, false},
     {"uipass", mdcfg::STR, &cUiPass, true},  {"mods", mdcfg::STR, &cMods, false},
     {"appass", mdcfg::STR, &cApPass, true},
+    {"acts", mdcfg::STR, &cActs, false},   {"mqtt", mdcfg::STR, &cMqtt, false},
     {"opmode", mdcfg::INT, &scan::cMode, false}, {"scan_wifi", mdcfg::BOOL, &scan::cWifi, false},
     {"probes", mdcfg::BOOL, &scan::cProbes, false}, {"commands", mdcfg::BOOL, &scan::cCommands, false},
 #if HELTEC
@@ -176,6 +181,60 @@ static void baseDoc(JsonDocument& doc) {
   JsonDocument live;
   deserializeJson(live, liveJson);
   doc["sensors"] = live.as<JsonObject>();
+  if (act::n) {
+    JsonObject o = doc["actuators"].to<JsonObject>();
+    for (int i = 0; i < act::n; i++) {
+      const act::Act& a = act::list[i];
+      JsonObject x = o[a.key].to<JsonObject>();
+      x["t"] = act::typeName(a.type);
+      if (a.type == act::PWM) x["val"] = a.val;
+      else x["on"] = a.on;
+      x["pin"] = a.pin;
+      x["seq"] = act::reportSeq(a);
+    }
+  }
+}
+
+// ---------------- Aktoren: Pins, Zähler, Befehle ----------------
+static bool isOutPin(int p) {
+  for (int x : MD_RES) if (x == p) return false;
+  for (int x : MD_DIG) if (x == p) return true;
+  return false;
+}
+static void actOut(const act::Act& a) {
+  if (a.type == act::PWM) analogWrite(a.pin, act::level(a));
+  else digitalWrite(a.pin, act::level(a) ? HIGH : LOW);
+}
+static void actSave(const act::Act&) {
+  char b[300];
+  act::seqs(b, sizeof b);
+  Preferences p;
+  p.begin("mdcfg", false);
+  p.putString("aseq", b);
+  p.end();
+}
+static void actSetup() {
+  act::out = actOut;
+  act::saveSeq = actSave;
+  act::parse(cActs.c_str(), isOutPin);
+  for (int i = 0; i < act::n; i++) pinMode(act::list[i].pin, OUTPUT);
+  Preferences p;
+  if (p.begin("mdcfg", true)) {
+    String q = p.getString("aseq", "");
+    p.end();
+    act::loadSeqs(q.c_str());
+  }
+  act::begin();
+  act::dirty = false;
+  if (act::n) mdcfg::out.printf("Aktoren: %d\n", act::n);
+}
+// Befehl {"v":…,"seq":…,"ms":…,"age":…} übernehmen
+static void actCommand(const char* key, JsonVariantConst c, uint32_t age) {
+  JsonVariantConst v = c["v"];
+  bool isNum = !v.is<bool>() && v.is<int>();
+  act::Result r = act::apply(key, isNum, v.as<int>(), v.as<bool>(), c["seq"].as<uint32_t>(), c["age"].isNull() ? age : c["age"].as<uint32_t>(), c["ms"] | 0, millis());
+  if (r == act::APPLIED) mdcfg::out.printf("Aktor %s: %s\n", key, v.as<String>().c_str());
+  else if (r == act::EXPIRED) mdcfg::out.printf("Aktor %s: Impuls zu alt, verworfen\n", key);
 }
 
 #if MD_WIFI
@@ -211,6 +270,159 @@ static int httpPost(const String& body, String& errMsg, String* respOut = nullpt
   return code;
 }
 
+// MQTT-Zugang (von machsdir in der Antwort auf den Bericht oder per Einstellung „mqtt“)
+static String mqHostRx = "";  // vom Server
+static int mqPortRx = 0;
+static bool mqTlsRx = true;
+static String mqHost = "";    // aktuell verwendet (PubSubClient merkt sich nur den Zeiger)
+static int mqPort = 0;
+static int mqErr = 0;
+static uint32_t mqTryAt = 0, mqWait = 5000, actPollAt = 0, actRepAt = 0;
+WiFiClientSecure mqTls;
+WiFiClient mqPlain;
+PubSubClient mq;
+
+static void actResponse(const String& resp) {
+  JsonDocument d;
+  if (deserializeJson(d, resp)) return;
+  if (d["act"].is<JsonObject>())
+    for (JsonPairConst kv : d["act"].as<JsonObjectConst>()) actCommand(kv.key().c_str(), kv.value(), 0);
+  if (d["mqtt"].is<JsonObject>()) {
+    mqHostRx = d["mqtt"]["host"] | "";
+    mqPortRx = d["mqtt"]["port"] | 8883;
+    mqTlsRx = d["mqtt"]["tls"] | true;
+  }
+}
+
+static String mqBase() {
+  String token, secret;
+  keyParts(token, secret);
+  return "md/" + token + "/" + nodeId;
+}
+
+// Ziel ermitteln: Einstellung „mqtt“ (host[:port]) oder Angabe von machsdir
+static bool mqTarget(String& h, int& port, bool& tls) {
+  if (cMqtt == "off") return false;
+  if (cMqtt.length() && cMqtt != "auto") {
+    int c = cMqtt.lastIndexOf(':');
+    h = c > 0 ? cMqtt.substring(0, c) : cMqtt;
+    port = c > 0 ? cMqtt.substring(c + 1).toInt() : 8883;
+    tls = port != 1883;
+    return h.length() > 0 && port > 0;
+  }
+  if (!mqHostRx.length()) return false;
+  h = mqHostRx;
+  port = mqPortRx;
+  tls = mqTlsRx;
+  return true;
+}
+
+static void mqMessage(char* topic, byte* payload, unsigned int len) {
+  char key[25];
+  String base = mqBase();
+  if (!act::keyFromTopic(topic, base.c_str(), key, sizeof key)) return;
+  JsonDocument d;
+  if (deserializeJson(d, payload, len)) return;
+  actCommand(key, d.as<JsonVariantConst>(), 0);
+}
+
+static void mqPublishStates() {
+  if (!mq.connected()) return;
+  String base = mqBase();
+  char b[64];
+  for (int i = 0; i < act::n; i++) {
+    const act::Act& a = act::list[i];
+    if (a.fresh) continue;  // Ruhezustand nach dem Start nicht als Zustand melden
+    act::stateJson(a, b, sizeof b);
+    mq.publish((base + "/" + a.key + "/state").c_str(), b, true);
+  }
+}
+
+static void mqttLoop() {
+  bool want = act::n > 0 && WiFi.status() == WL_CONNECTED;
+  if (!want) {
+    if (mq.connected()) mq.disconnect();
+    return;
+  }
+  if (mq.connected()) {
+    mq.loop();
+    return;
+  }
+  String h, token, secret;
+  int port = 0;
+  bool tls = true;
+  if (!mqTarget(h, port, tls) || !keyParts(token, secret)) return;
+  if (mqTryAt && millis() - mqTryAt < mqWait) return;
+  mqTryAt = millis();
+  mqHost = h;
+  mqPort = port;
+  if (tls) {
+    mqTls.setInsecure();  // wie beim Bericht: ohne Zertifikatsprüfung
+    mq.setClient(mqTls);
+  } else {
+    mq.setClient(mqPlain);
+  }
+  mq.setServer(mqHost.c_str(), mqPort);
+  mq.setBufferSize(512);
+  mq.setKeepAlive(30);
+  mq.setSocketTimeout(4);
+  mq.setCallback(mqMessage);
+  String base = mqBase();
+  String will = base + "/status";
+  if (!mq.connect(nodeId.c_str(), token.c_str(), secret.c_str(), will.c_str(), 1, true, "offline")) {
+    mqErr = mq.state();
+    mqWait = mqWait < 300000 ? mqWait * 2 : 300000;  // 5 s, 10 s, … höchstens 5 Min.
+    mdcfg::out.printf("MQTT %s:%d: Fehler %d\n", mqHost.c_str(), mqPort, mqErr);
+    return;
+  }
+  mqErr = 0;
+  mqWait = 5000;
+  mq.publish(will.c_str(), "online", true);
+  mq.subscribe((base + "/+/set").c_str(), 1);
+  mqPublishStates();
+  mdcfg::out.printf("MQTT verbunden: %s:%d\n", mqHost.c_str(), mqPort);
+}
+
+// Ohne MQTT: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…)
+static void actPoll() {
+  if (!act::n || mq.connected() || WiFi.status() != WL_CONNECTED || millis() - actPollAt < 10000) return;
+  actPollAt = millis();
+  String token, secret;
+  if (!keyParts(token, secret)) return;
+  String url = cServer;
+  if (!url.endsWith("/")) url += "/";
+  url += token + "/act?node=" + nodeId;
+  HTTPClient http;
+  WiFiClientSecure tls;
+  WiFiClient plain;
+  if (url.startsWith("https")) {
+    tls.setInsecure();
+    http.begin(tls, url);
+  } else {
+    http.begin(plain, url);
+  }
+  http.addHeader("X-Machsdir-Secret", secret.c_str());
+  http.setTimeout(6000);
+  int code = http.GET();
+  String resp = http.getString();
+  http.end();
+  if (code == 200) actResponse(resp);
+}
+
+static int report();
+// Zustand geändert: per MQTT melden, sonst mit einem Bericht (höchstens alle 2 s)
+static void actFlush() {
+  if (!act::dirty) return;
+  if (mq.connected()) {
+    act::dirty = false;
+    mqPublishStates();
+  } else if (millis() - actRepAt > 2000 && WiFi.status() == WL_CONNECTED && cKey.length()) {
+    act::dirty = false;
+    actRepAt = millis();
+    report();
+  }
+}
+
 static int report() {
   String token, secret;
   if (!keyParts(token, secret)) { lastCode = -1; lastMsg = "key"; lastSend = millis(); return -1; }
@@ -222,7 +434,9 @@ static int report() {
   doc["ip"] = WiFi.localIP().toString();
   String body;
   serializeJson(doc, body);
-  int code = httpPost(body, lastMsg);
+  String resp;
+  int code = httpPost(body, lastMsg, &resp);
+  if (code == 200 && act::n) actResponse(resp);
   lastCode = code;
   if (code != 200) mdcfg::out.printf("Bericht: HTTP %d %s\n", code, lastMsg.c_str());
   else mdcfg::out.println("Bericht: OK");
@@ -388,6 +602,28 @@ static void hState() {
   c["appass_set"] = cApPass.length() >= 8;
   sens::toJson(c["mods"].to<JsonObject>());
   scan::state(d["scan"].to<JsonObject>());
+  JsonObject ao = d["act"].to<JsonObject>();
+  ao["spec"] = cActs;
+  ao["mqtt_cfg"] = cMqtt;
+  ao["mqtt"] = mq.connected();
+  String mh;
+  int mp = 0;
+  bool mt = true;
+  if (mqTarget(mh, mp, mt)) ao["mqtt_host"] = mh + ":" + mp;
+  ao["mqtt_err"] = mqErr;
+  JsonArray al = ao["list"].to<JsonArray>();
+  for (int i = 0; i < act::n; i++) {
+    const act::Act& a = act::list[i];
+    JsonObject x = al.add<JsonObject>();
+    x["key"] = a.key;
+    x["t"] = act::typeName(a.type);
+    x["pin"] = a.pin;
+    x["inv"] = a.inv;
+    x["ms"] = a.ms;
+    x["on"] = a.on;
+    x["val"] = a.val;
+    x["seq"] = a.seq;
+  }
   pinLists(d.as<JsonObject>());
 #if HELTEC
   lora::state(d["lora"].to<JsonObject>());
@@ -421,6 +657,28 @@ static void hConfig() {
     String s = d["server"].as<String>();
     if (s.startsWith("http")) store("server", s.substring(0, 200));
   }
+  if (!d["acts"].isNull()) {
+    String a = d["acts"].as<String>();
+    a.trim();
+    int want = 0;
+    for (int i = 0, st = 0; i <= (int)a.length(); i++)
+      if (i == (int)a.length() || a.charAt(i) == ';') { if (i > st) want++; st = i + 1; }
+    int got = act::check(a.c_str(), isOutPin);
+    if (got != want || a.length() > 600) {
+      web.send(200, "application/json", "{\"ok\":false,\"error\":\"acts\"}");
+      return;
+    }
+    store("acts", a);
+  }
+  if (!d["mqtt"].isNull()) {
+    String m = d["mqtt"].as<String>();
+    m.trim();
+    if (m.length() > 100 || m.indexOf(' ') >= 0) {
+      web.send(200, "application/json", "{\"ok\":false,\"error\":\"mqtt\"}");
+      return;
+    }
+    store("mqtt", m.length() ? m : String("auto"));
+  }
   if (!d["interval"].isNull()) storeInt("interval", constrain(d["interval"].as<int>(), 30, 86400));
   if (!d["opmode"].isNull()) storeInt("opmode", constrain(d["opmode"].as<int>(), 0, MD_SCAN ? 2 : 0));
   for (const char* k : {"scan_wifi", "probes", "commands"})
@@ -451,6 +709,17 @@ static void hConfig() {
   }
   web.send(200, "application/json", "{\"ok\":true,\"restart\":true}");
   restartSoon();
+}
+
+// Ausgang am Gerät schalten: {"key":"relais1","v":true|false|0..100}
+static void hAct() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  String k = d["key"] | "";
+  JsonVariant v = d["v"];
+  int val = v.is<bool>() ? (v.as<bool>() ? 1 : 0) : v.as<int>();
+  bool ok = act::local(k.c_str(), val, millis());
+  web.send(200, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
 static void hWifi() {
@@ -659,6 +928,7 @@ static void webBegin() {
   web.on("/api/send", HTTP_POST, hSend);
   web.on("/api/restart", HTTP_POST, hRestart);
   web.on("/api/reset", HTTP_POST, hReset);
+  web.on("/api/act", HTTP_POST, hAct);
 #if HELTEC
   web.on("/api/lora", HTTP_GET, hLora);
   web.on("/api/lora", HTTP_POST, hLoraCfg);
@@ -760,6 +1030,9 @@ void setup() {
   sens::defaults();
   sens::fromJson(cMods);
   sens::begin();
+#if MD_WIFI
+  actSetup();
+#endif
 
 #if MD_WIFI
 #if defined(ARDUINO_ARCH_ESP32)
@@ -825,6 +1098,10 @@ void loop() {
   MDNS.update();
 #endif
   wifiLoop();
+  act::loop(millis());
+  mqttLoop();
+  actPoll();
+  actFlush();
 #endif
 
   // Werkseinstellungen: Taste 6 s halten
