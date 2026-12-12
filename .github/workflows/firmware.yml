@@ -28,6 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Der Runner hat nur rund 14 GB frei – die Toolchains aller Boards zusammen sind größer. Vorinstallierte Pakete, die der Bau
+      # nicht braucht, löschen; nach jeder Board-Familie Core und Zwischenstände wieder entfernen (Schritte „Aufräumen“).
+      - name: Platz schaffen
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift /usr/local/share/powershell /usr/local/lib/node_modules || true
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / | tail -1
+
       - uses: arduino/setup-arduino-cli@v2
 
       - name: Core und Bibliotheken
@@ -74,6 +83,15 @@ jobs:
         continue-on-error: true
         run: arduino-cli compile --fqbn esp32:esp32:esp32p4 --export-binaries --output-dir out/node-p4 tools/firmware/machsdir-node
 
+      - name: boot_app0.bin sichern (der ESP32-Core wird später ersetzt und gelöscht)
+        if: always()
+        run: |
+          mkdir -p keep
+          B=$(find ~/.arduino15/packages/esp32/hardware/esp32 -path '*tools/partitions/boot_app0.bin' | head -1)
+          [ -n "$B" ] && cp "$B" keep/boot_app0.bin || echo "::warning::boot_app0.bin nicht gefunden"
+          rm -rf ~/.cache/arduino
+          df -h / | tail -1
+
       - name: Raspberry Pi Pico (arduino-pico)
         continue-on-error: true
         run: |
@@ -86,6 +104,12 @@ jobs:
           pico pico2w "rpipico2w:flash=4194304_65536"
           pico pico   "rpipico:flash=2097152_65536"
           pico pico2  "rpipico2:flash=4194304_65536"
+
+      - name: Aufräumen (Pico)
+        if: always()
+        run: |
+          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/rp2040
+          df -h / | tail -1
 
       - name: STM32 (STM32duino)
         continue-on-error: true
@@ -103,6 +127,12 @@ jobs:
           stm stm32-f401   "GenF4:pnum=BLACKPILL_F401CE,usb=CDCgen"
           stm stm32-f103   "GenF1:pnum=BLUEPILL_F103C8,usb=CDCgen"
 
+      - name: Aufräumen (STM32)
+        if: always()
+        run: |
+          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/STMicroelectronics
+          df -h / | tail -1
+
       - name: LILYGO T-SIM7080G-S3 (Mobilfunk, Sketch machsdir-stm32)
         continue-on-error: true
         run: arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" --build-property "compiler.cpp.extra_flags=-DMD_TSIM" --export-binaries --output-dir out/tsim7080 tools/firmware/machsdir-stm32
@@ -112,9 +142,16 @@ jobs:
         run: |
           set -e
           URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          rm -rf ~/.arduino15/packages/esp32/tools ~/.cache/arduino   # alte Toolchains weg (Platz) – install lädt die passenden neu
           arduino-cli core install esp32:esp32 --additional-urls "$URL"   # neueste Version (C5 erst ab 3.3)
           arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node || echo "::warning::ESP32-C5 nicht gebaut"
           arduino-cli compile --fqbn "esp32:esp32:esp32h2:CDCOnBoot=cdc" --export-binaries --output-dir out/ble-h2 tools/firmware/machsdir-ble || echo "::warning::ESP32-H2 nicht gebaut"
+
+      - name: Aufräumen (ESP32)
+        if: always()
+        run: |
+          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp32
+          df -h / | tail -1
 
       - name: ESP8266 (D1 mini / NodeMCU, Sketch machsdir-stm32)
         continue-on-error: true
@@ -124,6 +161,12 @@ jobs:
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install esp8266:esp8266 --additional-urls "$URL"
           arduino-cli compile --fqbn esp8266:esp8266:d1_mini --export-binaries --output-dir out/esp8266 tools/firmware/machsdir-stm32
+
+      - name: Aufräumen (ESP8266)
+        if: always()
+        run: |
+          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp8266
+          df -h / | tail -1
 
       - name: Seeed XIAO nRF52840 (Sketch machsdir-ble, .uf2)
         continue-on-error: true
@@ -137,6 +180,12 @@ jobs:
           curl -sSLo uf2families.json https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2families.json
           python3 uf2conv.py -c -f 0xADA52840 -o out/ble-xiao/machsdir-ble.uf2 out/ble-xiao/machsdir-ble.ino.hex
 
+      - name: Aufräumen (XIAO)
+        if: always()
+        run: |
+          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/Seeeduino
+          df -h / | tail -1
+
       - name: Arduino UNO R4 (ArduinoCore-renesas)
         continue-on-error: true
         run: |
@@ -145,6 +194,12 @@ jobs:
           r4() { arduino-cli compile --fqbn "arduino:renesas_uno:$2" $3 --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32; }
           r4 uno-r4wifi   unor4wifi
           r4 uno-r4minima minima "--build-property compiler.cpp.extra_flags=-DMD_R4_MINIMA"
+
+      - name: Aufräumen (UNO R4)
+        if: always()
+        run: |
+          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/arduino/hardware/renesas_uno
+          df -h / | tail -1
 
       - name: Klassischer Arduino Uno / Nano (Prüfbau, Sketch machsdir-mini)
         continue-on-error: true
@@ -167,8 +222,7 @@ jobs:
             [ -f $d/machsdir-node.ino.bootloader.bin ] && cp $d/machsdir-node.ino.bootloader.bin fw/machsdir-node-$f.bootloader.bin
             [ -f $d/machsdir-node.ino.partitions.bin ] && cp $d/machsdir-node.ino.partitions.bin fw/machsdir-node-$f.partitions.bin
           done
-          B=$(find ~/.arduino15/packages/esp32/hardware/esp32 -path '*tools/partitions/boot_app0.bin' | head -1)
-          if [ -n "$B" ]; then cp "$B" fw/boot_app0.bin; else echo "::error::boot_app0.bin nicht gefunden"; exit 1; fi
+          if [ -f keep/boot_app0.bin ]; then cp keep/boot_app0.bin fw/boot_app0.bin; else echo "::error::boot_app0.bin nicht gesichert"; exit 1; fi
           for f in picow pico2w pico pico2; do
             [ -f out/node-$f/machsdir-node.ino.uf2 ] && cp out/node-$f/machsdir-node.ino.uf2 fw/machsdir-node-$f.uf2
           done
