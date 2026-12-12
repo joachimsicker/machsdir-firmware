@@ -1,12 +1,18 @@
 Fertige Firmware für „Im Browser installieren“ (Schnittstelle „Eigenes Gerät“ → Firmware installieren).
-Es gibt nur eine Firmware: Sensor, Funk-Scanner oder beides stellt die Betriebsart ein.
+Es gibt nur eine Firmware (Messwerte, Bluetooth-Geräte in der Nähe, Ausgänge – alles im Gerät einstellbar).
 
-Hier gehören hin:
-  machsdir-node-<board>.bin – machsdir-Firmware aus tools/firmware/machsdir-node:
-                              esp32, s3, s2, c3, c6, p4, heltec (ESP Web Tools, manifest-node-<board>.json)
-  machsdir-node-<pico>.uf2  – dasselbe für picow, pico2w, pico, pico2 (Download, BOOTSEL-Laufwerk)
-  machsdir-stm32-<board>.bin – tools/firmware/machsdir-stm32: f429zi, f767zi, wl55jc, f411, f401, f103
+Hier gehören hin (ab Firmware 1.7 in Einzelteilen, damit ein Update die Einstellungen behält):
+  machsdir-node-<board>.app.bin         Programm (ab 0x10000)
+  machsdir-node-<board>.bootloader.bin  Bootloader (ESP32/S2: 0x1000, P4: 0x2000, sonst 0x0)
+  machsdir-node-<board>.partitions.bin  Partitionstabelle (0x8000)
+  boot_app0.bin                         gemeinsam für alle ESP32 (0xE000)
+  machsdir-node-<board>.bin             Gesamtabbild – nur noch zum Herunterladen (esptool); überschreibt die Einstellungen!
+    <board>: esp32, s3, s2, c3, c6, p4, heltec (ESP Web Tools, manifest-node-<board>.json)
+  machsdir-node-<pico>.uf2  – picow, pico2w, pico, pico2 (Download, BOOTSEL-Laufwerk; Einstellungen bleiben)
+  machsdir-stm32-<board>.bin – f429zi, f767zi, wl55jc, f411, f401, f103
 Gebaut werden sie vom GitHub-Workflow „Firmware“ (.github/workflows/firmware.yml):
-Actions → Firmware → Lauf → Artefakt „machsdir-firmware“ herunterladen, die .bin-Dateien hierher kopieren.
-Die manifest-*.json gehören zu ESP Web Tools und bleiben hier liegen.
-Fehlt eine .bin, zeigt die Seite statt des Installieren-Knopfs einen Hinweis.
+Actions → Firmware → Lauf → Artefakt „machsdir-firmware“ herunterladen, ALLE .bin/.uf2-Dateien und die manifest-*.json hierher kopieren.
+Fehlt eine Datei aus einem Manifest, zeigt die Seite statt des Installieren-Knopfs einen Hinweis.
+
+Einstellungen (NVS ab 0x9000) bleiben beim Update erhalten. Firmware ab 1.7 meldet sich per Improv Serial –
+das Installationsfenster zeigt dann „Update“. Bei älterer Firmware „Installieren“ wählen und „Gerät löschen“ NICHT anhaken.

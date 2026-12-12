@@ -67,6 +67,13 @@ Geräteseite → „Ausgänge einrichten“: Relais (an/aus), Impuls (z. B. Gara
 Befehle kommen per MQTT sofort (Broker von machsdir, Einstellung „mqtt“: auto / off / host:port) oder per HTTP alle 10 s.
 Achtung bei Netzspannung: nur fertige, zugelassene Relaismodule verwenden; Arbeiten an 230 V nur durch Elektrofachkräfte.
 
+Update ohne neu einzurichten (ab 1.7)
+------------------------------------
+„Im Browser installieren“ schreibt nur Bootloader, Partitionstabelle und Programm – die Einstellungen (NVS) bleiben.
+Ab 1.7 meldet sich die Firmware per Improv Serial; das Installationsfenster bietet dann „Update“ an.
+Neu einrichten: im Fenster „Gerät löschen“ anhaken (oder PRG/BOOT 6 s halten = Werkseinstellungen).
+Bluetooth-Scanner: Haken „Bluetooth-Geräte in der Nähe melden“ (ersetzt die frühere „Betriebsart“).
+
 Einstellungen aus machsdir (ab 1.6)
 -----------------------------------
 Schnittstellen → Selbstbau → „Geräte & Einstellungen“: Name, Sendeintervall, Display, Funk-Rolle und -Leistung,

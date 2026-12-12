@@ -8,8 +8,20 @@
       "chipFamily": "ESP32-C6",
       "parts": [
         {
-          "path": "machsdir-node-c6.bin",
+          "path": "machsdir-node-c6.bootloader.bin",
           "offset": 0
+        },
+        {
+          "path": "machsdir-node-c6.partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "machsdir-node-c6.app.bin",
+          "offset": 65536
         }
       ]
     }

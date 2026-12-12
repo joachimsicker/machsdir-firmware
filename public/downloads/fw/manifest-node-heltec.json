@@ -8,8 +8,20 @@
       "chipFamily": "ESP32-S3",
       "parts": [
         {
-          "path": "machsdir-node-heltec.bin",
+          "path": "machsdir-node-heltec.bootloader.bin",
           "offset": 0
+        },
+        {
+          "path": "machsdir-node-heltec.partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "machsdir-node-heltec.app.bin",
+          "offset": 65536
         }
       ]
     }

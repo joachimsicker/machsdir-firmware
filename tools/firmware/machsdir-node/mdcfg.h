@@ -28,6 +28,8 @@ static const char* fwName = "";
 static const char* boardName = "";
 // Optional: weitere Angaben für die Einrichtung im Browser (Pins, Module, Messwerte)
 static void (*extra)(JsonObject) = nullptr;
+// Optional: jedes empfangene Byte zusätzlich weitergeben (Improv Serial für „Im Browser installieren“)
+static void (*onByte)(uint8_t) = nullptr;
 
 // Ausgabe auf allen seriellen Wegen (USB-CDC und UART, je nach Board)
 class Dual : public Print {
@@ -129,6 +131,7 @@ static void line(String& s) {
 static void read(Stream& in, String& buf) {
   while (in.available()) {
     char c = (char)in.read();
+    if (onByte) onByte((uint8_t)c);
     if (c == '\n') line(buf);
     else if (c != '\r' && buf.length() < 5000) buf += c;
   }

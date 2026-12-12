@@ -49,6 +49,7 @@
 #endif
 #include "webui.h"
 #include "roots.h"  // Zertifikate für offene WLANs
+#include "improv.h"  // „Im Browser installieren“ erkennt das Gerät → Update statt Neuinstallation
 // MQTT (Aktoren schalten sofort). Fehlt die Bibliothek PubSubClient, baut die Firmware trotzdem –
 // Ausgänge holen ihre Befehle dann nur per HTTP (alle 10 s).
 #if __has_include(<PubSubClient.h>)
@@ -83,7 +84,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.6";
+static const char* FW = "machsdir-node/1.7";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -987,6 +988,61 @@ static void hAct() {
   web.send(200, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
+// ---------------- Improv Serial (Installationsfenster im Browser) ----------------
+// Name wie im Manifest (public/downloads/fw/manifest-node-*.json) – nur dann bietet das Fenster „Update“ an
+static String fwTitle() {
+#if HELTEC
+  return "machsdir Firmware (Heltec WiFi LoRa 32 V3/V4)";
+#else
+  String b = MD_BOARD;
+  b.toUpperCase();
+  return "machsdir Firmware (" + b + ")";
+#endif
+}
+static void improvSetup() {
+  mdcfg::onByte = [](uint8_t c) { improv::feed(c, millis()); };
+  improv::send = [](const uint8_t* b, size_t n) { mdcfg::out.write(b, n); };
+  improv::info = [](const char** fw, const char** ver, const char** chip, const char** name) {
+    static String f, v, c, n;
+    f = fwTitle();
+    v = String(FW).substring(String(FW).indexOf('/') + 1);
+    c = f.substring(f.indexOf('(') + 1, f.length() - 1);
+#if HELTEC
+    c = "ESP32-S3";
+#endif
+    n = cName.length() ? cName : nodeId;
+    *fw = f.c_str();
+    *ver = v.c_str();
+    *chip = c.c_str();
+    *name = n.c_str();
+  };
+  improv::provisioned = []() { return WiFi.status() == WL_CONNECTED; };
+  improv::url = []() {
+    static String u;
+    u = "http://" + WiFi.localIP().toString();
+    return u.c_str();
+  };
+  improv::wifi = [](const char* ssid, const char* pass) {
+    cSsid = ssid;
+    cPass = pass;
+    store("ssid", cSsid);
+    store("pass", cPass);
+    staOkAt = 0;
+    WiFi.disconnect();
+    netIdx = -1;
+    connectSta();
+  };
+  improv::scan = []() {
+    int n = WiFi.scanNetworks(false, false);
+    for (int i = 0; i < n && i < 15; i++) {
+      String ss = WiFi.SSID(i), rs = String(WiFi.RSSI(i));
+      if (ss.length()) improv::result(improv::SCAN, ss.c_str(), rs.c_str(), WiFi.encryptionType(i) == MD_OPEN ? "NO" : "YES");
+    }
+    WiFi.scanDelete();
+    improv::done(improv::SCAN);
+  };
+}
+
 static void hWifi() {
   JsonDocument d;
   if (!jsonPost(d)) return;
@@ -1355,6 +1411,7 @@ void setup() {
   if (!anySaved()) startAp();
   BOOT("web");
   webBegin();
+  improvSetup();
 #endif
   readLive();
 #if HELTEC
@@ -1418,6 +1475,7 @@ void loop() {
   MDNS.update();
 #endif
   wifiLoop();
+  improv::loop(millis());
   act::loop(millis());
   mqttLoop();
   actPoll();
