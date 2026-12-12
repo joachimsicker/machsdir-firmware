@@ -46,7 +46,29 @@
 #define MD_OPEN WIFI_AUTH_OPEN
 #endif
 #include "webui.h"
-#include <PubSubClient.h>  // MQTT (Aktoren schalten sofort)
+// MQTT (Aktoren schalten sofort). Fehlt die Bibliothek PubSubClient, baut die Firmware trotzdem –
+// Ausgänge holen ihre Befehle dann nur per HTTP (alle 10 s).
+#if __has_include(<PubSubClient.h>)
+#include <PubSubClient.h>
+#define MD_MQTT 1
+#else
+#define MD_MQTT 0
+struct PubSubClient {
+  void setClient(Client&) {}
+  void setServer(const char*, uint16_t) {}
+  bool setBufferSize(uint16_t) { return true; }
+  void setKeepAlive(uint16_t) {}
+  void setSocketTimeout(uint16_t) {}
+  void setCallback(void (*)(char*, uint8_t*, unsigned int)) {}
+  bool connect(const char*, const char*, const char*, const char*, uint8_t, bool, const char*) { return false; }
+  bool connected() { return false; }
+  void disconnect() {}
+  bool loop() { return false; }
+  bool publish(const char*, const char*, bool) { return false; }
+  bool subscribe(const char*, uint8_t) { return false; }
+  int state() { return -99; }
+};
+#endif
 #endif
 #if defined(MD_HELTEC)
 #include "heltec.h"
@@ -339,6 +361,7 @@ static void mqPublishStates() {
 }
 
 static void mqttLoop() {
+  if (!MD_MQTT) return;  // ohne PubSubClient gebaut: nur HTTP
   bool want = act::n > 0 && WiFi.status() == WL_CONNECTED;
   if (!want) {
     if (mq.connected()) mq.disconnect();
