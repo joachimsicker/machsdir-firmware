@@ -18,6 +18,9 @@ env:
   DALLAS: '4.0.3'
   VL53L0X: '1.3.1'           # Pololu (Laser-Abstand)
   VL53L1X: '1.3.1'
+  PUBSUB: '2.8'              # PubSubClient (MQTT für Aktoren)
+  TINYGSM: '0.12.0'          # Mobilfunk (LILYGO T-SIM7080G-S3)
+  XPOWERS: '0.2.9'           # PMU AXP2101 (LILYGO T-SIM7080G-S3)
 
 jobs:
   build:
@@ -32,14 +35,15 @@ jobs:
           URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install "esp32:esp32@${ESP32_CORE}" --additional-urls "$URL"
-          arduino-cli lib install "RadioLib@${RADIOLIB}" "ArduinoJson@${ARDUINOJSON}" "OneWire@${ONEWIRE}" "DallasTemperature@${DALLAS}" "VL53L0X@${VL53L0X}" "VL53L1X@${VL53L1X}"
+          arduino-cli lib install "RadioLib@${RADIOLIB}" "ArduinoJson@${ARDUINOJSON}" "OneWire@${ONEWIRE}" "DallasTemperature@${DALLAS}" "VL53L0X@${VL53L0X}" "VL53L1X@${VL53L1X}" "PubSubClient@${PUBSUB}"
+          arduino-cli lib install "TinyGSM@${TINYGSM}" "XPowersLib@${XPOWERS}" || echo "::warning::TinyGSM/XPowersLib nicht installiert (nur T-SIM7080G)"
 
       - name: OneWire für ESP32-C6/H2 anpassen
         # OneWire 2.3.8 kennt nur den C3 als RISC-V-Chip (GPIO-Register mit .val). C6/H2/P4 haben dieselbe Registerform.
         run: |
           F=$(find ~/Arduino/libraries -path '*OneWire*' -name OneWire_direct_gpio.h | head -1)
           echo "Datei: $F"
-          perl -0pi -e 's/defined\s*\(\s*CONFIG_IDF_TARGET_ESP32C3\s*\)/__MD_C3D__/g; s/\bCONFIG_IDF_TARGET_ESP32C3\b/(CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32P4)/g; s/__MD_C3D__/(defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32H2) || defined(CONFIG_IDF_TARGET_ESP32P4))/g' "$F"
+          perl -0pi -e 's/defined\s*\(\s*CONFIG_IDF_TARGET_ESP32C3\s*\)/__MD_C3D__/g; s/\bCONFIG_IDF_TARGET_ESP32C3\b/(CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C5 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32P4)/g; s/__MD_C3D__/(defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32H2) || defined(CONFIG_IDF_TARGET_ESP32P4))/g' "$F"
           grep -n "ESP32C6" "$F" || echo "Hinweis: keine C3-Stelle gefunden"
 
       - name: Gemeinsame Dateien in die Sketches kopieren
@@ -56,6 +60,13 @@ jobs:
           node s2     "esp32:esp32:esp32s2:CDCOnBoot=cdc,PartitionScheme=huge_app"
           node c3     "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app"
           node c6     "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app"
+          # Arduino-Boards mit ESP32: gleiche Firmware, eigene Pins (common/boards.h)
+          node nano-esp32 "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_NANO_ESP32"
+          node nesso      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_NESSO"
+          # Olimex ESP32-POE-ISO: ESP32 mit Ethernet (LAN8720)
+          node poe        "esp32:esp32:esp32:PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_POE"
+          # WT32-ETH01: ESP32 mit Ethernet (LAN8720, Takt vom Oszillator an GPIO 0)
+          node wt32       "esp32:esp32:esp32:PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_WT32"
           echo "Nicht gebaut:${FAIL:- keins}"
           case " $FAIL " in *" heltec "*|*" esp32 "*) exit 1;; esac
 
@@ -92,18 +103,82 @@ jobs:
           stm stm32-f401   "GenF4:pnum=BLACKPILL_F401CE,usb=CDCgen"
           stm stm32-f103   "GenF1:pnum=BLUEPILL_F103C8,usb=CDCgen"
 
+      - name: LILYGO T-SIM7080G-S3 (Mobilfunk, Sketch machsdir-stm32)
+        continue-on-error: true
+        run: arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" --build-property "compiler.cpp.extra_flags=-DMD_TSIM" --export-binaries --output-dir out/tsim7080 tools/firmware/machsdir-stm32
+
+      - name: ESP32-C5 und ESP32-H2 (neuerer Core 3.3+, zuletzt – ersetzt den Core)
+        continue-on-error: true
+        run: |
+          set -e
+          URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32 --additional-urls "$URL"   # neueste Version (C5 erst ab 3.3)
+          arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node || echo "::warning::ESP32-C5 nicht gebaut"
+          arduino-cli compile --fqbn "esp32:esp32:esp32h2:CDCOnBoot=cdc" --export-binaries --output-dir out/ble-h2 tools/firmware/machsdir-ble || echo "::warning::ESP32-H2 nicht gebaut"
+
+      - name: ESP8266 (D1 mini / NodeMCU, Sketch machsdir-stm32)
+        continue-on-error: true
+        run: |
+          set -e
+          URL=https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli core update-index --additional-urls "$URL"
+          arduino-cli core install esp8266:esp8266 --additional-urls "$URL"
+          arduino-cli compile --fqbn esp8266:esp8266:d1_mini --export-binaries --output-dir out/esp8266 tools/firmware/machsdir-stm32
+
+      - name: Seeed XIAO nRF52840 (Sketch machsdir-ble, .uf2)
+        continue-on-error: true
+        run: |
+          set -e
+          URL=https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
+          arduino-cli core update-index --additional-urls "$URL"
+          arduino-cli core install Seeeduino:nrf52 --additional-urls "$URL"
+          arduino-cli compile --fqbn Seeeduino:nrf52:xiaonRF52840 --export-binaries --output-dir out/ble-xiao tools/firmware/machsdir-ble
+          curl -sSLo uf2conv.py https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2conv.py
+          curl -sSLo uf2families.json https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2families.json
+          python3 uf2conv.py -c -f 0xADA52840 -o out/ble-xiao/machsdir-ble.uf2 out/ble-xiao/machsdir-ble.ino.hex
+
+      - name: Arduino UNO R4 (ArduinoCore-renesas)
+        continue-on-error: true
+        run: |
+          set -e
+          arduino-cli core install arduino:renesas_uno
+          r4() { arduino-cli compile --fqbn "arduino:renesas_uno:$2" $3 --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32; }
+          r4 uno-r4wifi   unor4wifi
+          r4 uno-r4minima minima "--build-property compiler.cpp.extra_flags=-DMD_R4_MINIMA"
+
+      - name: Klassischer Arduino Uno / Nano (Prüfbau, Sketch machsdir-mini)
+        continue-on-error: true
+        run: |
+          set -e
+          arduino-cli core install arduino:avr
+          arduino-cli compile --fqbn arduino:avr:uno tools/firmware/machsdir-mini
+          arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328old tools/firmware/machsdir-mini
+
       - name: Zusammenstellen
         run: |
           mkdir -p fw
-          for f in esp32 s3 s2 c3 c6 p4 heltec; do
-            [ -f out/node-$f/machsdir-node.ino.merged.bin ] && cp out/node-$f/machsdir-node.ino.merged.bin fw/machsdir-node-$f.bin
+          # Einzelteile für „Im Browser installieren“: Bootloader, Partitionstabelle, boot_app0 und Programm.
+          # Der Bereich mit den Einstellungen (NVS, 0x9000) bleibt so bei einem Update erhalten – das Gesamtabbild
+          # (.merged.bin) würde ihn überschreiben. Es liegt nur noch zum Herunterladen bei (esptool, eigene Werkzeuge).
+          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso poe wt32; do
+            d=out/node-$f
+            [ -f $d/machsdir-node.ino.merged.bin ] && cp $d/machsdir-node.ino.merged.bin fw/machsdir-node-$f.bin
+            [ -f $d/machsdir-node.ino.bin ] && cp $d/machsdir-node.ino.bin fw/machsdir-node-$f.app.bin
+            [ -f $d/machsdir-node.ino.bootloader.bin ] && cp $d/machsdir-node.ino.bootloader.bin fw/machsdir-node-$f.bootloader.bin
+            [ -f $d/machsdir-node.ino.partitions.bin ] && cp $d/machsdir-node.ino.partitions.bin fw/machsdir-node-$f.partitions.bin
           done
+          B=$(find ~/.arduino15/packages/esp32/hardware/esp32 -path '*tools/partitions/boot_app0.bin' | head -1)
+          if [ -n "$B" ]; then cp "$B" fw/boot_app0.bin; else echo "::error::boot_app0.bin nicht gefunden"; exit 1; fi
           for f in picow pico2w pico pico2; do
             [ -f out/node-$f/machsdir-node.ino.uf2 ] && cp out/node-$f/machsdir-node.ino.uf2 fw/machsdir-node-$f.uf2
           done
-          for f in stm32-f429zi stm32-f767zi stm32-wl55jc stm32-f411 stm32-f401 stm32-f103; do
+          for f in stm32-f429zi stm32-f767zi stm32-wl55jc stm32-f411 stm32-f401 stm32-f103 uno-r4wifi uno-r4minima esp8266; do
             [ -f out/$f/machsdir-stm32.ino.bin ] && cp out/$f/machsdir-stm32.ino.bin fw/machsdir-$f.bin
           done
+          # Gesamtabbilder (an Adresse 0x0): T-SIM7080G-S3 und ESP32-H2
+          [ -f out/tsim7080/machsdir-stm32.ino.merged.bin ] && cp out/tsim7080/machsdir-stm32.ino.merged.bin fw/machsdir-tsim7080.bin
+          [ -f out/ble-h2/machsdir-ble.ino.merged.bin ] && cp out/ble-h2/machsdir-ble.ino.merged.bin fw/machsdir-ble-h2.bin
+          [ -f out/ble-xiao/machsdir-ble.uf2 ] && cp out/ble-xiao/machsdir-ble.uf2 fw/machsdir-ble-xiao-nrf52840.uf2
           cp public/downloads/fw/manifest-*.json fw/
           # Version aus der Firmware in die Manifeste schreiben – das Installationsfenster zeigt dann sicher, was wirklich gebaut wurde
           VER=$(grep -o 'machsdir-node/[0-9][0-9.]*' tools/firmware/machsdir-node/machsdir-node.ino | head -1 | cut -d/ -f2)
@@ -111,13 +186,17 @@ jobs:
           for m in fw/manifest-node-*.json; do sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VER\"/" "$m"; done
           # Debug-Dateien (.elf) für die Absturzanalyse – NICHT auf den Server kopieren
           mkdir -p elf
-          for f in esp32 s3 s2 c3 c6 p4 heltec; do
+          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso poe wt32; do
             [ -f out/node-$f/machsdir-node.ino.elf ] && cp out/node-$f/machsdir-node.ino.elf elf/machsdir-node-$f.elf
           done
           ( cd elf && sha256sum *.elf > SHA256SUMS.txt || true )
           cd fw
           shopt -s nullglob
           sha256sum *.bin *.uf2 > SHA256SUMS.txt
+          # Jedes Manifest muss vollständig sein (sonst zeigt die Installieren-Seite nur einen Hinweis)
+          for m in manifest-node-*.json; do
+            for p in $(grep -o '"path": "[^"]*"' "$m" | cut -d'"' -f4); do [ -f "$p" ] || echo "::warning::$m: $p fehlt"; done
+          done
           cat SHA256SUMS.txt
           ls -la
 
