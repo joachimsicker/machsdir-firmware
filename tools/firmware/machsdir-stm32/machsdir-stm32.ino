@@ -84,13 +84,13 @@
 #endif
 
 #if defined(ARDUINO_ARCH_RENESAS)
-static const char* FW = "machsdir-uno/1.0";
+static const char* FW = "machsdir-uno/1.1";
 #elif defined(ARDUINO_ARCH_ESP8266)
-static const char* FW = "machsdir-esp8266/1.0";
+static const char* FW = "machsdir-esp8266/1.1";
 #elif defined(MD_NET_CELL)
-static const char* FW = "machsdir-cell/1.0";
+static const char* FW = "machsdir-cell/1.1";
 #else
-static const char* FW = "machsdir-stm32/1.0";
+static const char* FW = "machsdir-stm32/1.1";
 #endif
 
 // ---------------- Einstellungen ----------------
@@ -179,6 +179,9 @@ static void pinArray(JsonArray a, const int* list, size_t n) {
   }
 }
 
+#if defined(MD_NET_ETH) || defined(MD_NET_AT) || defined(MD_NET_WIFIS3) || defined(MD_NET_ESP8266) || defined(MD_NET_CELL)
+static String claimCode();
+#endif
 static void cfgExtra(JsonObject o) {
   JsonObject p = o["pins"].to<JsonObject>();
   pinArray(p["dig"].to<JsonArray>(), MD_DIG, MD_COUNT(MD_DIG));
@@ -193,6 +196,9 @@ static void cfgExtra(JsonObject o) {
   o["wifi"] = 0;
   JsonObject st = o["status"].to<JsonObject>();
   st["code"] = lastCode;
+#if defined(MD_NET_ETH) || defined(MD_NET_AT) || defined(MD_NET_WIFIS3) || defined(MD_NET_ESP8266) || defined(MD_NET_CELL)
+  if (!cKey.length() && claimCode().length()) o["claim"] = claimCode();
+#endif
   st["ago"] = lastSend ? (millis() - lastSend) / 1000 : 0;
 #if defined(MD_NET_LORA)
   st["joined"] = joined;
@@ -227,10 +233,13 @@ static bool keyParts(String& token, String& secret) {
 
 // ---------------- HTTP(S) von Hand (die Clients bringen keinen HTTP-Client mit) ----------------
 #if defined(MD_NET_ETH) || defined(MD_NET_AT) || defined(MD_NET_WIFIS3) || defined(MD_NET_ESP8266) || defined(MD_NET_CELL)
-static int httpPost(Client& c, const String& host, uint16_t port, const String& path, const String& secret, const String& body) {
+#define MD_HTTP 1
+// POST; mit resp auch den Antwortinhalt lesen (höchstens 2 KB)
+static int httpPost(Client& c, const String& host, uint16_t port, const String& path, const String& secret, const String& body, String* resp = nullptr) {
   if (!c.connect(host.c_str(), port)) return -3;
-  c.print(String("POST ") + path + " HTTP/1.1\r\nHost: " + host + "\r\nContent-Type: application/json\r\nX-Machsdir-Secret: " + secret +
-          "\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n\r\n");
+  c.print(String("POST ") + path + " HTTP/1.1\r\nHost: " + host + "\r\nContent-Type: application/json\r\n" +
+          (secret.length() ? String("X-Machsdir-Secret: ") + secret + "\r\n" : String("")) +
+          "Content-Length: " + body.length() + "\r\nConnection: close\r\n\r\n");
   c.print(body);
   uint32_t t = millis();
   String line;
@@ -241,11 +250,132 @@ static int httpPost(Client& c, const String& host, uint16_t port, const String& 
       line += ch;
     }
   }
+  if (resp) {
+    *resp = "";
+    String h;
+    bool inBody = false;
+    while ((c.connected() || c.available()) && millis() - t < 15000) {
+      if (!c.available()) {
+        delay(2);
+        continue;
+      }
+      char ch = (char)c.read();
+      if (!inBody) {
+        if (ch == '\n') {
+          if (h.length() == 0 || h == "\r") inBody = true;
+          h = "";
+        } else {
+          h += ch;
+        }
+      } else if (resp->length() < 2048) {
+        *resp += ch;
+      }
+    }
+  }
   c.stop();
   // „HTTP/1.1 200 OK“
   int sp = line.indexOf(' ');
   return sp > 0 ? line.substring(sp + 1, sp + 4).toInt() : -4;
 }
+
+static bool netReady() {
+#if defined(MD_NET_ETH)
+  return true;
+#elif defined(MD_NET_CELL)
+  return modem.isGprsConnected();
+#else
+  return WiFi.status() == WL_CONNECTED;
+#endif
+}
+
+// An machsdir schicken: Server-Adresse (https://host[:port]/pfad/) + tail
+static int srvPost(const String& tail, const String& secret, const String& body, String* resp = nullptr) {
+  if (!netReady()) return -2;
+  String u = cServer;
+  bool tls = u.startsWith("https://");
+  u = u.substring(tls ? 8 : 7);
+  int slash = u.indexOf('/');
+  String hp = slash < 0 ? u : u.substring(0, slash);
+  String path = slash < 0 ? String("/") : u.substring(slash);
+  if (!path.endsWith("/")) path += "/";
+  int colon = hp.indexOf(':');
+  String host = colon < 0 ? hp : hp.substring(0, colon);
+  uint16_t port = colon < 0 ? (tls ? 443 : 80) : (uint16_t)hp.substring(colon + 1).toInt();
+#if defined(MD_NET_ETH)
+  return tls ? httpPost(tlsClient, host, port, path + tail, secret, body, resp) : httpPost(ethClient, host, port, path + tail, secret, body, resp);
+#else
+  return tls ? httpPost(tlsClient, host, port, path + tail, secret, body, resp) : httpPost(plainClient, host, port, path + tail, secret, body, resp);
+#endif
+}
+
+// Einrichtungscode: ohne Schlüssel einen kurzen Code bei machsdir holen, über USB ausgeben und nachfragen.
+// Gibt der Kunde den Code in machsdir ein, bekommt das Gerät seinen Schlüssel (nur mit dem geheimen Zufallswert).
+namespace claim {
+String code = "";
+String nonce = "";
+uint32_t nextAt = 0;
+uint32_t rnd() {
+#if defined(ARDUINO_ARCH_ESP8266)
+  return ESP.random();
+#elif defined(ESP32)
+  return esp_random();
+#else
+  return (uint32_t)random(0x7fffffff) ^ (micros() << 7) ^ (uint32_t)analogRead(MD_ADC[0]);
+#endif
+}
+}  // namespace claim
+
+static void claimLoop() {
+  if (cKey.length() || !netReady() || (int32_t)(millis() - claim::nextAt) < 0) return;
+  if (!claim::nonce.length()) {
+    char b[33];
+    for (int i = 0; i < 4; i++) snprintf(b + i * 8, 9, "%08lx", (unsigned long)claim::rnd());
+    claim::nonce = b;
+    claim::code = "";
+  }
+  JsonDocument q;
+  q["node"] = nodeId;
+  q["nonce"] = claim::nonce;
+  q["board"] = MD_BOARD;
+  q["fw"] = FW;
+  if (cName.length()) q["name"] = cName;
+  String body, resp;
+  serializeJson(q, body);
+  int c = srvPost(claim::code.length() ? "claim/poll" : "claim", "", body, &resp);
+  claim::nextAt = millis() + 5000;
+  if (c != 200) {
+    if (c == 404) claim::nonce = "";
+    claim::nextAt = millis() + (c == 429 ? 600000UL : 30000UL);
+    return;
+  }
+  JsonDocument r;
+  if (deserializeJson(r, resp)) return;
+  String st = r["data"]["status"] | "";
+  if (st == "pending") {
+    String nc = r["data"]["code"] | "";
+    if (nc != claim::code) {
+      claim::code = nc;
+      mdcfg::out.printf("Einrichtungscode: %s – in machsdir unter Geräte → Gerät hinzufügen eingeben\n", nc.c_str());
+    }
+  } else if (st == "expired" || st == "done") {
+    claim::nonce = "";
+    claim::nextAt = millis() + 1000;
+  } else if (st == "ready") {
+    String k = r["data"]["key"] | "";
+    if (!k.startsWith("mdk_")) return;
+    JsonDocument cfg;
+    cfg["key"] = k;
+    String sv = r["data"]["server"] | "";
+    if (sv.startsWith("http")) cfg["server"] = sv;
+    String nm = r["data"]["name"] | "";
+    if (!cName.length() && nm.length()) cfg["name"] = nm.substring(0, 24);
+    String j;
+    serializeJson(cfg, j);
+    mdcfg::out.println("Von machsdir übernommen – Geräteschlüssel gespeichert, starte neu");
+    mdcfg::apply(j.c_str());  // speichert und startet neu
+  }
+}
+static String claimCode() { return claim::code; }
 #endif
 
 static int report() {
@@ -270,28 +400,9 @@ static int report() {
   if (!keyParts(token, secret)) {
     code = -1;
   } else {
-    // Server-Adresse zerlegen: https://host[:port]/pfad/
-    String u = cServer;
-    bool tls = u.startsWith("https://");
-    u = u.substring(tls ? 8 : 7);
-    int slash = u.indexOf('/');
-    String hp = slash < 0 ? u : u.substring(0, slash);
-    String path = slash < 0 ? String("/") : u.substring(slash);
-    if (!path.endsWith("/")) path += "/";
-    int colon = hp.indexOf(':');
-    String host = colon < 0 ? hp : hp.substring(0, colon);
-    uint16_t port = colon < 0 ? (tls ? 443 : 80) : (uint16_t)hp.substring(colon + 1).toInt();
     String body;
     serializeJson(doc, body);
-#if defined(MD_NET_ETH)
-    code = tls ? httpPost(tlsClient, host, port, path + token, secret, body) : httpPost(ethClient, host, port, path + token, secret, body);
-#elif defined(MD_NET_CELL)
-    code = !modem.isGprsConnected() ? -2
-           : (tls ? httpPost(tlsClient, host, port, path + token, secret, body) : httpPost(plainClient, host, port, path + token, secret, body));
-#else
-    code = WiFi.status() != WL_CONNECTED ? -2
-           : (tls ? httpPost(tlsClient, host, port, path + token, secret, body) : httpPost(plainClient, host, port, path + token, secret, body));
-#endif
+    code = srvPost(token, secret, body);
   }
 #elif defined(MD_NET_LORA)
   if (!joined) {
@@ -487,6 +598,9 @@ void loop() {
   uint32_t every = (uint32_t)(cInterval < 60 ? 60 : cInterval) * 1000;  // Datenvolumen: höchstens jede Minute
 #else
   uint32_t every = (uint32_t)cInterval * 1000;
+#endif
+#if defined(MD_HTTP)
+  claimLoop();  // ohne Schlüssel: Einrichtungscode holen und nachfragen
 #endif
   if (lastSend == 0 ? millis() > 8000 : millis() - lastSend > every) report();
   delay(5);

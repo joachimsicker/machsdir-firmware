@@ -89,7 +89,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.8.0";
+static const char* FW = "machsdir-node/1.9.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -444,6 +444,106 @@ static uint32_t mqTryAt = 0, mqWait = 5000, actPollAt = 0, actRepAt = 0;
 WiFiClientSecure mqTls;
 WiFiClient mqPlain;
 PubSubClient mq;
+
+// Einrichtungscode: Ohne Schlüssel holt sich das Gerät bei machsdir einen kurzen Code (z. B. K7Q-4MD), zeigt ihn an
+// (Display, Weboberfläche, USB) und fragt alle 5 s nach. Gibt der Kunde den Code in machsdir ein, bekommt das Gerät
+// seinen Schlüssel – abholen kann ihn nur, wer den geheimen Zufallswert (nonce) kennt, also nur dieses Gerät.
+namespace claim {
+String code = "";       // aktueller Code (leer = noch keiner)
+String nonce = "";      // geheimer Zufallswert, bleibt im RAM
+uint32_t left = 0;      // Restlaufzeit beim letzten Nachfragen (s)
+uint32_t at = 0;        // wann zuletzt nachgefragt
+uint32_t nextAt = 0;    // nächste Anfrage
+bool on() { return !cKey.length() && netUp(); }
+uint32_t rnd() {
+#if defined(ARDUINO_ARCH_RP2040)
+  return rp2040.hwrand32();
+#elif defined(ESP32)
+  return esp_random();
+#else
+  return (uint32_t)random(0x7fffffff) ^ micros();
+#endif
+}
+}  // namespace claim
+
+static int claimPost(const char* path, const String& body, String& resp) {
+  String url = cServer;
+  if (!url.endsWith("/")) url += "/";
+  url += path;
+  HTTPClient http;
+  WiFiClientSecure tls;
+  WiFiClient plain;
+  if (url.startsWith("https")) {
+    tlsSetup(tls);
+    http.begin(tls, url);
+  } else {
+    http.begin(plain, url);
+  }
+  http.addHeader("Content-Type", "application/json");
+  http.setTimeout(8000);
+  int code = http.POST(body);
+  resp = http.getString();
+  http.end();
+  return code;
+}
+
+static void claimLoop() {
+  if (!claim::on() || (int32_t)(millis() - claim::nextAt) < 0) return;
+  if (!claim::nonce.length()) {
+    char b[33];
+    for (int i = 0; i < 4; i++) snprintf(b + i * 8, 9, "%08lx", (unsigned long)claim::rnd());
+    claim::nonce = b;
+    claim::code = "";
+  }
+  JsonDocument q;
+  q["node"] = nodeId;
+  q["nonce"] = claim::nonce;
+  q["board"] = boardName;
+  q["fw"] = FW;
+  if (cName.length()) q["name"] = cName;
+  String body, resp;
+  serializeJson(q, body);
+  int c = claimPost(claim::code.length() ? "claim/poll" : "claim", body, resp);
+  claim::nextAt = millis() + 5000;
+  claim::at = millis();
+  if (c != 200) {
+    if (c == 404) claim::nonce = "";  // Server kennt den Code nicht (mehr): neu anfordern
+    claim::nextAt = millis() + (c == 429 ? 600000UL : 30000UL);
+    return;
+  }
+  JsonDocument r;
+  if (deserializeJson(r, resp)) return;
+  String st = r["data"]["status"] | "";
+  if (st == "pending") {
+    String nc = r["data"]["code"] | "";
+    claim::left = r["data"]["expires_in"] | 0;
+    if (nc != claim::code) {
+      claim::code = nc;
+      mdcfg::out.printf("Einrichtungscode: %s – in machsdir unter Geräte → Gerät hinzufügen eingeben (%lu min gültig)\n", nc.c_str(), (unsigned long)(claim::left / 60));
+      wakeDisplay();
+    }
+  } else if (st == "expired" || st == "done") {
+    claim::nonce = "";  // neuer Zufallswert → neuer Code
+    claim::nextAt = millis() + 1000;
+  } else if (st == "ready") {
+    String k = r["data"]["key"] | "";
+    String sv = r["data"]["server"] | "";
+    String nm = r["data"]["name"] | "";
+    String old = cKey, t, s;
+    cKey = k;
+    if (!keyParts(t, s)) {
+      cKey = old;
+      return;
+    }
+    if (sv.startsWith("http")) store("server", sv.substring(0, 200));
+    if (!cName.length() && nm.length()) store("name", nm.substring(0, 24));
+    store("key", k);
+    claim::code = "";
+    mdcfg::out.println("Von machsdir übernommen – Geräteschlüssel gespeichert, starte neu");
+    wakeDisplay();
+    restartAt = millis() + 2000;
+  }
+}
 
 static void actResponse(const String& resp) {
   JsonDocument d;
@@ -886,6 +986,12 @@ static void hState() {
   c["server"] = cServer;
   c["interval"] = cInterval;
   c["key_set"] = cKey.length() > 0;
+  if (claim::on()) {
+    JsonObject cl = d["claim"].to<JsonObject>();
+    cl["code"] = claim::code;
+    uint32_t gone = (millis() - claim::at) / 1000;
+    cl["left"] = claim::code.length() && claim::left > gone ? claim::left - gone : 0;
+  }
   c["pass_set"] = cPass.length() > 0;
   c["uipass_set"] = cUiPass.length() > 0;
   c["appass_set"] = cApPass.length() >= 8;
@@ -1361,6 +1467,13 @@ static void showOled() {
               : lastCode == 0 ? (cKey.length() ? "wartet" : "Schluessel fehlt")
               : "Fehler " + String(lastCode);
   if (batMv) st += "  " + String(batMv / 1000.0f, 2) + "V";
+  if (claim::on()) {  // Einrichtungscode groß anzeigen
+    oled.text(2, claim::code.length() ? "Code in machsdir:" : "Code wird geholt ...", true);
+    if (claim::code.length()) oled.big(3, claim::code);
+    oled.text(5, "Geraete > hinzufuegen");
+    oled.show();
+    return;
+  }
   oled.text(2, st);
   if (lora::cMode) {
     JsonDocument ls;
@@ -1544,6 +1657,7 @@ void loop() {
   mqttLoop();
   actPoll();
   actFlush();
+  claimLoop();
 #endif
 
   if (restartAt && (int32_t)(millis() - restartAt) >= 0) md_restart();  // übernommene Einstellungen

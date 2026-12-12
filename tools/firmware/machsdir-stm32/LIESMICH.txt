@@ -35,3 +35,9 @@ OneWire, DallasTemperature, VL53L0X und VL53L1X (Pololu). ESP8266: Boardverwalte
 T-SIM7080G-S3: Board „ESP32S3 Dev Module“ mit -DMD_TSIM, Bibliotheken TinyGSM und XPowersLib.
 
 Nicht auf echter Hardware getestet. Lizenz: MIT – machsdir.io
+
+Einrichtungscode (ab 1.1, alle Varianten mit Internet: LAN, WLAN, ESP8266, UNO R4 WiFi, Mobilfunk)
+--------------------------------------------------------------------------------------------------
+Ohne Geräteschlüssel holt sich das Gerät einen kurzen Code und gibt ihn über USB aus (serieller Monitor,
+115200 Baud: „Einrichtungscode: K7Q-4MD“). In machsdir unter Geräte → Gerät hinzufügen eingeben – das Gerät
+speichert den Schlüssel und startet neu.

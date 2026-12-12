@@ -18,6 +18,15 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Noch einfacher: mit Einrichtungscode (ab Firmware 1.9.0)
+---------------------------------------------------------
+Statt den Schlüssel einzutragen: Ein Gerät ohne Schlüssel holt sich, sobald es im Internet ist, einen kurzen Code
+(z. B. K7Q-4MD) und zeigt ihn an – Heltec auf dem Display, alle anderen auf ihrer Weboberfläche und im seriellen
+Monitor. Den Code in machsdir unter Geräte → Gerät hinzufügen → „Gerät mit Code übernehmen“ eingeben, Schnittstelle
+wählen (oder neu anlegen lassen). Das Gerät holt sich den Schlüssel selbst und startet neu.
+Der Code gilt 15 Minuten und nur einmal; danach zeigt das Gerät automatisch einen neuen.
+Praktisch für LAN-Boards (Olimex ESP32-POE-ISO, WT32-ETH01): Kabel rein, Code ablesen, fertig.
+
 Arduino Nano ESP32 und Arduino Nesso N1
 ---------------------------------------
 Gleiche Firmware, eigene Pins (Bauanleitung auf machsdir.io/build).

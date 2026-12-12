@@ -60,6 +60,23 @@ class Oled {
       }
     }
   }
+  // Großschrift (doppelt so groß), waagrecht zentriert, belegt zwei Zeilen ab line – z. B. für den Einrichtungscode
+  void big(int line, const String& s) {
+    if (line < 0 || line > 4) return;
+    String t = plain(s);
+    int n = t.length() < 10 ? (int)t.length() : 10;
+    int x0 = (128 - n * 12) / 2, y0 = line * 10 + 2;
+    for (int i = 0; i < n; i++) {
+      char c = t[i];
+      if (c < 32 || c > 126) c = '?';
+      const uint8_t* g = FONT6x10[c - 32];
+      for (int y = 0; y < 10; y++)
+        for (int x = 0; x < 6; x++) {
+          bool on = (g[y] >> x) & 1;
+          for (int d = 0; d < 4; d++) pixel(x0 + i * 12 + x * 2 + (d & 1), y0 + y * 2 + (d >> 1), on);
+        }
+    }
+  }
   // Balken 0..100 % in Zeile (rechts, 30 px)
   void bar(int line, int pct) {
     int y0 = line * 10 + 4, w = 28, x0 = 128 - w - 2;
