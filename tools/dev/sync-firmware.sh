@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 C=tools/firmware/common
-for d in tools/firmware/machsdir-node tools/firmware/machsdir-stm32; do
+for d in tools/firmware/machsdir-node tools/firmware/machsdir-stm32 tools/firmware/machsdir-ble; do
   [ -d "$d" ] || continue
   for f in mdcfg.h sensors.h boards.h compat.h; do cp "$C/$f" "$d/$f"; done
 done

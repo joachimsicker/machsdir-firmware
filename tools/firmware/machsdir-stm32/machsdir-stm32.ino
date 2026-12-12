@@ -1,12 +1,16 @@
 /*
-  machsdir Sensor für STM32 (STM32duino)
-  ---------------------------------------
+  machsdir Sensor für STM32 (STM32duino) und Arduino UNO R4 (ArduinoCore-renesas)
+  ------------------------------------------------------------------------------
   Gleiche Module wie die ESP32-Firmware (DS18B20, BH1750, BME280/BMP280, PIR, Reed, Bodenfeuchte, LDR, HC-SR04),
   aber ohne eigenes WLAN. Je nach Board und Build eine dieser Verbindungen:
 
     MD_NET_ETH   Nucleo-F429ZI / F767ZI: Ethernet (LAN-Buchse), HTTPS über SSLClient (Vertrauensanker in trust_anchors.h)
     MD_NET_AT    Black Pill / Blue Pill: WLAN über ESP32/ESP-01 mit AT-Firmware an Serial2 (PA2 TX → RX des ESP, PA3 RX ← TX)
     MD_NET_LORA  Nucleo-WL55JC: LoRaWAN (OTAA, EU868), Cayenne LPP auf Port 10 – machsdir entschlüsselt selbst
+    MD_NET_ESP8266 ESP8266 (D1 mini, NodeMCU): WLAN, HTTPS (BearSSL)
+    MD_NET_CELL  LILYGO T-SIM7080G-S3: Mobilfunk LTE-M / NB-IoT über das SIM7080G (TinyGSM), Strom über die PMU AXP2101
+    MD_NET_WIFIS3 Arduino UNO R4 WiFi: WLAN über das eingebaute ESP32-S3-Modul (WiFiS3), HTTPS mit Zertifikatsprüfung
+                 durch das Modul. UNO R4 Minima: nur USB.
     (immer)      USB: jede Messung zusätzlich als Zeile „MDREP {…}“ – `machsdir sensor --serial` schickt sie weiter
 
   Einrichtung über USB (115200 Baud, MDCFG-Protokoll) – am einfachsten in machsdir auf der Schnittstellen-Seite
@@ -16,7 +20,8 @@
   „DallasTemperature“ und je nach Verbindung „STM32duino STM32Ethernet“ + „STM32duino LwIP“ + „SSLClient“,
   „WiFiEspAT“ bzw. „STM32duino LoRaWAN“. Vorher tools/dev/sync-firmware.sh ausführen (gemeinsame Dateien).
   Die Verbindung wird je Board gewählt (Nucleo-F429ZI/F767ZI: Ethernet, Nucleo-WL55JC: LoRaWAN, Black Pill: ESP-AT,
-  Blue Pill F103C8: nur USB); mit -DMD_NET_ETH / _AT / _LORA / _USB lässt sie sich festlegen.
+  Blue Pill F103C8: nur USB, UNO R4 WiFi: WiFiS3, UNO R4 Minima: nur USB); mit -DMD_NET_ETH / _AT / _LORA / _WIFIS3 / _USB
+  lässt sie sich festlegen. UNO R4: Boardverwalter „Arduino UNO R4 Boards“ – WiFiS3 und EEPROM sind dabei.
 
   Lizenz: MIT – machsdir.io
 */
@@ -29,8 +34,16 @@
 #include "lpp.h"
 
 // Verbindung je Board automatisch wählen (per -DMD_NET_… überschreibbar)
-#if !defined(MD_NET_ETH) && !defined(MD_NET_AT) && !defined(MD_NET_LORA) && !defined(MD_NET_USB)
-#if defined(ARDUINO_NUCLEO_F429ZI) || defined(ARDUINO_NUCLEO_F767ZI)
+#if !defined(MD_NET_ETH) && !defined(MD_NET_AT) && !defined(MD_NET_LORA) && !defined(MD_NET_WIFIS3) && !defined(MD_NET_ESP8266) && !defined(MD_NET_CELL) && !defined(MD_NET_USB)
+#if defined(ARDUINO_ARCH_ESP8266)
+#define MD_NET_ESP8266 1
+#elif defined(MD_TSIM)
+#define MD_NET_CELL 1
+#elif defined(ARDUINO_ARCH_RENESAS) && !defined(MD_R4_MINIMA) && !defined(ARDUINO_MINIMA)
+#define MD_NET_WIFIS3 1
+#elif defined(ARDUINO_ARCH_RENESAS)
+#define MD_NET_USB 1
+#elif defined(ARDUINO_NUCLEO_F429ZI) || defined(ARDUINO_NUCLEO_F767ZI)
 #define MD_NET_ETH 1
 #elif defined(ARDUINO_NUCLEO_WL55JC1)
 #define MD_NET_LORA 1
@@ -53,11 +66,32 @@
 #elif defined(MD_NET_LORA)
 #include <STM32LoRaWAN.h>
 #define MD_NET "lorawan"
+#elif defined(MD_NET_WIFIS3)
+#include <WiFiS3.h>
+#define MD_NET "wifi"
+#elif defined(MD_NET_ESP8266)
+#include <ESP8266WiFi.h>
+#include <WiFiClientSecure.h>
+#define MD_NET "wifi"
+#elif defined(MD_NET_CELL)
+#define TINY_GSM_MODEM_SIM7080
+#define TINY_GSM_RX_BUFFER 1024
+#include <TinyGsmClient.h>
+#include <XPowersLib.h>
+#define MD_NET "cell"
 #else
 #define MD_NET "usb"
 #endif
 
+#if defined(ARDUINO_ARCH_RENESAS)
+static const char* FW = "machsdir-uno/1.0";
+#elif defined(ARDUINO_ARCH_ESP8266)
+static const char* FW = "machsdir-esp8266/1.0";
+#elif defined(MD_NET_CELL)
+static const char* FW = "machsdir-cell/1.0";
+#else
 static const char* FW = "machsdir-stm32/1.0";
+#endif
 
 // ---------------- Einstellungen ----------------
 String cName = "";
@@ -65,8 +99,10 @@ String cKey = "";  // mdk_<token>_<geheimnis>
 String cServer = "https://api.machsdir.io/v1/in/";
 int cInterval = 300;
 String cMods = "";
-String cSsid = "", cPass = "";                // MD_NET_AT
+String cSsid = "", cPass = "";                // MD_NET_AT, MD_NET_WIFIS3
 String cDevEui = "", cJoinEui = "0000000000000000", cAppKey = "";  // MD_NET_LORA
+String cApn = "", cApnUser = "", cApnPass = "", cSimPin = "";  // MD_NET_CELL
+int cRat = 3;                                                  // MD_NET_CELL: 1 LTE-M, 2 NB-IoT, 3 beides
 
 mdcfg::Field FIELDS[] = {
     {"name", mdcfg::STR, &cName, false},        {"key", mdcfg::STR, &cKey, true},
@@ -74,6 +110,11 @@ mdcfg::Field FIELDS[] = {
     {"mods", mdcfg::STR, &cMods, false},        {"ssid", mdcfg::STR, &cSsid, false},
     {"pass", mdcfg::STR, &cPass, true},         {"dev_eui", mdcfg::STR, &cDevEui, false},
     {"join_eui", mdcfg::STR, &cJoinEui, false}, {"app_key", mdcfg::STR, &cAppKey, true},
+#if defined(MD_NET_CELL)
+    {"apn", mdcfg::STR, &cApn, false},          {"apn_user", mdcfg::STR, &cApnUser, false},
+    {"apn_pass", mdcfg::STR, &cApnPass, true},  {"sim_pin", mdcfg::STR, &cSimPin, true},
+    {"rat", mdcfg::INT, &cRat, false},
+#endif
 };
 
 String nodeId;
@@ -85,11 +126,24 @@ bool joined = false;
 #if defined(MD_NET_ETH)
 EthernetClient ethClient;
 SSLClient tlsClient(ethClient, TAs, TAs_NUM, A5);  // A5 als Zufallsquelle (offener Analog-Eingang)
-#elif defined(MD_NET_AT)
+#elif defined(MD_NET_AT) || defined(MD_NET_WIFIS3)
 WiFiSSLClient tlsClient;
 WiFiClient plainClient;
 #elif defined(MD_NET_LORA)
 STM32LoRaWAN modem;
+#endif
+#if defined(MD_NET_WIFIS3)
+uint32_t wifiTry = 0;
+#elif defined(MD_NET_ESP8266)
+BearSSL::WiFiClientSecure tlsClient;
+WiFiClient plainClient;
+#elif defined(MD_NET_CELL)
+TinyGsm modem(Serial1);
+TinyGsmClientSecure tlsClient(modem, 0);
+TinyGsmClient plainClient(modem, 1);
+XPowersPMU pmu;
+uint32_t cellTry = 0;
+bool pmuOk = false;
 #endif
 
 // ---------------- Pins mit Namen (für die Einrichtung im Browser) ----------------
@@ -97,6 +151,16 @@ static String pinName(int p) {
 #if defined(MD_ARDUINO_NAMES)
   if (p >= A0 && p <= A5) return String("A") + (p - A0);
   return String("D") + p;
+#elif defined(ARDUINO_ARCH_RENESAS)
+  return String("D") + p;
+#elif defined(ARDUINO_ARCH_ESP8266)
+  // Beschriftung von D1 mini / NodeMCU
+  static const int G[] = {16, 5, 4, 0, 2, 14, 12, 13, 15};
+  for (int i = 0; i < 9; i++)
+    if (G[i] == p) return String("D") + i + " (GPIO " + p + ")";
+  return p == 17 ? String("A0") : String("GPIO ") + p;
+#elif defined(ARDUINO_ARCH_ESP32)
+  return String("GPIO ") + p;
 #else
   PinName n = digitalPinToPinName(p);
   if (n == NC) return String(p);
@@ -134,8 +198,12 @@ static void cfgExtra(JsonObject o) {
   st["joined"] = joined;
 #elif defined(MD_NET_ETH)
   st["ip"] = Ethernet.localIP().toString();
-#elif defined(MD_NET_AT)
+#elif defined(MD_NET_AT) || defined(MD_NET_WIFIS3) || defined(MD_NET_ESP8266)
   st["ip"] = WiFi.localIP().toString();
+#elif defined(MD_NET_CELL)
+  st["ip"] = modem.isGprsConnected() ? modem.localIP().toString() : String("");
+  st["csq"] = modem.getSignalQuality();
+  st["pmu"] = pmuOk;
 #endif
 }
 
@@ -158,7 +226,7 @@ static bool keyParts(String& token, String& secret) {
 }
 
 // ---------------- HTTP(S) von Hand (die Clients bringen keinen HTTP-Client mit) ----------------
-#if defined(MD_NET_ETH) || defined(MD_NET_AT)
+#if defined(MD_NET_ETH) || defined(MD_NET_AT) || defined(MD_NET_WIFIS3) || defined(MD_NET_ESP8266) || defined(MD_NET_CELL)
 static int httpPost(Client& c, const String& host, uint16_t port, const String& path, const String& secret, const String& body) {
   if (!c.connect(host.c_str(), port)) return -3;
   c.print(String("POST ") + path + " HTTP/1.1\r\nHost: " + host + "\r\nContent-Type: application/json\r\nX-Machsdir-Secret: " + secret +
@@ -197,7 +265,7 @@ static int report() {
   mdcfg::out.println();
   int code = 200;
 
-#if defined(MD_NET_ETH) || defined(MD_NET_AT)
+#if defined(MD_NET_ETH) || defined(MD_NET_AT) || defined(MD_NET_WIFIS3) || defined(MD_NET_ESP8266) || defined(MD_NET_CELL)
   String token, secret;
   if (!keyParts(token, secret)) {
     code = -1;
@@ -217,6 +285,9 @@ static int report() {
     serializeJson(doc, body);
 #if defined(MD_NET_ETH)
     code = tls ? httpPost(tlsClient, host, port, path + token, secret, body) : httpPost(ethClient, host, port, path + token, secret, body);
+#elif defined(MD_NET_CELL)
+    code = !modem.isGprsConnected() ? -2
+           : (tls ? httpPost(tlsClient, host, port, path + token, secret, body) : httpPost(plainClient, host, port, path + token, secret, body));
 #else
     code = WiFi.status() != WL_CONNECTED ? -2
            : (tls ? httpPost(tlsClient, host, port, path + token, secret, body) : httpPost(plainClient, host, port, path + token, secret, body));
@@ -241,6 +312,79 @@ static int report() {
 }
 
 // ---------------- Verbindung ----------------
+#if defined(MD_NET_CELL)
+// T-SIM7080G-S3: PMU (AXP2101) versorgt das Modem – ohne sie bleibt das SIM7080G stumm
+static bool pmuBegin() {
+  if (!pmu.begin(Wire1, AXP2101_SLAVE_ADDRESS, 15, 7)) return false;
+  pmu.disableTSPinMeasure();              // kein Temperaturfühler am Akku – sonst lädt er nicht
+  pmu.setDC3Voltage(3000);                // Modem
+  pmu.enableDC3();
+  pmu.setBLDO1Voltage(3300);              // Pegelwandler ESP32 ↔ Modem (nie abschalten)
+  pmu.enableBLDO1();
+  pmu.setBLDO2Voltage(3300);              // GPS-Teil des Modems
+  pmu.enableBLDO2();
+  return true;
+}
+static void modemPower() {
+  pinMode(41, OUTPUT);  // PWRKEY
+  digitalWrite(41, LOW);
+  delay(100);
+  digitalWrite(41, HIGH);
+  delay(1000);
+  digitalWrite(41, LOW);
+}
+// Ins Mobilfunknetz: höchstens alle 5 Minuten ein Versuch (blockiert bis ca. 1 Minute)
+static void cellJoin() {
+  cellTry = millis();
+  if (!cApn.length()) {
+    mdcfg::out.println("Mobilfunk: APN fehlt – über USB einrichten (z. B. „iot.1nce.net“, „internet.telekom“)");
+    return;
+  }
+  if (!modem.testAT(1000)) {
+    modemPower();
+    int n = 0;
+    while (!modem.testAT(1000) && ++n < 15) delay(500);
+    if (n >= 15) {
+      mdcfg::out.println("Mobilfunk: Modem antwortet nicht (PMU/Strom, Antenne?)");
+      return;
+    }
+  }
+  modem.init();
+  if (cSimPin.length() && modem.getSimStatus() != SIM_READY) modem.simUnlock(cSimPin.c_str());
+  modem.setNetworkMode(38);                          // nur LTE
+  modem.setPreferredMode(cRat >= 1 && cRat <= 3 ? cRat : 3);  // 1 LTE-M, 2 NB-IoT, 3 beides
+  mdcfg::out.println("Mobilfunk: suche Netz …");
+  if (!modem.waitForNetwork(60000L)) {
+    mdcfg::out.println("Mobilfunk: kein Netz (SIM, Abdeckung, LTE-M/NB-IoT freigeschaltet?)");
+    return;
+  }
+  if (!modem.gprsConnect(cApn.c_str(), cApnUser.c_str(), cApnPass.c_str())) {
+    mdcfg::out.println("Mobilfunk: Datenverbindung fehlgeschlagen (APN prüfen)");
+    return;
+  }
+  mdcfg::out.print("Mobilfunk verbunden: ");
+  mdcfg::out.println(modem.localIP().toString());
+}
+#endif
+#if defined(MD_NET_WIFIS3)
+// UNO R4 WiFi: WiFi.begin blockiert einige Sekunden – nur beim Start und danach höchstens jede Minute neu versuchen
+static void wifiJoin() {
+  wifiTry = millis();
+  if (!cSsid.length()) {
+    mdcfg::out.println("WLAN: noch kein Name eingetragen – über USB einrichten");
+    return;
+  }
+  mdcfg::out.print("WLAN: verbinde mit ");
+  mdcfg::out.println(cSsid);
+  if (cPass.length()) WiFi.begin(cSsid.c_str(), cPass.c_str());
+  else WiFi.begin(cSsid.c_str());
+  if (WiFi.status() == WL_CONNECTED) {
+    mdcfg::out.print("WLAN verbunden: ");
+    mdcfg::out.println(WiFi.localIP().toString());
+  }
+}
+#endif
+
 static void netBegin() {
 #if defined(MD_NET_ETH)
   Ethernet.begin();  // DHCP
@@ -256,6 +400,25 @@ static void netBegin() {
   if (cSsid.length()) {
     WiFi.begin(cSsid.c_str(), cPass.c_str());  // das ESP-Modul merkt sich die Verbindung
   }
+#elif defined(MD_NET_ESP8266)
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  tlsClient.setInsecure();  // wie die ESP32-Firmware in eigenen WLANs
+  if (cSsid.length()) WiFi.begin(cSsid.c_str(), cPass.c_str());
+  else mdcfg::out.println("WLAN: noch kein Name eingetragen – über USB einrichten");
+#elif defined(MD_NET_CELL)
+  Wire1.begin(15, 7);
+  pmuOk = pmuBegin();
+  if (!pmuOk) mdcfg::out.println("PMU (AXP2101) antwortet nicht – Modem bleibt ohne Strom");
+  Serial1.begin(115200, SERIAL_8N1, 4, 5);  // Modem: RX 4, TX 5
+  cellJoin();
+#elif defined(MD_NET_WIFIS3)
+  if (WiFi.status() == WL_NO_MODULE) {
+    mdcfg::out.println("WLAN-Modul antwortet nicht – Firmware des ESP32-S3 auf dem UNO R4 WiFi aktualisieren");
+    return;
+  }
+  wifiJoin();
 #elif defined(MD_NET_LORA)
   if (cAppKey.length() != 32) {
     mdcfg::out.println("LoRaWAN: AppKey fehlt – über USB einrichten");
@@ -279,6 +442,7 @@ static void factoryReset() {
 }
 
 void setup() {
+  md_board_init();
   mdcfg::extra = cfgExtra;
   mdcfg::begin(FIELDS, sizeof(FIELDS) / sizeof(FIELDS[0]), FW, MD_BOARD);
   if (MD_BTN >= 0) pinMode(MD_BTN, INPUT_PULLUP);
@@ -298,6 +462,10 @@ void loop() {
   mdcfg::poll();
 #if defined(MD_NET_ETH)
   Ethernet.maintain();
+#elif defined(MD_NET_WIFIS3)
+  if (WiFi.status() != WL_CONNECTED && cSsid.length() && millis() - wifiTry > 60000) wifiJoin();
+#elif defined(MD_NET_CELL)
+  if (!modem.isGprsConnected() && millis() - cellTry > 300000) cellJoin();
 #endif
   if (MD_BTN >= 0 && digitalRead(MD_BTN) == LOW) {
     if (!btnAt) btnAt = millis();
@@ -315,6 +483,8 @@ void loop() {
   if (millis() - lastRead > 5000) readLive();
 #if defined(MD_NET_LORA)
   uint32_t every = (uint32_t)(cInterval < 300 ? 300 : cInterval) * 1000;  // Fair Use bei TTN: höchstens alle 5 Minuten
+#elif defined(MD_NET_CELL)
+  uint32_t every = (uint32_t)(cInterval < 60 ? 60 : cInterval) * 1000;  // Datenvolumen: höchstens jede Minute
 #else
   uint32_t every = (uint32_t)cInterval * 1000;
 #endif

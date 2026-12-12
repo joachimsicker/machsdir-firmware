@@ -9,6 +9,7 @@
 // Passwörter/Schlüssel werden nie ausgegeben, nur ob sie gesetzt sind.
 #pragma once
 #include <Arduino.h>
+#include <stdarg.h>
 #include <ArduinoJson.h>
 #include "compat.h"  // Preferences (ESP32: echt, sonst nachgebildet)
 
@@ -47,6 +48,16 @@ class Dual : public Print {
     Serial0.write(b, n);
 #endif
     return n;
+  }
+  // printf auf allen Kernen (ArduinoCore-API, z. B. UNO R4, hat kein Print::printf)
+  size_t printf(const char* f, ...) __attribute__((format(printf, 2, 3))) {
+    char b[256];
+    va_list a;
+    va_start(a, f);
+    int n = vsnprintf(b, sizeof(b), f, a);
+    va_end(a);
+    if (n < 0) return 0;
+    return write((const uint8_t*)b, (size_t)n < sizeof(b) ? (size_t)n : sizeof(b) - 1);
   }
 };
 static Dual out;

@@ -1,5 +1,6 @@
 /*
-  machsdir Sensor – Selbstbau-Sensoren für ESP32, ESP32-S2/S3/C3/C6/P4, Heltec V3/V4, Raspberry Pi Pico W / Pico 2 W / Pico
+  machsdir Sensor – Selbstbau-Sensoren für ESP32, ESP32-S2/S3/C3/C6/P4, Heltec V3/V4, Arduino Nano ESP32, Arduino Nesso N1,
+  Raspberry Pi Pico W / Pico 2 W / Pico
   ------------------------------------------------------------------------------------------------------------------------
   WLAN-Boards:
   - Erster Start (oder kein WLAN erreichbar): eigenes WLAN „machsdir-XXXX“ mit Einrichtungsseite (192.168.4.1)
@@ -15,7 +16,8 @@
        Pico: .uf2-Datei mit gedrückter BOOTSEL-Taste auf das Laufwerk ziehen
     b) Arduino IDE: Bibliotheken „ArduinoJson“ (7.x), „OneWire“, „DallasTemperature“.
        ESP32: Boardverwalter „esp32“ (Espressif, Core 3.x). Heltec: Board „Heltec WiFi LoRa 32(V3)“ (gilt auch für V4)
-       oder ein ESP32-S3-Board mit -DMD_HELTEC. Pico: Boardverwalter „Raspberry Pi Pico/RP2040/RP2350“ (Earle Philhower).
+       oder ein ESP32-S3-Board mit -DMD_HELTEC. Arduino Nano ESP32: Board „ESP32S3 Dev Module“ mit -DMD_NANO_ESP32
+       (oder „Arduino Nano ESP32“ mit Pin-Nummerierung „By GPIO number“). Nesso N1: „ESP32C6 Dev Module“ mit -DMD_NESSO. Pico: Boardverwalter „Raspberry Pi Pico/RP2040/RP2350“ (Earle Philhower).
     Vor dem Kompilieren: tools/dev/sync-firmware.sh (kopiert die gemeinsamen Dateien aus tools/firmware/common).
 
   Heltec V3/V4: Funkstrecke ohne LoRaWAN-Netz (lora.h) – Sender, Empfänger, Repeater, Kurznachrichten.
@@ -46,6 +48,9 @@
 #else
 #include <ESPmDNS.h>
 #define MD_OPEN WIFI_AUTH_OPEN
+#endif
+#if MD_ETH
+#include <ETH.h>  // Olimex ESP32-POE-ISO: LAN8720
 #endif
 #include "webui.h"
 #include "roots.h"  // Zertifikate für offene WLANs
@@ -84,7 +89,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.7.1";
+static const char* FW = "machsdir-node/1.8.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -136,6 +141,25 @@ String lastMsg = "";
 String liveJson = "{}";
 int batMv = 0;
 int netFails = 0;              // Berichte in Folge ohne Verbindung zu machsdir
+uint32_t ethOkAt = 0;          // Ethernet mit Adresse seit (0 = nicht verbunden)
+
+// Online über WLAN oder (Olimex ESP32-POE-ISO) Ethernet
+#if MD_WIFI
+static bool ethUp() {
+#if MD_ETH
+  return ETH.linkUp() && ETH.localIP() != IPAddress(0, 0, 0, 0);
+#else
+  return false;
+#endif
+}
+static bool netUp() { return WiFi.status() == WL_CONNECTED || ethUp(); }
+static IPAddress netIP() {
+#if MD_ETH
+  if (ethUp()) return ETH.localIP();
+#endif
+  return WiFi.localIP();
+}
+#endif
 bool reportSoon = false;       // gleich melden (z. B. nach übernommenen Einstellungen)
 uint32_t restartAt = 0;        // Neustart geplant (übernommene Einstellungen)
 uint32_t bufAt = 0, timeOkAt = 0;
@@ -381,7 +405,7 @@ static void tlsSetup(WiFiClientSecure& tls) {
 static int httpPost(const String& body, String& errMsg, String* respOut = nullptr) {
   String token, secret;
   if (!keyParts(token, secret)) return -1;
-  if (WiFi.status() != WL_CONNECTED) return -2;
+  if (!netUp()) return -2;
   String url = cServer;
   if (!url.endsWith("/")) url += "/";
   url += token;
@@ -480,7 +504,7 @@ static void mqPublishStates() {
 
 static void mqttLoop() {
   if (!MD_MQTT) return;  // ohne PubSubClient gebaut: nur HTTP
-  bool want = act::n > 0 && WiFi.status() == WL_CONNECTED;
+  bool want = act::n > 0 && netUp();
   if (!want) {
     if (mq.connected()) mq.disconnect();
     return;
@@ -526,7 +550,7 @@ static void mqttLoop() {
 
 // Ohne MQTT: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…)
 static void actPoll() {
-  if (!act::n || mq.connected() || WiFi.status() != WL_CONNECTED || millis() - actPollAt < 10000) return;
+  if (!act::n || mq.connected() || !netUp() || millis() - actPollAt < 10000) return;
   actPollAt = millis();
   String token, secret;
   if (!keyParts(token, secret)) return;
@@ -557,7 +581,7 @@ static void actFlush() {
   if (mq.connected()) {
     act::dirty = false;
     mqPublishStates();
-  } else if (millis() - actRepAt > 2000 && WiFi.status() == WL_CONNECTED && cKey.length()) {
+  } else if (millis() - actRepAt > 2000 && netUp() && cKey.length()) {
     act::dirty = false;
     actRepAt = millis();
     report();
@@ -567,7 +591,7 @@ static void actFlush() {
 static int report() {
   String token, secret;
   if (!keyParts(token, secret)) { lastCode = -1; lastMsg = "key"; lastSend = millis(); return -1; }
-  if (WiFi.status() != WL_CONNECTED) {
+  if (!netUp()) {
     readLive();
     buf::push(millis(), liveJson.c_str());  // kein Weg: merken und später nachsenden
     lastCode = -2; lastMsg = "wifi"; lastSend = millis();
@@ -576,8 +600,8 @@ static int report() {
   readLive();
   JsonDocument doc;
   baseDoc(doc);
-  doc["rssi"] = WiFi.RSSI();
-  doc["ip"] = WiFi.localIP().toString();
+  if (WiFi.status() == WL_CONNECTED) doc["rssi"] = WiFi.RSSI();
+  doc["ip"] = netIP().toString();
   String body;
   serializeJson(doc, body);
   String resp;
@@ -728,7 +752,32 @@ static void connectSta() {
   WiFi.begin(netSsid.c_str(), pw.c_str());
 }
 
+#if MD_ETH
+// Ethernet (Olimex ESP32-POE-ISO): mit Adresse wie ein verbundenes WLAN behandeln – Uhrzeit, Name im Netz, Einrichtungs-WLAN aus
+static bool ethLoop() {
+  if (!ethUp()) {
+    if (ethOkAt) mdcfg::out.println("LAN getrennt");
+    ethOkAt = 0;
+    return false;
+  }
+  if (!ethOkAt) {
+    ethOkAt = millis();
+    mdcfg::out.printf("LAN verbunden: http://%s (oder http://%s.local)\n", ETH.localIP().toString().c_str(), host.c_str());
+    configTime(0, 0, "pool.ntp.org", "time.google.com");
+    if (mdnsOn) MDNS.end();
+    mdnsOn = MDNS.begin(host.c_str());
+    if (mdnsOn) MDNS.addService("http", "tcp", 80);
+  }
+  if (apOn && millis() - ethOkAt > 120000 && WiFi.softAPgetStationNum() == 0) stopAp();
+  return true;
+}
+#endif
+
 static void wifiLoop() {
+#if MD_ETH
+  // Kabel steckt und kein WLAN eingetragen: nichts weiter zu tun
+  if (ethLoop() && !anySaved() && !cWopen) return;
+#endif
   bool ok = WiFi.status() == WL_CONNECTED;
   if (ok) {
     if (!staOkAt) {
@@ -765,7 +814,8 @@ static void wifiLoop() {
     staOkAt = 0;
     if (!staLostAt) staLostAt = millis();
     if (wifiTryAt && millis() - wifiTryAt > 25000) wifiFail = true;
-    if (!anySaved() || millis() - staLostAt > 60000) startAp();
+    // Mit LAN-Anschluss: Einrichtungs-WLAN erst, wenn nach 30 s weder Kabel noch WLAN da ist
+    if (!(MD_ETH && (ethUp() || millis() < 30000)) && (!anySaved() || millis() - staLostAt > 60000)) startAp();
     if ((anySaved() || cWopen) && millis() - wifiTryAt > route::TRY_MS) connectSta();  // nächstes WLAN versuchen
   }
 }
@@ -998,6 +1048,7 @@ static String fwTitle() {
 #if HELTEC
   return "machsdir Firmware (Heltec WiFi LoRa 32 V3/V4)";
 #else
+  if (MD_TITLE[0]) return String("machsdir Firmware (") + MD_TITLE + ")";  // Arduino-Boards: Name wie im Manifest
   String b = MD_BOARD;
   b.toUpperCase();
   return "machsdir Firmware (" + b + ")";
@@ -1020,10 +1071,10 @@ static void improvSetup() {
     *chip = c.c_str();
     *name = n.c_str();
   };
-  improv::provisioned = []() { return WiFi.status() == WL_CONNECTED; };
+  improv::provisioned = []() { return netUp(); };
   improv::url = []() {
     static String u;
-    u = "http://" + WiFi.localIP().toString();
+    u = "http://" + netIP().toString();
     return u.c_str();
   };
   improv::wifi = [](const char* ssid, const char* pass) {
@@ -1170,7 +1221,7 @@ static void relayCfg(const String& req, const String& resp) {
   mdcfg::out.printf("Einstellungen per Funk an %s: %s\n", lora::nameOf(to).c_str(), r == 0 ? "gesendet" : "nicht gesendet");
 }
 static void forwardLoop() {
-  if (!fwdN || WiFi.status() != WL_CONNECTED) return;
+  if (!fwdN || !netUp()) return;
   String err, resp;
   int c = httpPost(fwdQ[0], err, &resp);
   if (c == 200 && resp.indexOf("\"cfg\"") >= 0) relayCfg(fwdQ[0], resp);
@@ -1367,11 +1418,13 @@ void setup() {
   int v = board::detect();
   board::begin(v, -1);
   boardName = v == 4 ? "heltec-v4" : "heltec-v3";
+  sens::gnssBuiltin = v == 4;  // V4: GNSS-Buchse (GPS-Modul optional)
   board::vext(true);
   delay(50);
   oled.begin(board::OLED_SDA, board::OLED_SCL, board::OLED_RST);
 #else
   boardName = MD_BOARD;
+  md_board_init();  // z. B. Nesso N1: 5 V für die Grove-Buchse
 #endif
   BOOT("einstellungen");
   mdcfg::extra = cfgExtra;
@@ -1413,8 +1466,17 @@ void setup() {
   WiFi.noLowPowerMode();
 #endif
   BOOT("verbinden");
+#if MD_ETH
+  // LAN8720 an (Takt GPIO 17, WROVER-Variante mit -DMD_ETH_CLK0: GPIO 0)
+#if defined(MD_ETH_CLK0)
+  ETH.begin(ETH_PHY_LAN8720, 0, 23, 18, 12, ETH_CLOCK_GPIO0_OUT);
+#else
+  ETH.begin(ETH_PHY_LAN8720, 0, 23, 18, 12, ETH_CLOCK_GPIO17_OUT);
+#endif
+  ETH.setHostname(host.c_str());
+#endif
   if (anySaved() || cWopen) connectSta();
-  if (!anySaved()) startAp();
+  if (!anySaved() && !MD_ETH) startAp();
   BOOT("web");
   webBegin();
   improvSetup();
@@ -1426,7 +1488,7 @@ void setup() {
   lora::myValues = []() { return liveJson; };
   lora::myName = []() { return cName.length() ? cName : nodeId; };
   lora::myBattery = []() { return batMv; };
-  lora::online = []() { return WiFi.status() == WL_CONNECTED && cKey.length() > 0 && netFails < 2; };
+  lora::online = []() { return netUp() && cKey.length() > 0 && netFails < 2; };
   lora::myNode = []() { return nodeId; };
   lora::myCfgSeq = []() { return (uint32_t)cCfgSeq; };
   lora::myCfg = []() {
@@ -1537,7 +1599,7 @@ void loop() {
 #endif
   }
 #if MD_WIFI
-  bool ready = WiFi.status() == WL_CONNECTED && cKey.length();
+  bool ready = netUp() && cKey.length();
 #else
   bool ready = true;
 #endif

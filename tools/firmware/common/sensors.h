@@ -45,10 +45,13 @@ struct Mods {
   bool tc = false, rtd = false;  int spiSck = 5, spiMiso = 18, spiMosi = 26, spiCs = 27;
   int rtdR0 = 100, rtdRef = 430, rtdWires = 4;
   bool tsl = false;
+  // GPS-Empfänger (NMEA, 9600 Baud): GPS-TX → gpsRx, GPS-RX ← gpsTx. Heltec V4: GNSS-Buchse, Pins fest.
+  bool gps = false;    int gpsRx = 18, gpsTx = 5;
 };
 
 static Mods m;
 static TwoWire* bus = &Wire;
+static bool gnssBuiltin = false;  // Heltec V4: GNSS-Buchse (setzt der Sketch)
 
 // Standard-Pins des Boards (common/boards.h, MD_DEF)
 static void defaults() {
@@ -59,6 +62,7 @@ static void defaults() {
   m.dhtPin = MD_DEF[2]; m.leakPin = MD_DEF[3]; m.pulsePin = MD_DEF[4]; m.acsPin = MD_DEF[5]; m.mqPin = MD_DEF[6];
   m.uartTx = m.hxSck = m.spiSck = MD_DEF[7]; m.uartRx = m.hxDt = m.spiMiso = MD_DEF[8];
   m.spiCs = MD_DEF[3]; m.spiMosi = MD_DEF[4];
+  m.gpsTx = MD_DEF[7]; m.gpsRx = MD_DEF[8];
 }
 
 static void fromJson(const String& s) {
@@ -90,6 +94,7 @@ static void fromJson(const String& s) {
   rB("max6675", m.tc); rB("max31865", m.rtd); rI("spi_sck", m.spiSck); rI("spi_miso", m.spiMiso); rI("spi_mosi", m.spiMosi); rI("spi_cs", m.spiCs);
   rI("rtd_r0", m.rtdR0); rI("rtd_ref", m.rtdRef); rI("rtd_wires", m.rtdWires);
   rB("tsl2591", m.tsl);
+  rB("gps", m.gps); rI("gps_rx", m.gpsRx); rI("gps_tx", m.gpsTx);
   if (m.pulsePer <= 0) m.pulsePer = 1;
 }
 
@@ -122,6 +127,7 @@ static void toJson(JsonObject o, bool all = true) {
   if (sp) { o["spi_sck"] = m.spiSck; o["spi_miso"] = m.spiMiso; o["spi_mosi"] = m.spiMosi; o["spi_cs"] = m.spiCs; }
   if (all || m.rtd) { o["rtd_r0"] = m.rtdR0; o["rtd_ref"] = m.rtdRef; o["rtd_wires"] = m.rtdWires; }
   on("tsl2591", m.tsl);
+  if (on("gps", m.gps)) { o["gps_rx"] = m.gpsRx; o["gps_tx"] = m.gpsTx; }
 }
 
 // Braucht das Gerät den I²C-Bus?
@@ -927,12 +933,103 @@ static float acsRead(int& mvOut) {
   return n ? (float)sqrt(sq / n) * 1.5f / sens : 0;
 }
 
+// ---------------- GPS (NMEA: $GxRMC, $GxGGA) ----------------
+// Heltec V4 mit GNSS-Modul an der Buchse: Pins und Stromversorgung fest (gnssBuiltin setzt der Sketch).
+static Stream* gpsU = nullptr;
+static char gline[100];
+static uint8_t gn = 0;
+static double gLat = NAN, gLon = NAN;
+static float gAlt = NAN, gHdop = NAN, gKmh = NAN;
+static int gSats = 0;
+static uint32_t gFixAt = 0;
+static double nmeaDeg(const char* v, const char* hemi) {  // ddmm.mmmm → Grad
+  if (!*v) return NAN;
+  double x = atof(v);
+  int d = (int)(x / 100);
+  double r = d + (x - d * 100) / 60.0;
+  return (*hemi == 'S' || *hemi == 'W') ? -r : r;
+}
+static void gpsLine() {
+  // Prüfsumme *HH
+  char* star = strchr(gline, '*');
+  if (!star || gline[0] != '$') return;
+  uint8_t cs = 0;
+  for (char* p = gline + 1; p < star; p++) cs ^= (uint8_t)*p;
+  if (strtol(star + 1, nullptr, 16) != cs) return;
+  *star = 0;
+  const char* f[16] = {nullptr};
+  int nf = 0;
+  for (char* p = gline; nf < 16; nf++) {
+    f[nf] = p;
+    char* c = strchr(p, ',');
+    if (!c) { nf++; break; }
+    *c = 0;
+    p = c + 1;
+  }
+  if (nf < 8 || strlen(f[0]) < 6) return;
+  const char* t = f[0] + 3;  // GPRMC, GNRMC …
+  if (!strcmp(t, "RMC") && nf >= 8 && *f[2] == 'A') {
+    gLat = nmeaDeg(f[3], f[4]);
+    gLon = nmeaDeg(f[5], f[6]);
+    gKmh = *f[7] ? (float)(atof(f[7]) * 1.852) : NAN;
+    gFixAt = millis();
+  } else if (!strcmp(t, "GGA") && nf >= 10) {
+    gSats = atoi(f[7]);
+    gHdop = *f[8] ? (float)atof(f[8]) : NAN;
+    gAlt = *f[9] ? (float)atof(f[9]) : NAN;
+  }
+}
+static void gpsBegin() {
+  int rx = m.gpsRx, tx = m.gpsTx;
+#if defined(MD_HELTEC)
+  if (gnssBuiltin) {
+    rx = 39;  // GNSS_TX des Moduls → ESP32
+    tx = 38;
+    pinMode(34, OUTPUT);
+    digitalWrite(34, LOW);   // VGNSS_Ctrl: Strom an
+    pinMode(42, OUTPUT);
+    digitalWrite(42, HIGH);  // GNSS_RST: nicht zurücksetzen
+    pinMode(40, OUTPUT);
+    digitalWrite(40, HIGH);  // GNSS_Wakeup: wach
+  }
+#endif
+#if defined(ARDUINO_ARCH_ESP32) && SOC_UART_NUM > 2
+  Serial2.begin(9600, SERIAL_8N1, rx, tx);  // eigene UART – MH-Z19 & Co. bleiben auf Serial1
+  gpsU = &Serial2;
+#else
+  gpsU = md_uart(rx, tx, 9600);
+#endif
+}
+static void gpsTick() {
+  if (!gpsU) return;
+  while (gpsU->available()) {
+    char c = (char)gpsU->read();
+    if (c == '$') gn = 0;
+    if (c == '\r' || c == '\n') {
+      if (gn) {
+        gline[gn] = 0;
+        gpsLine();
+      }
+      gn = 0;
+    } else if (gn < sizeof(gline) - 1) {
+      gline[gn++] = c;
+    }
+  }
+}
+
 // ---------------- Start, Ereignisse, Messen ----------------
 static int lastPir = -1, lastCon = -1, lastLeak = -1;
 static int soilMv = 0;
 
 static void begin() {
   md_adc_begin();
+#if defined(MD_HELTEC)
+  // Heltec V4 mit GNSS-Modul: GPIO 38–42 gehören dem GPS – I²C auf 47/48 verlegen
+  if (gnssBuiltin && m.gps && ((m.sda >= 38 && m.sda <= 42) || (m.scl >= 38 && m.scl <= 42))) {
+    m.sda = 47;
+    m.scl = 48;
+  }
+#endif
   if (needI2c()) {
 #if defined(MD_HELTEC)
     bus = md_i2c(m.sda, m.scl, true);  // Wire gehört dem Display
@@ -962,6 +1059,7 @@ static void begin() {
     pinMode(m.echo, INPUT);
   }
   if (m.mhz || m.sds || m.pms) uart = md_uart(m.uartRx, m.uartTx, 9600);
+  if (m.gps) gpsBegin();
   if (m.pulse) {
     static const uint16_t DB[4] = {20, 1, 60, 5};  // Entprellen je Art (ms)
     pDebounce = DB[constrain(m.pulseKind, 0, 3)];
@@ -993,6 +1091,7 @@ static void tick() {
   mpuTick();
   uartTick();
   pulseTick();
+  gpsTick();
 }
 
 static bool pirNow() { return digitalRead(m.pirPin) == HIGH; }
@@ -1150,6 +1249,19 @@ static int read(JsonObject o) {
     o["pir:0"]["motion"] = pirNow();
     n++;
   }
+  if (m.gps) {
+    gpsTick();
+    JsonObject x = o["gps:0"].to<JsonObject>();
+    x["sats"] = gSats;
+    if (gFixAt && millis() - gFixAt < 30000 && !std::isnan(gLat)) {  // nur mit aktueller Position
+      x["lat"] = round(gLat * 1e6) / 1e6;  // double: 6 Nachkommastellen ≈ 0,1 m
+      x["lon"] = round(gLon * 1e6) / 1e6;
+      if (!std::isnan(gHdop)) x["hdop"] = r1(gHdop);
+      if (!std::isnan(gAlt)) x["alt"] = r1(gAlt);
+      if (!std::isnan(gKmh)) x["speed"] = r1(gKmh);
+    }
+    n++;
+  }
   if (m.con) {
     o["contact:0"]["open"] = conOpen();
     n++;
@@ -1264,6 +1376,7 @@ static void info(JsonObject o) {
   if (m.sds || m.pms) o[m.sds ? "sds011" : "pms5003"] = pmAt ? 1 : 0;
   if (m.soil) o["soil_mv"] = soilMv;
   if (m.hx) o["hx_raw"] = hxLast;
+  if (m.gps) o["gps"] = gFixAt && millis() - gFixAt < 30000 ? gSats : 0;
 }
 
 }  // namespace sens

@@ -135,6 +135,7 @@ const MODS=[
  ['sds011',L('Feinstaub (SDS011)','Particulates (SDS011)'),UR],
  ['pms5003',L('Feinstaub (PMS5003/7003)','Particulates (PMS5003/7003)'),UR],
  ['mq',L('Gas (MQ-2/MQ-135)','Gas (MQ-2/MQ-135)'),[P('mq_pin','adc',PIN)]],
+ ['gps',L('GPS-Empfänger (NMEA; Heltec V4: GNSS-Buchse)','GPS receiver (NMEA; Heltec V4: GNSS socket)'),[P('gps_rx','in','RX ← TX'),P('gps_tx','dig','TX → RX')]],
  ['max6675',L('Thermoelement (MAX6675)','Thermocouple (MAX6675)'),[P('spi_sck','dig','SCK'),P('spi_miso','in','SO'),P('spi_cs','dig','CS')]],
  ['max31865','PT100/PT1000 (MAX31865)',[P('spi_sck','dig','SCK'),P('spi_miso','in','SDO'),P('spi_mosi','dig','SDI'),P('spi_cs','dig','CS'),P('rtd_r0','sel:100=PT100|1000=PT1000','Fühler','Probe'),P('rtd_ref','num','Referenz (Ω)','Reference (Ω)'),P('rtd_wires','sel:2=2|3=3|4=4','Leiter','Wires')]]];
 const I2C=['bh1750','bme280','sht','aht20','bme680','scd4x','sgp','ina','vl53','mpu6050','tsl2591'];

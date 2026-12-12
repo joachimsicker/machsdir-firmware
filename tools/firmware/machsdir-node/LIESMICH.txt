@@ -1,5 +1,5 @@
-machsdir Firmware – Sensor und Funk-Scanner (ESP32-Familie, Heltec V3/V4, Raspberry Pi Pico W / Pico 2 W / Pico)
-==================================================================================================================
+machsdir Firmware – Sensor und Funk-Scanner (ESP32-Familie, Heltec V3/V4, Arduino Nano ESP32 / Nesso N1, Raspberry Pi Pico W / Pico 2 W / Pico)
+===============================================================================================================================================
 
 Eine Firmware für alles. Die Betriebsart auf der Weboberfläche legt fest, was das Gerät tut:
 Sensor (Messwerte), Funk-Scanner (Bluetooth-Geräte in der Nähe; nur Boards mit Bluetooth) oder beides.
@@ -17,6 +17,25 @@ Einrichten (WLAN-Boards)
    (Heltec: Display; sonst serieller Monitor, 115200 Baud).
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
+
+Arduino Nano ESP32 und Arduino Nesso N1
+---------------------------------------
+Gleiche Firmware, eigene Pins (Bauanleitung auf machsdir.io/build).
+- Nano ESP32: Zum Installieren den Download-Modus starten – B1 mit GND verbinden, RESET kurz drücken, Verbindung lösen.
+  Nach der Installation RESET drücken. Der Arduino-Bootloader (DFU) wird dabei ersetzt; die Arduino IDE kann das Board
+  danach weiter über „Upload Using Programmer“ bzw. esptool beschreiben (Anleitung „Reset the Arduino bootloader“ bei Arduino).
+  Leiste: D2 = GPIO 5, A4/A5 = GPIO 11/12 – die Weboberfläche zeigt GPIO-Nummern.
+- Nesso N1: Sensoren an Qwiic (I²C), Grove (GPIO 5/4) und HAT-Leiste (D1 = GPIO 7, D2 = GPIO 2, D3 = GPIO 6).
+  Display und LoRa-Chip nutzt die Firmware nicht. Die 5 V der Grove-Buchse schaltet sie beim Start ein.
+
+ESP32-C5, Olimex ESP32-POE-ISO, GPS (Heltec V4)
+-----------------------------------------------
+- ESP32-C5: WLAN auch im 5-GHz-Band (Wi-Fi 6). Braucht den Arduino-Core ab 3.3.
+- Olimex ESP32-POE-ISO (Build mit -DMD_POE): nutzt die LAN-Buchse (LAN8720) automatisch, WLAN zusätzlich möglich.
+  Ohne Kabel und WLAN öffnet sich nach 30 s das Einrichtungs-WLAN. WROVER-Variante: zusätzlich -DMD_ETH_CLK0.
+- GPS-Empfänger (Modul „GPS“): NMEA mit 9600 Baud an RX/TX. Heltec V4 mit GNSS-Modul (L76K) an der Buchse:
+  Pins und Strom stellt die Firmware selbst ein (GPIO 34 Strom, 39/38 Daten); I²C wandert dann auf GPIO 47/48.
+  machsdir legt beim ersten Fix eine „Geräte-Ortung“ an – sie erscheint auf der Karte.
 
 Pico ohne W
 -----------

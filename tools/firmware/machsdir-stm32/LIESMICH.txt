@@ -1,26 +1,37 @@
-machsdir Sensor für STM32 (STM32duino)
-======================================
+machsdir Sensor für STM32 (STM32duino) und Arduino UNO R4
+==========================================================
 
 Boards und Verbindung (automatisch je Board):
   Nucleo-F429ZI, Nucleo-F767ZI  Ethernet (LAN-Buchse, DHCP), HTTPS mit Let's-Encrypt-Vertrauensankern (trust_anchors.h)
   Nucleo-WL55JC                 LoRaWAN (OTAA, EU868), Port 10, Cayenne LPP – machsdir entschlüsselt selbst
   Black Pill F411/F401          WLAN über ESP32/ESP-01 mit AT-Firmware an PA2 (TX → RX des ESP) / PA3 (RX ← TX), 3V3, GND
   Blue Pill F103C8              nur USB (64 KB Flash)
+  Arduino UNO R4 WiFi           WLAN über das eingebaute ESP32-S3-Modul (WiFiS3), HTTPS – das Modul prüft das Zertifikat
+  Arduino UNO R4 Minima         nur USB
+  ESP8266 (D1 mini, NodeMCU)    WLAN, HTTPS (BearSSL); nur ein Analog-Eingang (A0)
+  LILYGO T-SIM7080G-S3          Mobilfunk LTE-M / NB-IoT über SIM7080G (TinyGSM); PMU AXP2101 schaltet das Modem ein
 Jede Messung geht zusätzlich als Zeile „MDREP {…}“ über USB – `machsdir sensor --serial …` leitet sie weiter.
 
-Einrichtung: machsdir → Schnittstelle → „Über USB einrichten“ (Chrome/Edge). Dort Geräteschlüssel bzw.
+Einrichtung: machsdir → Schnittstelle → „Über USB einrichten“ (Chrome/Edge). Dort Geräteschlüssel, APN (Mobilfunk) bzw.
 LoRaWAN-Schlüssel (DevEUI, JoinEUI, AppKey), WLAN des ESP-Moduls und Module mit Pins einstellen.
 
 Aufspielen:
   Nucleo: .bin-Datei auf das Laufwerk NODE_… bzw. NOD_… ziehen.
   Black/Blue Pill: BOOT0 halten, anstecken (USB-DFU), STM32CubeProgrammer – oder ST-Link.
+  UNO R4: am einfachsten mit der Arduino IDE (Board „Arduino UNO R4 WiFi“ bzw. „Minima“, diesen Sketch hochladen).
+          Fertige Datei: arduino-cli upload -b arduino:renesas_uno:unor4wifi -p COM5 -i machsdir-uno-r4wifi.bin
 
 Standard-Pins:  Nucleo: SDA D14, SCL D15, 1-Wire D2, PIR D3, Kontakt D4, Boden A0, LDR A1, TRIG D5, ECHO D6
                 Black Pill: PB7/PB6, PB12, PB13, PB14, PA1, PA4, PB15, PA8 · Blue Pill: wie Black Pill, Boden PA0, LDR PA1
+                UNO R4: SDA A4, SCL A5 (fest), 1-Wire D2, PIR D3, Kontakt D4, Boden A0, LDR A1, TRIG D5, ECHO D6
+UNO R4: 5-V-Logik – Analog-Sensoren an 3V3 versorgen (die Prozentwerte rechnen mit 3,3 V), I²C-Module mit Pegelwandler
+oder 5-V-tauglich wählen.
 Nucleo-F429ZI/F767ZI: D11 (PA7) gehört dem Ethernet.
 
 Selbst kompilieren: tools/dev/sync-firmware.sh, dann Boardverwalter „STM32 MCU based boards“, Bibliotheken
 ArduinoJson 7.x, OneWire, DallasTemperature, je nach Board STM32duino STM32Ethernet + STM32duino LwIP + SSLClient,
-WiFiEspAT bzw. STM32duino LoRaWAN + STM32duino RTC.
+WiFiEspAT bzw. STM32duino LoRaWAN + STM32duino RTC. UNO R4: Boardverwalter „Arduino UNO R4 Boards“, dazu ArduinoJson,
+OneWire, DallasTemperature, VL53L0X und VL53L1X (Pololu). ESP8266: Boardverwalter „esp8266“, Board „LOLIN(WEMOS) D1 R2 & mini“.
+T-SIM7080G-S3: Board „ESP32S3 Dev Module“ mit -DMD_TSIM, Bibliotheken TinyGSM und XPowersLib.
 
 Nicht auf echter Hardware getestet. Lizenz: MIT – machsdir.io
