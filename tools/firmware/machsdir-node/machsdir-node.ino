@@ -32,6 +32,8 @@
 #include "sensors.h"
 #include "scan.h"  // Betriebsart Funk-Scanner (ESP32 mit Bluetooth)
 #include "act.h"   // Aktoren: Relais, Impuls, Dimmer/PWM
+#include "netpath.h"  // Wege ins Internet, Puffer, Display-Modus
+#include <time.h>
 #if MD_WIFI
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -46,6 +48,7 @@
 #define MD_OPEN WIFI_AUTH_OPEN
 #endif
 #include "webui.h"
+#include "roots.h"  // Zertifikate für offene WLANs
 // MQTT (Aktoren schalten sofort). Fehlt die Bibliothek PubSubClient, baut die Firmware trotzdem –
 // Ausgänge holen ihre Befehle dann nur per HTTP (alle 10 s).
 #if __has_include(<PubSubClient.h>)
@@ -80,7 +83,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.5";
+static const char* FW = "machsdir-node/1.6";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -94,6 +97,11 @@ String cApPass = "";  // Passwort für das eigene WLAN machsdir-XXXX (leer = off
 String cMods = "";
 String cActs = "";      // Aktoren, z. B. "relais1:relay:26:1;tor:pulse:27:0:500;luefter:pwm:25" (siehe act.h)
 String cMqtt = "auto";  // auto = Broker von machsdir, off = nur HTTP, oder host[:port]
+int cDmode = 0;         // Display (Heltec): 0 immer an, 1 aus nach cDsec Sekunden, 2 nur bei Ereignis
+int cDsec = 30;
+String cSsid2 = "", cPass2 = "", cSsid3 = "", cPass3 = "";  // weitere WLANs (der Reihe nach)
+bool cWopen = false;    // offene WLANs nutzen, wenn kein eigenes erreichbar ist (mit Zertifikatsprüfung)
+int cCfgSeq = 0;        // zuletzt übernommene Änderung aus machsdir (Fernparametrierung)
 
 mdcfg::Field FIELDS[] = {
     {"name", mdcfg::STR, &cName, false},     {"ssid", mdcfg::STR, &cSsid, false},
@@ -102,6 +110,10 @@ mdcfg::Field FIELDS[] = {
     {"uipass", mdcfg::STR, &cUiPass, true},  {"mods", mdcfg::STR, &cMods, false},
     {"appass", mdcfg::STR, &cApPass, true},
     {"acts", mdcfg::STR, &cActs, false},   {"mqtt", mdcfg::STR, &cMqtt, false},
+    {"dmode", mdcfg::INT, &cDmode, false},  {"dsec", mdcfg::INT, &cDsec, false},
+    {"ssid2", mdcfg::STR, &cSsid2, false},  {"pass2", mdcfg::STR, &cPass2, true},
+    {"ssid3", mdcfg::STR, &cSsid3, false},  {"pass3", mdcfg::STR, &cPass3, true},
+    {"wopen", mdcfg::BOOL, &cWopen, false}, {"cseq", mdcfg::INT, &cCfgSeq, false},
     {"opmode", mdcfg::INT, &scan::cMode, false}, {"scan_wifi", mdcfg::BOOL, &scan::cWifi, false},
     {"probes", mdcfg::BOOL, &scan::cProbes, false}, {"commands", mdcfg::BOOL, &scan::cCommands, false},
 #if HELTEC
@@ -122,6 +134,16 @@ int lastCode = 0;
 String lastMsg = "";
 String liveJson = "{}";
 int batMv = 0;
+int netFails = 0;              // Berichte in Folge ohne Verbindung zu machsdir
+bool reportSoon = false;       // gleich melden (z. B. nach übernommenen Einstellungen)
+uint32_t restartAt = 0;        // Neustart geplant (übernommene Einstellungen)
+uint32_t bufAt = 0, timeOkAt = 0;
+int lastInbox = 0;
+#if HELTEC
+static void wakeDisplay();
+#else
+static void wakeDisplay() {}
+#endif
 #if HELTEC
 Oled oled;
 #endif
@@ -203,6 +225,29 @@ static void baseDoc(JsonDocument& doc) {
   JsonDocument live;
   deserializeJson(live, liveJson);
   doc["sensors"] = live.as<JsonObject>();
+  // Einstellungen für die Fernparametrierung in machsdir (ohne Passwörter/Schlüssel)
+  doc["cfg_seq"] = cCfgSeq;
+  JsonObject c = doc["cfg"].to<JsonObject>();
+  c["name"] = cName;
+  c["interval"] = cInterval;
+#if HELTEC
+  c["dmode"] = cDmode;
+  c["dsec"] = cDsec;
+  c["ldbm"] = lora::cDbm;
+  c["lmode"] = lora::cMode;
+#endif
+#if MD_WIFI
+  c["wopen"] = cWopen;
+  c["acts"] = cActs;
+  c["mqtt"] = cMqtt;
+  if (MD_SCAN) c["opmode"] = scan::cMode;
+#endif
+  JsonObject caps = doc["caps"].to<JsonObject>();
+  caps["oled"] = (bool)HELTEC;
+  caps["lora"] = (bool)HELTEC;
+  caps["scan"] = (bool)(MD_WIFI && MD_SCAN);
+  caps["act"] = (bool)MD_WIFI;
+  caps["wifi"] = (bool)MD_WIFI;
   if (act::n) {
     JsonObject o = doc["actuators"].to<JsonObject>();
     for (int i = 0; i < act::n; i++) {
@@ -259,7 +304,78 @@ static void actCommand(const char* key, JsonVariantConst c, uint32_t age) {
   else if (r == act::EXPIRED) mdcfg::out.printf("Aktor %s: Impuls zu alt, verworfen\n", key);
 }
 
+// ---------------- Einstellungen aus machsdir (Fernparametrierung) ----------------
+// Kommt mit der Antwort auf einen Bericht ({"cfg":{"seq":n,"set":{…}}}) oder – bei LoRa-Sendern – als CFG-Rahmen über den
+// Empfänger. Nur bekannte Felder, geprüft wie auf der Geräteseite; Passwörter, WLAN und Schlüssel nie aus der Ferne.
+static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
+  if (seq <= (uint32_t)cCfgSeq || !set.is<JsonObjectConst>()) return;
+  JsonObjectConst s = set.as<JsonObjectConst>();
+  bool restart = false;
+  int n = 0;
+  if (s["name"].is<const char*>()) {
+    cName = s["name"].as<String>().substring(0, 24);
+    store("name", cName);
+    n++;
+  }
+  if (s["interval"].is<int>()) {
+    int v = s["interval"].as<int>();
+    if (v >= 30 && v <= 86400) { cInterval = v; storeInt("interval", v); n++; }
+  }
+#if HELTEC
+  if (s["dmode"].is<int>()) {
+    int v = s["dmode"].as<int>();
+    if (v >= 0 && v <= 2) { cDmode = v; storeInt("dmode", v); disp::begin(cDmode, cDsec, millis()); n++; }
+  }
+  if (s["dsec"].is<int>()) {
+    int v = s["dsec"].as<int>();
+    if (v >= 5 && v <= 3600) { cDsec = v; storeInt("dsec", v); disp::sec = v; n++; }
+  }
+  if (s["ldbm"].is<int>()) {
+    int v = s["ldbm"].as<int>();
+    if (v >= -9 && v <= 30) { storeInt("ldbm", v); restart = true; n++; }
+  }
+  if (!viaLora && s["lmode"].is<int>()) {
+    int v = s["lmode"].as<int>();
+    if (v >= 0 && v <= 4) { storeInt("lmode", v); restart = true; n++; }
+  }
+#endif
 #if MD_WIFI
+  if (!s["wopen"].isNull()) { cWopen = s["wopen"].as<bool>(); storeBool("wopen", cWopen); n++; }
+  if (!viaLora && s["acts"].is<const char*>()) {
+    String a = s["acts"].as<String>();
+    int want = 0;
+    for (int i = 0, st = 0; i <= (int)a.length(); i++)
+      if (i == (int)a.length() || a.charAt(i) == ';') { if (i > st) want++; st = i + 1; }
+    if (a.length() <= 600 && act::check(a.c_str(), isOutPin) == want) { store("acts", a); restart = true; n++; }
+  }
+  if (!viaLora && s["mqtt"].is<const char*>()) {
+    String m = s["mqtt"].as<String>();
+    if (m.length() <= 100 && m.indexOf(' ') < 0) { store("mqtt", m.length() ? m : String("auto")); restart = true; n++; }
+  }
+  if (!viaLora && MD_SCAN && s["opmode"].is<int>()) {
+    int v = s["opmode"].as<int>();
+    if (v >= 0 && v <= 2) { storeInt("opmode", v); restart = true; n++; }
+  }
+#endif
+  cCfgSeq = (int)seq;
+  storeInt("cseq", cCfgSeq);
+  mdcfg::out.printf("Einstellungen aus machsdir übernommen: %d (Nr. %lu)%s\n", n, (unsigned long)seq, restart ? ", Neustart" : "");
+  wakeDisplay();
+  reportSoon = true;
+  if (restart) restartAt = millis() + 4000;  // Antwort/Bestätigung noch rausgehen lassen
+}
+
+#if MD_WIFI
+// Wege ins Internet: Index des aktuellen WLANs (route), offenes Netz?
+static int netIdx = -1;
+static bool netOpen = false;
+static String netSsid = "";
+static uint32_t netOpenAt = 0;
+// In eigenen WLANs ohne Zertifikatsprüfung (wie bisher), in offenen Netzen mit – dort könnte jemand mitlesen
+static void tlsSetup(WiFiClientSecure& tls) {
+  if (netOpen) tls.setCACert(MD_ROOTS);
+  else tls.setInsecure();
+}
 // Bericht als JSON an machsdir schicken (eigener oder – beim LoRa-Empfänger – weitergereichter)
 static int httpPost(const String& body, String& errMsg, String* respOut = nullptr) {
   String token, secret;
@@ -272,7 +388,7 @@ static int httpPost(const String& body, String& errMsg, String* respOut = nullpt
   WiFiClientSecure tls;
   WiFiClient plain;
   if (url.startsWith("https")) {
-    tls.setInsecure();  // ohne Zertifikatsprüfung (einfach). Für mehr Sicherheit tls.setCACert(…) verwenden.
+    tlsSetup(tls);  // eigenes WLAN: ohne Zertifikatsprüfung (einfach), offenes WLAN: mit
     http.begin(tls, url);
   } else {
     http.begin(plain, url);
@@ -307,6 +423,7 @@ PubSubClient mq;
 static void actResponse(const String& resp) {
   JsonDocument d;
   if (deserializeJson(d, resp)) return;
+  if (d["cfg"].is<JsonObject>()) applyRemote(d["cfg"]["set"], d["cfg"]["seq"] | 0u, false);
   if (d["act"].is<JsonObject>())
     for (JsonPairConst kv : d["act"].as<JsonObjectConst>()) actCommand(kv.key().c_str(), kv.value(), 0);
   if (d["mqtt"].is<JsonObject>()) {
@@ -380,7 +497,7 @@ static void mqttLoop() {
   mqHost = h;
   mqPort = port;
   if (tls) {
-    mqTls.setInsecure();  // wie beim Bericht: ohne Zertifikatsprüfung
+    tlsSetup(mqTls);  // wie beim Bericht
     mq.setClient(mqTls);
   } else {
     mq.setClient(mqPlain);
@@ -419,7 +536,7 @@ static void actPoll() {
   WiFiClientSecure tls;
   WiFiClient plain;
   if (url.startsWith("https")) {
-    tls.setInsecure();
+    tlsSetup(tls);
     http.begin(tls, url);
   } else {
     http.begin(plain, url);
@@ -449,7 +566,12 @@ static void actFlush() {
 static int report() {
   String token, secret;
   if (!keyParts(token, secret)) { lastCode = -1; lastMsg = "key"; lastSend = millis(); return -1; }
-  if (WiFi.status() != WL_CONNECTED) { lastCode = -2; lastMsg = "wifi"; lastSend = millis(); return -2; }
+  if (WiFi.status() != WL_CONNECTED) {
+    readLive();
+    buf::push(millis(), liveJson.c_str());  // kein Weg: merken und später nachsenden
+    lastCode = -2; lastMsg = "wifi"; lastSend = millis();
+    return -2;
+  }
   readLive();
   JsonDocument doc;
   baseDoc(doc);
@@ -459,12 +581,49 @@ static int report() {
   serializeJson(doc, body);
   String resp;
   int code = httpPost(body, lastMsg, &resp);
-  if (code == 200 && act::n) actResponse(resp);
+  if (code == 200) actResponse(resp);
   lastCode = code;
+  if (code == 200) {
+    netFails = 0;
+  } else if (code <= 0 || code >= 500) {
+    if (code <= 0) netFails++;  // keine Verbindung zu machsdir (Server-Fehler zählen nicht als Netzproblem)
+    // Messung puffern und später nachsenden
+    buf::push(millis(), liveJson.c_str());
+    wakeDisplay();
+    if (netOpen && code <= 0) {  // offenes Netz ohne Internet (Anmeldeseite?): eine Stunde meiden
+      route::markBad(netSsid.c_str(), millis());
+      WiFi.disconnect();
+    }
+  }
   if (code != 200) mdcfg::out.printf("Bericht: HTTP %d %s\n", code, lastMsg.c_str());
   else mdcfg::out.println("Bericht: OK");
   lastSend = millis();
   return code;
+}
+// Gepufferte Messung mit Zeitstempel nachsenden (eine je Aufruf)
+static void sendBuffered() {
+  const buf::Entry* e = buf::oldest();
+  if (!e) return;
+  uint32_t ts = buf::stamp(*e, millis(), (uint32_t)time(nullptr));
+  if (!ts) {
+    if (timeOkAt == 0 && staOkAt && millis() - staOkAt > 600000) while (buf::count) buf::pop();  // Uhr geht nicht: verwerfen
+    return;
+  }
+  JsonDocument doc;
+  doc["node"] = nodeId;
+  doc["name"] = cName.length() ? cName : nodeId;
+  doc["fw"] = FW;
+  doc["board"] = boardName;
+  doc["ts"] = ts;
+  JsonDocument s;
+  deserializeJson(s, e->json);
+  doc["sensors"] = s.as<JsonObject>();
+  String body, err;
+  serializeJson(doc, body);
+  int code = httpPost(body, err);
+  if (code == 200 || (code >= 400 && code < 500 && code != 429)) buf::pop();
+  else if (code <= 0) netFails++;
+  bufAt = millis();
 }
 // Funk-Scanner-Bericht (Betriebsart „Funk-Scanner“ oder „beides“) an dieselbe Schnittstelle
 static void scanReport() {
@@ -523,11 +682,49 @@ static void stopAp() {
   WiFi.mode(WIFI_STA);
   apOn = false;
 }
+static bool lora_auto() {
+#if HELTEC
+  return lora::cMode == lora::AUTO;
+#else
+  return false;
+#endif
+}
+static bool anySaved() { return cSsid.length() || cSsid2.length() || cSsid3.length(); }
+// Nächstes WLAN probieren: gespeicherte der Reihe nach, dann (wenn erlaubt) das stärkste offene Netz
 static void connectSta() {
-  if (cSsid.length() == 0) return;
-  WiFi.begin(cSsid.c_str(), cPass.c_str());
+  bool have[route::SAVED] = {cSsid.length() > 0, cSsid2.length() > 0, cSsid3.length() > 0};
+  int nxt = route::next(have, cWopen, netIdx);
   wifiTryAt = millis();
   wifiFail = false;
+  if (nxt < 0) return;
+  netIdx = nxt;
+  netOpen = false;
+  if (nxt == route::OPEN) {
+    int n = WiFi.scanNetworks(false, false);  // blockiert 2–3 s
+    static String names[20];
+    const char* ss[20];
+    int rs[20];
+    bool op[20];
+    int m = n < 0 ? 0 : (n > 20 ? 20 : n);
+    for (int i = 0; i < m; i++) {
+      names[i] = WiFi.SSID(i);
+      ss[i] = names[i].c_str();
+      rs[i] = WiFi.RSSI(i);
+      op[i] = WiFi.encryptionType(i) == MD_OPEN;
+    }
+    int b = route::pickOpen(m, ss, rs, op, millis());
+    WiFi.scanDelete();
+    if (b < 0) return;  // kein brauchbares offenes Netz – beim nächsten Mal wieder die eigenen
+    netSsid = names[b];
+    netOpen = true;
+    netOpenAt = millis();
+    mdcfg::out.printf("Offenes WLAN: %s (%d dBm)\n", netSsid.c_str(), rs[b]);
+    WiFi.begin(netSsid.c_str());
+    return;
+  }
+  netSsid = nxt == 0 ? cSsid : nxt == 1 ? cSsid2 : cSsid3;
+  const String& pw = nxt == 0 ? cPass : nxt == 1 ? cPass2 : cPass3;
+  WiFi.begin(netSsid.c_str(), pw.c_str());
 }
 
 static void wifiLoop() {
@@ -535,7 +732,13 @@ static void wifiLoop() {
   if (ok) {
     if (!staOkAt) {
       staOkAt = millis();
-      mdcfg::out.printf("WLAN verbunden: http://%s (oder http://%s.local)\n", WiFi.localIP().toString().c_str(), host.c_str());
+      mdcfg::out.printf("WLAN verbunden (%s%s): http://%s (oder http://%s.local)\n", netSsid.c_str(), netOpen ? ", offen" : "", WiFi.localIP().toString().c_str(), host.c_str());
+      // Uhrzeit für nachgesendete Messungen
+#if defined(ARDUINO_ARCH_RP2040)
+      NTP.begin("pool.ntp.org", "time.google.com");
+#else
+      configTime(0, 0, "pool.ntp.org", "time.google.com");
+#endif
       // Name im Heimnetz nach jeder (Neu-)Verbindung frisch anmelden – sonst ist „….local“ nach einem WLAN-Aussetzer weg
       if (mdnsOn) MDNS.end();
       mdnsOn = MDNS.begin(host.c_str());
@@ -547,14 +750,22 @@ static void wifiLoop() {
 #endif
     }
     staLostAt = 0;
+    // Verbunden, aber machsdir nicht erreichbar: nächstes WLAN probieren; offenes Netz nach 15 Min. verlassen,
+    // damit das Gerät zurück in ein eigenes WLAN findet
+    if (netFails >= 3 || (netOpen && anySaved() && millis() - netOpenAt > 900000)) {
+      netFails = 0;
+      WiFi.disconnect();
+      connectSta();
+      return;
+    }
     // Einrichtungs-WLAN 2 Minuten nach erfolgreicher Verbindung abschalten (wenn niemand mehr dran hängt)
     if (apOn && millis() - staOkAt > 120000 && WiFi.softAPgetStationNum() == 0) stopAp();
   } else {
     staOkAt = 0;
     if (!staLostAt) staLostAt = millis();
     if (wifiTryAt && millis() - wifiTryAt > 25000) wifiFail = true;
-    if (cSsid.length() == 0 || millis() - staLostAt > 60000) startAp();
-    if (cSsid.length() && millis() - wifiTryAt > 30000) connectSta();  // erneut versuchen
+    if (!anySaved() || millis() - staLostAt > 60000) startAp();
+    if ((anySaved() || cWopen) && millis() - wifiTryAt > route::TRY_MS) connectSta();  // nächstes WLAN versuchen
   }
 }
 
@@ -623,6 +834,27 @@ static void hState() {
   c["pass_set"] = cPass.length() > 0;
   c["uipass_set"] = cUiPass.length() > 0;
   c["appass_set"] = cApPass.length() >= 8;
+  c["ssid2"] = cSsid2;
+  c["ssid3"] = cSsid3;
+  c["pass2_set"] = cPass2.length() > 0;
+  c["pass3_set"] = cPass3.length() > 0;
+  c["wopen"] = cWopen;
+  c["dmode"] = cDmode;
+  c["dsec"] = cDsec;
+  c["cfg_seq"] = cCfgSeq;
+  d["oled"] = (bool)HELTEC;
+  JsonObject nt = d["net"].to<JsonObject>();
+  nt["open"] = netOpen;
+  nt["ssid"] = netSsid;
+  nt["buf"] = buf::count;
+  nt["dropped"] = buf::dropped;
+  nt["fails"] = netFails;
+  nt["time"] = time(nullptr) > 1700000000;
+#if HELTEC
+  nt["lora"] = lora::sending() && lora::cMode == lora::AUTO;
+#else
+  nt["lora"] = false;
+#endif
   sens::toJson(c["mods"].to<JsonObject>());
   scan::state(d["scan"].to<JsonObject>());
   JsonObject ao = d["act"].to<JsonObject>();
@@ -702,6 +934,16 @@ static void hConfig() {
     }
     store("mqtt", m.length() ? m : String("auto"));
   }
+  for (const char* k : {"ssid2", "ssid3"})
+    if (!d[k].isNull()) store(k, d[k].as<String>().substring(0, 32));
+  for (const char* k : {"pass2", "pass3"})
+    if (!d[k].isNull()) {
+      String p = d[k].as<String>();
+      store(k, p == "-" ? String("") : p.substring(0, 64));
+    }
+  if (!d["wopen"].isNull()) storeBool("wopen", d["wopen"].as<bool>());
+  if (!d["dmode"].isNull()) storeInt("dmode", constrain(d["dmode"].as<int>(), 0, 2));
+  if (!d["dsec"].isNull()) storeInt("dsec", constrain(d["dsec"].as<int>(), 5, 3600));
   if (!d["interval"].isNull()) storeInt("interval", constrain(d["interval"].as<int>(), 30, 86400));
   if (!d["opmode"].isNull()) storeInt("opmode", constrain(d["opmode"].as<int>(), 0, MD_SCAN ? 2 : 0));
   for (const char* k : {"scan_wifi", "probes", "commands"})
@@ -761,6 +1003,7 @@ static void hWifi() {
   web.send(200, "application/json", "{\"ok\":true}");
   staOkAt = 0;
   WiFi.disconnect();
+  netIdx = -1;  // mit dem neuen WLAN beginnen
   connectSta();
 }
 
@@ -849,10 +1092,28 @@ static void loraMsg(uint32_t from, uint32_t to, const String& text, bool mine, i
   serializeJson(d, s);
   loraForward(s);
 }
+// Antwort von machsdir auf einen weitergereichten Funkbericht: offene Einstellungen per Funk an den Sender geben
+// (nur kleine Felder; geht nicht durch, kommt die Änderung mit dem nächsten Bericht des Senders einfach noch mal)
+static void relayCfg(const String& req, const String& resp) {
+  JsonDocument q, a;
+  if (deserializeJson(q, req) || deserializeJson(a, resp) || !a["cfg"].is<JsonObject>()) return;
+  uint32_t to = strtoul(q["lora"]["id"] | "0", nullptr, 16);
+  if (!to) to = lora::idOfNode(q["node"] | "");
+  if (!to) return;
+  JsonDocument c;
+  c["s"] = a["cfg"]["seq"] | 0u;
+  for (const char* k : {"name", "interval", "dmode", "dsec", "ldbm", "wopen"})
+    if (!a["cfg"]["set"][k].isNull()) c[k] = a["cfg"]["set"][k];
+  String out;
+  serializeJson(c, out);
+  int r = lora::sendCfg(to, out);
+  mdcfg::out.printf("Einstellungen per Funk an %s: %s\n", lora::nameOf(to).c_str(), r == 0 ? "gesendet" : "nicht gesendet");
+}
 static void forwardLoop() {
   if (!fwdN || WiFi.status() != WL_CONNECTED) return;
-  String err;
-  int c = httpPost(fwdQ[0], err);
+  String err, resp;
+  int c = httpPost(fwdQ[0], err, &resp);
+  if (c == 200 && resp.indexOf("\"cfg\"") >= 0) relayCfg(fwdQ[0], resp);
   if (c != 200) mdcfg::out.printf("LoRa weiterreichen: HTTP %d %s\n", c, err.c_str());
   if (c == 200 || c > 0) {  // Serverantwort (auch Fehler): nicht endlos wiederholen
     for (int i = 1; i < fwdN; i++) fwdQ[i - 1] = fwdQ[i];
@@ -870,7 +1131,7 @@ static void hLoraCfg() {
   JsonDocument d;
   if (!jsonPost(d)) return;
   String m = d["mode"] | "";
-  int mode = m == "sender" ? 1 : m == "receiver" ? 2 : m == "repeater" ? 3 : 0;
+  int mode = m == "sender" ? 1 : m == "receiver" ? 2 : m == "repeater" ? 3 : m == "auto" ? 4 : 0;
   String r = d["region"] | "";
   if (r.length() && !p2p::region(r.c_str())) r = "";
   storeInt("lmode", mode);
@@ -967,8 +1228,17 @@ static void webBegin() {
 
 // ---------------- Display (Heltec) ----------------
 #if HELTEC
+static bool oledLit = true;
 static void showOled() {
   if (!oled.ok()) return;
+  // Display-Modus: immer an / aus nach x Sekunden / nur bei Ereignis (Taste, Nachricht, Kopplung, Fehler, Ausgang)
+  if (lora::pairMode || millis() < lora::pairShownUntil) disp::wake(millis());
+  bool want = disp::on(millis());
+  if (want != oledLit) {
+    oled.power(want);
+    oledLit = want;
+  }
+  if (!want) return;
   oled.clear();
   oled.text(0, cName.length() ? cName : nodeId, true);
   if (WiFi.status() == WL_CONNECTED) oled.text(1, WiFi.localIP().toString());
@@ -990,7 +1260,7 @@ static void showOled() {
     }
     String pm = ls["pair"].as<String>();
     String l = String("LoRa ") + (pm == "open" ? String("Netz offen") : pm == "join" ? String("koppelt ...") : !lora::ok ? "aus: " + lora::lastErr
-               : String(lora::cMode == 1 ? "S" : lora::cMode == 2 ? "E" : "R") + " " + String(lora::txCount) + "/" + String(lora::rxCount));
+               : String(lora::cMode == 1 ? "S" : lora::cMode == 2 ? "E" : lora::cMode == 4 ? (lora::autoSend ? "A>S" : "A>E") : "R") + " " + String(lora::txCount) + "/" + String(lora::rxCount));
     oled.text(3, l);
     if (lora::inboxN) {
       oled.text(4, lora::inbox[lora::inboxN - 1].text.substring(0, 21));
@@ -1009,6 +1279,11 @@ static void showOled() {
     }
   }
   oled.show();
+}
+// Ereignis: Display für die eingestellte Zeit an
+static void wakeDisplay() {
+  disp::wake(millis());
+  if (!oledLit) showOled();
 }
 #endif
 
@@ -1039,6 +1314,7 @@ void setup() {
   BOOT("einstellungen");
   mdcfg::extra = cfgExtra;
   mdcfg::begin(FIELDS, sizeof(FIELDS) / sizeof(FIELDS[0]), FW, boardName.c_str());
+  disp::begin(cDmode, cDsec, millis());
   if (MD_BTN >= 0) pinMode(MD_BTN, INPUT_PULLUP);
 
   uint64_t mac = md_chip_id();
@@ -1075,8 +1351,8 @@ void setup() {
   WiFi.noLowPowerMode();
 #endif
   BOOT("verbinden");
-  if (cSsid.length()) connectSta();
-  else startAp();
+  if (anySaved() || cWopen) connectSta();
+  if (!anySaved()) startAp();
   BOOT("web");
   webBegin();
 #endif
@@ -1087,6 +1363,27 @@ void setup() {
   lora::myValues = []() { return liveJson; };
   lora::myName = []() { return cName.length() ? cName : nodeId; };
   lora::myBattery = []() { return batMv; };
+  lora::online = []() { return WiFi.status() == WL_CONNECTED && cKey.length() > 0 && netFails < 2; };
+  lora::myNode = []() { return nodeId; };
+  lora::myCfgSeq = []() { return (uint32_t)cCfgSeq; };
+  lora::myCfg = []() {
+    JsonDocument c;
+    c["i"] = cInterval;
+    c["d"] = cDmode;
+    c["ds"] = cDsec;
+    c["p"] = lora::cDbm;
+    c["w"] = cWopen;
+    c["s"] = cCfgSeq;
+    String o;
+    serializeJson(c, o);
+    return o;
+  };
+  // Einstellungen aus machsdir per Funk (über den Empfänger): übernehmen und gleich bestätigen
+  lora::onCfg = [](const JsonDocument& d) {
+    applyRemote(d.as<JsonVariantConst>(), d["s"] | 0u, true);
+    lora::hello();
+    lora::wantData = true;
+  };
   BOOT("lora");
   // LoRa-Kennung aus den hinteren 4 Byte der MAC: Die vorderen 3 sind die Herstellerkennung (bei allen Heltecs gleich).
   // Bis 1.3.3 wurden die vorderen 4 Byte genommen – zwei Boards einer Charge hatten dann dieselbe Kennung
@@ -1127,19 +1424,34 @@ void loop() {
   actFlush();
 #endif
 
-  // Werkseinstellungen: Taste 6 s halten
+  if (restartAt && (int32_t)(millis() - restartAt) >= 0) md_restart();  // übernommene Einstellungen
+  // Werkseinstellungen: Taste 6 s halten (kurz drücken weckt das Display)
   if (buttonDown()) {
-    if (!btnAt) btnAt = millis();
+    if (!btnAt) {
+      btnAt = millis();
+      wakeDisplay();
+    }
     if (millis() - btnAt > 6000) factoryReset();
   } else {
     btnAt = 0;
   }
 
 #if HELTEC
+  // Automatisch: ohne Internet (WLAN seit 90 s weg oder machsdir zweimal nicht erreicht) eigene Werte per Funk
+  if (lora::cMode == lora::AUTO) {
+    bool conn = WiFi.status() == WL_CONNECTED;
+    bool was = lora::autoSend;
+    lora::autoSend = (conn && netFails >= 2) || (!conn && staLostAt && millis() - staLostAt > 90000);
+    if (was != lora::autoSend) mdcfg::out.printf("Weg ins Internet: %s\n", lora::autoSend ? "LoRa-Funkstrecke" : "WLAN");
+  }
   lora::loop(cInterval);
   forwardLoop();
-  // Sender/Repeater melden über Funk statt über WLAN
-  bool viaLora = lora::cMode == lora::SENDER || lora::cMode == lora::REPEATER;
+  if (lora::inboxN != lastInbox) {  // neue Kurznachricht: Display wecken
+    lastInbox = lora::inboxN;
+    wakeDisplay();
+  }
+  // Sender/Repeater (und Automatisch ohne Internet) melden über Funk statt über WLAN
+  bool viaLora = lora::sending();
 #else
   bool viaLora = false;
 #endif
@@ -1165,7 +1477,20 @@ void loop() {
 #else
   bool ready = true;
 #endif
-  if (ready && !viaLora && scan::sensors() && (lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000)) report();
+  bool due = lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000;
+  if (ready && !viaLora && scan::sensors() && (due || reportSoon)) {
+    reportSoon = false;
+    report();
+  }
+#if MD_WIFI
+  // Kein WLAN und kein Funkweg: Messungen im Intervall puffern
+  if (!ready && !viaLora && scan::sensors() && cKey.length() && due) report();
+  // Automatisch über Funk, aber WLAN da: alle 5 Min. prüfen, ob machsdir wieder erreichbar ist
+  if (ready && viaLora && lora_auto() && millis() - lastSend > 300000) report();
+  // Uhr gestellt? Dann gepufferte Messungen nachsenden (alle 3 s eine)
+  if (!timeOkAt && time(nullptr) > 1700000000) timeOkAt = millis();
+  if (ready && buf::count && lastCode == 200 && millis() - bufAt > 3000) sendBuffered();
+#endif
   scan::stable();
 #if MD_WIFI
   // Funk-Scanner: Bluetooth-Suche läuft im Hintergrund, Bericht alle 30 s (oder wie machsdir es vorgibt)

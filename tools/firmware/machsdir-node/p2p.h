@@ -36,7 +36,7 @@
 namespace p2p {
 
 static const uint8_t MAGIC = 0xB5, VER = 1;
-enum Type : uint8_t { DATA = 1, MSG = 2, ACK = 3, HELLO = 4, REQ = 5, PAIR_REQ = 6, PAIR_RESP = 7 };
+enum Type : uint8_t { DATA = 1, MSG = 2, ACK = 3, HELLO = 4, REQ = 5, PAIR_REQ = 6, PAIR_RESP = 7, CFG = 8 };  // CFG: Einstellungen aus machsdir (über den Empfänger)
 static const uint32_t ALL = 0xFFFFFFFFu;
 static const size_t HDR = 18, TAG = 8, OVERHEAD = HDR + TAG, MAXFRAME = 255, MAXPLAIN = MAXFRAME - OVERHEAD;
 static const uint8_t MAX_HOPS = 3;

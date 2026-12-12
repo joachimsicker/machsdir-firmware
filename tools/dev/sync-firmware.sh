@@ -13,6 +13,8 @@ cp "$C/webui.h" tools/firmware/machsdir-node/webui.h
 cp "$C/p2p.h" tools/firmware/machsdir-node/p2p.h  # Funkstrecke (Heltec)
 cp "$C/scan.h" tools/firmware/machsdir-node/scan.h  # Betriebsart Funk-Scanner (ESP32 mit Bluetooth)
 cp "$C/act.h" tools/firmware/machsdir-node/act.h    # Aktoren (Relais, Impuls, Dimmer)
+cp "$C/netpath.h" tools/firmware/machsdir-node/netpath.h  # Wege ins Internet, Puffer, Display-Modus
+cp "$C/roots.h" tools/firmware/machsdir-node/roots.h      # Zertifikate für offene WLANs
 [ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h
 # Weboberfläche auch für den Raspberry Pi (Go, eingebettet)
 mkdir -p tools/cli

@@ -67,6 +67,23 @@ Geräteseite → „Ausgänge einrichten“: Relais (an/aus), Impuls (z. B. Gara
 Befehle kommen per MQTT sofort (Broker von machsdir, Einstellung „mqtt“: auto / off / host:port) oder per HTTP alle 10 s.
 Achtung bei Netzspannung: nur fertige, zugelassene Relaismodule verwenden; Arbeiten an 230 V nur durch Elektrofachkräfte.
 
+Einstellungen aus machsdir (ab 1.6)
+-----------------------------------
+Schnittstellen → Selbstbau → „Geräte & Einstellungen“: Name, Sendeintervall, Display, Funk-Rolle und -Leistung,
+offene WLANs, Ausgänge, MQTT. Das Gerät übernimmt Änderungen mit dem nächsten Bericht (bei Bedarf mit Neustart).
+LoRa-Sender bekommen kleine Änderungen (Name, Intervall, Display, Leistung) über den Empfänger per Funk.
+Passwörter, WLAN-Zugangsdaten und der Geräteschlüssel bleiben nur am Gerät änderbar.
+
+Display (Heltec): immer an / aus nach x Sekunden / nur bei Ereignis. Kurz PRG drücken weckt das Display.
+
+Weg ins Internet (ab 1.6)
+-------------------------
+1. Bis zu drei WLANs (Geräteseite → WLAN → „Weitere WLANs & Ausweichwege“), der Reihe nach.
+2. Offene WLANs (z. B. Freifunk), wenn erlaubt – dort mit Zertifikatsprüfung (common/roots.h, Let's Encrypt).
+3. Heltec mit Funk-Rolle „Automatisch“: mit WLAN gibt das Gerät Funkwerte anderer weiter, ohne WLAN funkt es seine
+   eigenen Werte an ein gekoppeltes Gerät mit Internet. Die Werte landen in machsdir beim selben Gerät.
+4. Klappt nichts: bis zu 48 Messungen puffern und später mit Zeitstempel nachsenden (Uhrzeit per NTP).
+
 Selbst kompilieren
 ------------------
 Zuerst tools/dev/sync-firmware.sh (kopiert die gemeinsamen Dateien aus tools/firmware/common).

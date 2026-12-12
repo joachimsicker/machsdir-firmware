@@ -2,6 +2,9 @@
 //   Sender     misst und funkt seine Werte (braucht kein WLAN)
 //   Empfänger  nimmt die Werte an und gibt sie per WLAN an machsdir weiter (jedes Gerät erscheint dort mit eigenem Namen)
 //   Repeater   wiederholt Rahmen fremder Geräte (höchstens 3 Sprünge) und überbrückt so Entfernungen
+//   Automatisch  mit WLAN wie ein Empfänger (gibt Werte anderer weiter), ohne WLAN wie ein Sender – so sucht sich
+//              jedes Gerät selbst einen Weg ins Internet über ein anderes Gerät der Funkstrecke
+// Einstellungen aus machsdir für Sender gehen als CFG-Rahmen über den Empfänger (nur kleine Felder, siehe .ino).
 // Alle Geräte können Kurznachrichten schicken und Werte anfordern – im Browser des Geräts (auch am Handy über das WLAN „machsdir-XXXX“).
 // Funkrecht: Frequenz, Bandbreite, höchste Leistung und Sendezeit kommen aus der gewählten Region (p2p.h). Ohne Region bleibt der Sender aus.
 #pragma once
@@ -11,7 +14,7 @@
 
 namespace lora {
 
-enum Mode { OFF = 0, SENDER = 1, RECEIVER = 2, REPEATER = 3 };
+enum Mode { OFF = 0, SENDER = 1, RECEIVER = 2, REPEATER = 3, AUTO = 4 };
 
 // ---------- Einstellungen (in FIELDS der .ino) ----------
 static int cMode = OFF;
@@ -45,6 +48,9 @@ struct Peer {
   uint8_t hops = 0, mode = 0;
   uint16_t mv = 0;
   uint32_t seen = 0, lastSeq = 0;
+  String node;      // Gerätekennung des Senders (Automatisch), sonst leer → lora-xxxxxxxx
+  String cfg;       // zuletzt per HELLO gemeldete Einstellungen
+  uint32_t cs = 0;  // Zähler der übernommenen Einstellungen
 };
 static Peer peers[12];
 
@@ -74,6 +80,16 @@ static void (*onMsg)(uint32_t from, uint32_t to, const String& text, bool mine, 
 static String (*myValues)() = nullptr;    // aktuelle eigene Messwerte als JSON-Objekt
 static String (*myName)() = nullptr;
 static int (*myBattery)() = nullptr;
+static bool (*online)() = nullptr;        // Automatisch: hat dieses Gerät gerade selbst Internet?
+static bool autoSend = false;             // Automatisch: kein Internet → eigene Werte funken (setzt die .ino)
+static String (*myNode)() = nullptr;      // Gerätekennung (machsdir-xxxxxx), damit Werte über Funk beim selben Gerät landen
+static String (*myCfg)() = nullptr;       // kleine Einstellungen für HELLO: {"i":…,"d":…,"ds":…,"p":…,"w":…,"s":…}
+static uint32_t (*myCfgSeq)() = nullptr;
+static void (*onCfg)(const JsonDocument& d) = nullptr;  // Einstellungen aus machsdir angekommen
+// Sind wir gerade Empfänger (geben Werte anderer ins WLAN)?
+static bool gateway() { return cMode == RECEIVER || (cMode == AUTO && online && online()); }
+// Funken wir gerade eigene Werte?
+static bool sending() { return cMode == SENDER || cMode == REPEATER || (cMode == AUTO && autoSend); }
 static bool wantData = false;             // jemand hat unsere Werte angefordert
 static uint32_t lastHello = 0, lastData = 0;
 static uint8_t retxBuf[p2p::MAXFRAME];
@@ -88,7 +104,7 @@ static int pairCode = -1;
 static String pairPeer = "";
 static uint32_t pairShownUntil = 0;
 
-static const char* modeName(int m) { return m == SENDER ? "sender" : m == RECEIVER ? "receiver" : m == REPEATER ? "repeater" : "off"; }
+static const char* modeName(int m) { return m == SENDER ? "sender" : m == RECEIVER ? "receiver" : m == REPEATER ? "repeater" : m == AUTO ? "auto" : "off"; }
 static String idHex(uint32_t id) {
   char b[9];
   snprintf(b, sizeof b, "%08lx", (unsigned long)id);
@@ -223,6 +239,16 @@ static int sendMsg(uint32_t to, String text) {
 
 static int sendReq(uint32_t to) { return tx(p2p::REQ, to, "{}"); }
 
+// Einstellungen aus machsdir an einen Sender funken (Empfänger nach der Serverantwort)
+static int sendCfg(uint32_t to, const String& json) { return tx(p2p::CFG, to, json); }
+
+// Funk-Kennung zu einer Gerätekennung aus machsdir („lora-xxxxxxxx“ oder „machsdir-xxxxxx“ eines Automatik-Geräts); 0 = unbekannt
+static uint32_t idOfNode(const String& node) {
+  for (const Peer& p : peers)
+    if (p.id && (p.node == node || "lora-" + idHex(p.id) == node)) return p.id;
+  return 0;
+}
+
 // Eigene Werte funken – aufgeteilt, falls sie nicht in einen Rahmen passen
 static int sendData() {
   if (!myValues) return -3;
@@ -235,6 +261,8 @@ static int sendData() {
   hd["n"] = name;
   if (mv) hd["b"] = mv;
   hd["m"] = cMode;
+  if (cMode == AUTO && myNode) hd["i"] = myNode();
+  if (myCfgSeq) hd["cs"] = myCfgSeq();
   String head;
   serializeJson(hd, head);
   head.remove(head.length() - 1);  // schließende Klammer, es folgt "s"
@@ -263,6 +291,10 @@ static void hello() {
   JsonDocument d;
   d["n"] = myName ? myName() : "";
   d["m"] = cMode;
+  if (myCfg) {
+    JsonDocument c;
+    if (!deserializeJson(c, myCfg())) d["c"] = c;
+  }
   String s;
   serializeJson(d, s);
   tx(p2p::HELLO, p2p::ALL, s);
@@ -386,6 +418,18 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
   if (deserializeJson(d, (const char*)plain)) return;
   if (d["n"].is<const char*>()) p.name = d["n"].as<String>().substring(0, 24);
   if (!d["m"].isNull()) p.mode = d["m"] | 0;
+  if (d["i"].is<const char*>()) {
+    String i = d["i"].as<String>();
+    bool okId = i.startsWith("machsdir-") && i.length() <= 24;
+    for (size_t k = 0; okId && k < i.length(); k++) okId = isalnum((unsigned char)i.charAt(k)) || i.charAt(k) == '-';
+    if (okId) p.node = i;
+  }
+  if (!d["cs"].isNull()) p.cs = d["cs"] | 0;
+  if (d["c"].is<JsonObject>()) {
+    p.cfg = "";
+    serializeJson(d["c"], p.cfg);
+    if (!d["c"]["s"].isNull()) p.cs = d["c"]["s"] | 0;
+  }
   switch (h.type) {
     case p2p::DATA: {
       if (!d["b"].isNull()) p.mv = d["b"] | 0;
@@ -395,9 +439,9 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
       for (JsonPair s : d["s"].as<JsonObject>()) v[s.key().c_str()] = s.value();
       p.values = "";
       serializeJson(v, p.values);
-      if (cMode == RECEIVER && forward) {
+      if (gateway() && forward) {
         JsonDocument r;
-        r["node"] = "lora-" + idHex(h.src);
+        r["node"] = p.node.length() ? p.node : "lora-" + idHex(h.src);
         r["name"] = p.name.length() ? p.name : "lora-" + idHex(h.src);
         r["fw"] = "machsdir-node/lora";
         r["board"] = "heltec";
@@ -406,6 +450,25 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
         r["lora"]["rssi"] = rssi;
         r["lora"]["snr"] = roundf(snr * 10) / 10;
         r["lora"]["hops"] = h.hops;
+        r["lora"]["id"] = idHex(h.src);
+        // Einstellungen des Senders (aus HELLO) für machsdir: kurze Namen auf die Feldnamen der Fernparametrierung
+        r["cfg_seq"] = p.cs;
+        if (p.cfg.length()) {
+          JsonDocument c;
+          if (!deserializeJson(c, p.cfg)) {
+            JsonObject o = r["cfg"].to<JsonObject>();
+            o["name"] = p.name;
+            if (!c["i"].isNull()) o["interval"] = c["i"];
+            if (!c["d"].isNull()) o["dmode"] = c["d"];
+            if (!c["ds"].isNull()) o["dsec"] = c["ds"];
+            if (!c["p"].isNull()) o["ldbm"] = c["p"];
+            if (!c["w"].isNull()) o["wopen"] = c["w"];
+            JsonObject caps = r["caps"].to<JsonObject>();
+            caps["lora"] = true;
+            caps["oled"] = true;
+            caps["wifi"] = p.mode == AUTO;
+          }
+        }
         String s;
         serializeJson(r, s);
         forward(s);
@@ -433,6 +496,9 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
     }
     case p2p::REQ:
       if (h.dst == myId) wantData = true;
+      break;
+    case p2p::CFG:
+      if (h.dst == myId && onCfg) onCfg(d);
       break;
     default:
       break;  // HELLO: Name/Art oben schon übernommen
@@ -496,7 +562,7 @@ static void loop(uint32_t intervalS) {
   if (!keys.ok) return;
   if (!lastHello || millis() - lastHello > 15UL * 60000) hello();
   // Sender und Repeater funken ihre eigenen Werte (Empfänger melden direkt per WLAN)
-  bool due = cMode != RECEIVER && (lastData == 0 ? millis() > 10000 : millis() - lastData > intervalS * 1000UL);
+  bool due = sending() && (lastData == 0 ? millis() > 10000 : millis() - lastData > intervalS * 1000UL);
   if (wantData || due) {
     wantData = false;
     sendData();
@@ -505,7 +571,7 @@ static void loop(uint32_t intervalS) {
 
 // Ereignis (Bewegung, Tür): sofort funken, wenn die Sendezeit reicht
 static void event() {
-  if (ok && keys.ok && cMode != RECEIVER && millis() - lastData > 3000) sendData();
+  if (ok && keys.ok && sending() && millis() - lastData > 3000) sendData();
 }
 
 // Für die Weboberfläche und /api/lora
