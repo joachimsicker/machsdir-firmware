@@ -1,0 +1,25 @@
+[Unit]
+Description=machsdir Sensor (Raspberry Pi als Selbstbau-Sensor, Weiterleitung für Pico/STM32 über USB)
+Documentation=https://machsdir.io/build
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=machsdir
+Group=machsdir
+SupplementaryGroups=gpio i2c dialout
+Environment=MACHSDIR_STATE_DIR=/var/lib/machsdir
+EnvironmentFile=-/etc/machsdir/sensor.conf
+StateDirectory=machsdir
+# Einstellungen (Geräteschlüssel, Module) über die Weboberfläche auf Port 8780 → /var/lib/machsdir/sensor.json
+ExecStart=/usr/bin/machsdir sensor $SENSOR_OPTS
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

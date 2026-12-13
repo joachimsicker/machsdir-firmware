@@ -89,7 +89,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.9.0";
+static const char* FW = "machsdir-node/1.10.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -283,6 +283,8 @@ static void baseDoc(JsonDocument& doc) {
       else x["on"] = a.on;
       x["pin"] = a.pin;
       x["seq"] = act::reportSeq(a);
+      if (a.fs > 0) x["fs"] = a.fs;            // Abschalten bei Verbindungsverlust (Minuten)
+      if (a.tripped) x["tripped"] = true;      // gerade deswegen abgeschaltet
     }
   }
 }
@@ -611,6 +613,7 @@ static void mqttLoop() {
   }
   if (mq.connected()) {
     mq.loop();
+    act::contact(millis());  // Verbindung zum Broker steht
     return;
   }
   String h, token, secret;
@@ -671,7 +674,10 @@ static void actPoll() {
   int code = http.GET();
   String resp = http.getString();
   http.end();
-  if (code == 200) actResponse(resp);
+  if (code == 200) {
+    actResponse(resp);
+    act::contact(millis());
+  }
 }
 
 static int report();
@@ -706,7 +712,10 @@ static int report() {
   serializeJson(doc, body);
   String resp;
   int code = httpPost(body, lastMsg, &resp);
-  if (code == 200) actResponse(resp);
+  if (code == 200) {
+    actResponse(resp);
+    act::contact(millis());
+  }
   lastCode = code;
   if (code == 200) {
     netFails = 0;
@@ -1039,6 +1048,8 @@ static void hState() {
     x["on"] = a.on;
     x["val"] = a.val;
     x["seq"] = a.seq;
+    x["fs"] = a.fs;
+    x["tripped"] = a.tripped;
   }
   pinLists(d.as<JsonObject>());
 #if HELTEC
@@ -1654,6 +1665,7 @@ void loop() {
   wifiLoop();
   improv::loop(millis());
   act::loop(millis());
+  if (act::failsafe(millis())) mdcfg::out.println("Aktoren: Verbindung verloren – Ausgaenge sicher abgeschaltet");
   mqttLoop();
   actPoll();
   actFlush();

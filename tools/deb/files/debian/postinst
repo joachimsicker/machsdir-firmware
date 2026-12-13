@@ -1,0 +1,34 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    getent group machsdir >/dev/null || groupadd --system machsdir
+    getent passwd machsdir >/dev/null || useradd --system --gid machsdir --home-dir /var/lib/machsdir --no-create-home --shell /usr/sbin/nologin --comment "machsdir" machsdir
+    for g in dialout bluetooth gpio i2c; do
+        getent group "$g" >/dev/null && usermod -a -G "$g" machsdir || true
+    done
+    mkdir -p /var/lib/machsdir
+    chown machsdir:machsdir /var/lib/machsdir
+    chmod 0750 /var/lib/machsdir
+    chown root:machsdir /etc/machsdir /etc/machsdir/scan.conf /etc/machsdir/bridge.conf /etc/machsdir/sensor.conf
+    chmod 0750 /etc/machsdir
+    chmod 0640 /etc/machsdir/scan.conf /etc/machsdir/bridge.conf /etc/machsdir/sensor.conf
+    if [ -f /etc/machsdir/config.json ]; then chown root:machsdir /etc/machsdir/config.json; chmod 0640 /etc/machsdir/config.json; fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        for s in machsdir-scan machsdir-bridge machsdir-sensor; do
+            if systemctl is-active --quiet "$s"; then systemctl restart "$s" || true; fi
+        done
+    fi
+    if [ -z "$2" ]; then
+        cat <<'TXT'
+
+machsdir ist installiert.
+  Kommandozeile:   machsdir --help
+  Funk-Scanner:    /etc/machsdir/scan.conf ausfüllen, dann  sudo systemctl enable --now machsdir-scan
+  Gerätebrücke:    sudo machsdir login --system jsk_…   dann  sudo systemctl enable --now machsdir-bridge
+  Sensor (Pi):     sudo machsdir sensor --enable   dann  http://<pi>:8780 öffnen
+
+TXT
+    fi
+fi
+exit 0

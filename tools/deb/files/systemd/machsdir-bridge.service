@@ -1,0 +1,26 @@
+[Unit]
+Description=machsdir Gerätebrücke (Befehle ohne Browser ausführen)
+Documentation=https://machsdir.io/docs#cli
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=machsdir
+Group=machsdir
+SupplementaryGroups=dialout
+Environment=MACHSDIR_CONFIG=/etc/machsdir/config.json MACHSDIR_STATE_DIR=/var/lib/machsdir
+EnvironmentFile=-/etc/machsdir/bridge.conf
+StateDirectory=machsdir
+# Erst starten, wenn ein API-Schlüssel hinterlegt ist: sudo machsdir login --system jsk_…
+ExecCondition=/bin/sh -c '[ -r /etc/machsdir/config.json ]'
+ExecStart=/usr/bin/machsdir bridge --name ${BRIDGE_NAME} $BRIDGE_OPTS
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

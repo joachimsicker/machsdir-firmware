@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = "purge" ]; then
+    rm -f /etc/machsdir/config.json
+    rmdir /etc/machsdir 2>/dev/null || true
+    rm -rf /var/lib/machsdir
+    getent passwd machsdir >/dev/null && userdel machsdir >/dev/null 2>&1 || true
+    getent group machsdir >/dev/null && groupdel machsdir >/dev/null 2>&1 || true
+fi
+if [ -d /run/systemd/system ]; then systemctl daemon-reload >/dev/null 2>&1 || true; fi
+exit 0

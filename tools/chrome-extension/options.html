@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css"><title>machsdir – Einstellungen</title></head>
+<body>
+<div class="opt">
+  <h1><img src="icons/48.png" alt=""><span data-t="title"></span></h1>
+  <p class="muted" data-t="lead"></p>
+
+  <section class="card">
+    <h2 data-t="conn"></h2>
+    <label class="lbl" for="key" data-t="key"></label>
+    <input class="in" id="key" type="password" autocomplete="off" placeholder="jsk_…">
+    <p class="small muted" data-t="key_hint"></p>
+    <label class="lbl" for="url" data-t="url"></label>
+    <input class="in" id="url" type="url" placeholder="https://api.machsdir.io/v1">
+    <div style="margin-top:12px; display:flex; gap:8px;"><button class="btn btn-p" id="save" data-t="save"></button><button class="btn" id="test" data-t="test"></button></div>
+    <div class="status small" id="st"></div>
+  </section>
+
+  <section class="card">
+    <h2 data-t="notif_h"></h2>
+    <label class="chk"><input type="checkbox" id="notify"><span><b data-t="notif"></b><br><span class="small muted" data-t="notif_hint"></span></span></label>
+  </section>
+
+  <section class="card">
+    <h2 data-t="menu_h"></h2>
+    <p class="small muted" data-t="menu_hint"></p>
+    <div id="targets"></div>
+    <button class="btn" id="add" style="margin-top:10px" data-t="add"></button>
+  </section>
+
+  <section class="card">
+    <h2 data-t="bridge_h"></h2>
+    <label class="chk"><input type="checkbox" id="bridge"><span><b data-t="bridge"></b><br><span class="small muted" data-t="bridge_hint"></span></span></label>
+    <label class="lbl" for="bname" data-t="bname"></label>
+    <input class="in" id="bname" maxlength="60" placeholder="Chrome">
+    <div class="status small" id="bst"></div>
+  </section>
+</div>
+<script type="module" src="options.js"></script>
+</body>
+</html>

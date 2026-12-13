@@ -1,0 +1,26 @@
+[Unit]
+Description=machsdir Funk-Scanner (Bluetooth LE, WLAN, LAN)
+Documentation=https://machsdir.io/docs#cli man:machsdir(1)
+After=network-online.target bluetooth.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=machsdir
+Group=machsdir
+EnvironmentFile=/etc/machsdir/scan.conf
+# Erst starten, wenn eine Eingangsadresse eingetragen ist
+ExecCondition=/bin/sh -c '[ -n "$SCAN_URL" ]'
+ExecStart=/usr/bin/machsdir scan --url ${SCAN_URL} --name ${SCAN_NAME} $SCAN_OPTS
+Restart=always
+RestartSec=10
+# Bluetooth LE über den HCI-Socket, ohne root
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -18,6 +18,14 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Ausgänge sicher betreiben (ab Firmware 1.10.0)
+---------------------------------------------
+Steuern ist experimentell und nicht für sicherheitskritische Anwendungen gedacht (siehe HINWEISE.txt).
+Neu: Abschalten bei Verbindungsverlust. In der Weboberfläche unter „Ausgänge einrichten“ je Relais/Dimmer eine
+Minutenzahl eintragen. Hat das Gerät so lange keinen Kontakt zu machsdir und wurde auch nicht am Gerät geschaltet,
+geht der Ausgang aus – und bleibt aus, bis ein neuer Befehl kommt. In der Einstellung „acts“: name:art:pin:umgekehrt:0:Minuten.
+Schalten geht auch ohne Cloud: Weboberfläche im eigenen Netz oder eigener MQTT-Broker (host:port).
+
 Noch einfacher: mit Einrichtungscode (ab Firmware 1.9.0)
 ---------------------------------------------------------
 Statt den Schlüssel einzutragen: Ein Gerät ohne Schlüssel holt sich, sobald es im Internet ist, einen kurzen Code
