@@ -1,0 +1,32 @@
+machsdir-Firmware – Hinweise zu Sicherheit und Abgrenzung
+==========================================================
+
+1. Was das ist
+   Offener Quellcode (MIT-Lizenz, siehe LICENSE) für selbst gebaute Geräte: ESP32, Raspberry Pi Pico,
+   STM32 u. a. Du kompilierst und installierst ihn selbst oder nutzt die fertigen Dateien auf machsdir.io.
+
+2. Abgrenzung
+   machsdir.io ist ein Online-Dienst. Wir verkaufen keine Hardware und bauen keine Geräte. Für Auswahl,
+   Aufbau, Anschluss und Betrieb deines Geräts bist du selbst verantwortlich. Die Firmware wird kostenlos
+   bereitgestellt; zugesicherte Eigenschaften gibt es nicht. Die gesetzliche Haftung (z. B. bei Vorsatz,
+   grober Fahrlässigkeit, Verletzung von Leben, Körper oder Gesundheit) bleibt unberührt.
+
+3. Steuern von Geräten (Relais, Impuls, Dimmer) – experimentell
+   - Nicht für sicherheitskritische Anwendungen: kein Personenschutz, kein Brandschutz, keine medizinischen
+     Geräte, keine Türen und Tore ohne eigene Sicherung (Lichtschranke, Endschalter, Kraftbegrenzung).
+   - Arbeiten an Netzspannung (230 V) nur durch eine Elektrofachkraft. Für Versuche Kleinspannung (5–24 V).
+   - Schutzeinrichtungen (Überhitzungsschutz, Endschalter, NOT-AUS) müssen unabhängig von machsdir wirken.
+   - Befehle laufen über das Internet und können verzögert ankommen oder ausbleiben.
+
+4. Was die Firmware selbst für die Sicherheit tut
+   - Nach dem Einschalten sind alle Ausgänge aus, bis ein Befehl kommt.
+   - Impulse (z. B. Tor) werden nur ausgeführt, wenn sie höchstens 60 Sekunden alt sind.
+   - Ab 1.10: Abschalten bei Verbindungsverlust je Ausgang (Minuten). Ohne Kontakt zu machsdir geht der
+     Ausgang aus und bleibt aus, bis ein neuer Befehl kommt.
+
+5. Ohne Cloud steuern
+   - Weboberfläche des Geräts im eigenen Netz (http://<IP-Adresse>/): Ausgänge schalten, Werte ansehen,
+     Einstellungen ändern – auch wenn machsdir nicht erreichbar ist. Mit eigenem Passwort schützbar.
+   - Eigener MQTT-Broker: in der Weboberfläche „MQTT-Broker“ auf host:port stellen (z. B. für Home Assistant
+     oder Node-RED im eigenen Netz).
+   - „off“ beim MQTT-Broker = nur HTTP zu machsdir.

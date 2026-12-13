@@ -3,10 +3,16 @@
 // Im Test auf dem PC: g++ -std=c++17 -Itools/firmware/common tests/firmware/act_test.cpp (tests/diy.php).
 // Gemeinsame Datei: tools/firmware/common → mit tools/dev/sync-firmware.sh in die Sketches kopieren.
 //
-// Einstellung „acts“ (eine Zeile, Einträge mit ; getrennt):   name:art:pin[:umgekehrt[:ms]]
+// Einstellung „acts“ (eine Zeile, Einträge mit ; getrennt):   name:art:pin[:umgekehrt[:ms[:abschalten]]]
 //   relais1:relay:26:1      Relais an GPIO 26, aktiv bei LOW (viele Relaisplatinen)
 //   tor:pulse:27:0:500      Impuls 500 ms an GPIO 27
 //   luefter:pwm:25          Dimmer/PWM an GPIO 25
+//   heizung:relay:26:0:0:30 Relais, schaltet nach 30 Minuten ohne Kontakt zu machsdir aus (ab 1.10)
+//
+// Abschalten bei Verbindungsverlust (ab 1.10, je Ausgang, 0 = aus, höchstens 1440 Minuten):
+//   Hat das Gerät so lange keinen Kontakt zu machsdir (Bericht, Abfrage oder MQTT) und wurde der Ausgang auch nicht
+//   am Gerät selbst geschaltet, geht Relais/Dimmer in den sicheren Zustand „aus“ bzw. 0 %. Er bleibt aus, bis ein
+//   neuer Befehl kommt – auch wenn die Verbindung zurückkehrt. Impulse sind ohnehin nach Millisekunden vorbei.
 // Name: a–z, 0–9, _ (höchstens 24 Zeichen). Höchstens 8 Ausgänge.
 //
 // Befehle von machsdir (MQTT …/<name>/set oder HTTP-Antwort "act"): {"v":true|false|0..100,"seq":n[,"ms":500][,"age":s]}
@@ -37,7 +43,11 @@ struct Act {
   uint32_t seq; // zuletzt übernommener Befehl von machsdir
   uint32_t pulseEnd;
   bool fresh;   // seit dem Start noch kein Befehl: gleicher Zähler stellt Relais/Dimmer wieder her (nicht Impulse)
+  int fs;       // Abschalten nach so vielen Minuten ohne Kontakt (0 = aus)
+  bool tripped; // wegen Verbindungsverlust abgeschaltet (bis zum nächsten Befehl)
+  uint32_t localAt;  // zuletzt am Gerät geschaltet (zählt wie Kontakt)
 };
+static const int FS_MAX = 1440;
 
 static Act list[MAX];
 static int n = 0;
@@ -45,6 +55,7 @@ static int n = 0;
 static void (*out)(const Act&) = nullptr;
 static void (*saveSeq)(const Act&) = nullptr;
 static bool dirty = false;  // Zustand geändert → melden (MQTT state bzw. Bericht)
+static uint32_t lastContact = 0;  // millis() des letzten Kontakts zu machsdir (0 = seit dem Start keiner)
 
 static const char* typeName(Type t) { return t == PULSE ? "pulse" : t == PWM ? "pwm" : "relay"; }
 
@@ -84,11 +95,11 @@ static int parse(const char* spec, bool (*isPin)(int) = nullptr) {
     if (len > 0 && len < sizeof(item)) {
       memcpy(item, p, len);
       item[len] = 0;
-      char* parts[5] = {nullptr};
+      char* parts[6] = {nullptr};
       int k = 0;
       char* s = item;
       parts[k++] = s;
-      while (*s && k < 5) {
+      while (*s && k < 6) {
         if (*s == ':') { *s = 0; parts[k++] = s + 1; }
         s++;
       }
@@ -110,6 +121,9 @@ static int parse(const char* spec, bool (*isPin)(int) = nullptr) {
         if (a.ms <= 0) a.ms = PULSE_DEFAULT;
         if (a.ms < PULSE_MIN) a.ms = PULSE_MIN;
         if (a.ms > PULSE_MAX) a.ms = PULSE_MAX;
+        a.fs = k >= 6 ? atoi(parts[5]) : 0;
+        if (a.fs < 0 || a.type == PULSE) a.fs = 0;
+        if (a.fs > FS_MAX) a.fs = FS_MAX;
       }
       if (ok) list[n++] = a;
     }
@@ -137,6 +151,7 @@ static void spec(char* buf, size_t size) {
   for (int i = 0; i < n && o < size; i++) {
     const Act& a = list[i];
     int w = a.type == PULSE ? snprintf(buf + o, size - o, "%s%s:%s:%d:%d:%d", i ? ";" : "", a.key, typeName(a.type), a.pin, a.inv ? 1 : 0, a.ms)
+          : a.fs > 0        ? snprintf(buf + o, size - o, "%s%s:%s:%d:%d:0:%d", i ? ";" : "", a.key, typeName(a.type), a.pin, a.inv ? 1 : 0, a.fs)
                             : snprintf(buf + o, size - o, "%s%s:%s:%d:%d", i ? ";" : "", a.key, typeName(a.type), a.pin, a.inv ? 1 : 0);
     if (w < 0) break;
     o += (size_t)w;
@@ -150,6 +165,8 @@ static void begin() {
     list[i].val = 0;
     list[i].pulseEnd = 0;
     list[i].fresh = true;
+    list[i].tripped = false;
+    list[i].localAt = 0;
     drive(list[i]);
   }
 }
@@ -198,6 +215,7 @@ static Result apply(const char* key, bool isNum, int num, bool b, uint32_t seq, 
   bool restore = a->fresh && a->type != PULSE && seq == a->seq && seq > 0;
   if (seq <= a->seq && !restore) return OLD;
   a->fresh = false;
+  a->tripped = false;  // neuer Befehl: Abschaltung aufgehoben
   if (seq != a->seq) {
     a->seq = seq;
     if (saveSeq) saveSeq(*a);
@@ -219,6 +237,8 @@ static bool local(const char* key, int v, uint32_t now) {
   if (a->type == PWM) setVal(*a, v);
   else setOn(*a, v != 0, now, 0);
   a->fresh = false;
+  a->tripped = false;
+  a->localAt = now ? now : 1;  // am Gerät geschaltet: zählt für diesen Ausgang wie Kontakt
   dirty = true;
   return true;
 }
@@ -234,6 +254,29 @@ static void loop(uint32_t now) {
       dirty = true;
     }
   }
+}
+
+// Kontakt zu machsdir (Bericht mit HTTP 200, Abfrage mit HTTP 200, MQTT verbunden)
+static void contact(uint32_t now) { lastContact = now ? now : 1; }
+
+/**
+ * Regelmäßig aufrufen: schaltet Relais/Dimmer mit eingestellter Frist in den sicheren Zustand, wenn so lange weder
+ * Kontakt zu machsdir bestand noch am Gerät geschaltet wurde. Gibt die Anzahl abgeschalteter Ausgänge zurück.
+ */
+static int failsafe(uint32_t now) {
+  int c = 0;
+  for (int i = 0; i < n; i++) {
+    Act& a = list[i];
+    if (a.fs <= 0 || a.type == PULSE || a.tripped || !(a.on || a.val > 0)) continue;
+    uint32_t ref = lastContact > a.localAt ? lastContact : a.localAt;  // 0 = seit dem Start kein Kontakt
+    if ((uint32_t)(now - ref) < (uint32_t)a.fs * 60000UL) continue;
+    a.tripped = true;
+    if (a.type == PWM) { a.val = 0; a.on = false; } else { a.on = false; }
+    drive(a);
+    dirty = true;
+    c++;
+  }
+  return c;
 }
 
 // Zähler für den Bericht: direkt nach dem Start 0 – sonst übernähme machsdir den Ruhezustand „aus“ in den Baustein,
