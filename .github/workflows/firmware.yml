@@ -234,6 +234,18 @@ jobs:
           [ -f out/ble-h2/machsdir-ble.ino.merged.bin ] && cp out/ble-h2/machsdir-ble.ino.merged.bin fw/machsdir-ble-h2.bin
           [ -f out/ble-xiao/machsdir-ble.uf2 ] && cp out/ble-xiao/machsdir-ble.uf2 fw/machsdir-ble-xiao-nrf52840.uf2
           cp public/downloads/fw/manifest-*.json fw/
+          # Lizenzhinweise mitliefern (u. a. GPL-3.0 für die STM32-Dateien mit Ethernet, siehe THIRD-PARTY-NOTICES.md)
+          [ -f THIRD-PARTY-NOTICES.md ] && cp THIRD-PARTY-NOTICES.md fw/ || echo "::warning::THIRD-PARTY-NOTICES.md fehlt"
+          [ -f tools/firmware/LICENSE ] && cp tools/firmware/LICENSE fw/LICENSE.txt
+          # Lizenztexte der eingebundenen Bibliotheken wörtlich beilegen (z. B. ST-Hinweis in VL53L0X, GPL-3.0 von SSLClient)
+          mkdir -p fw/licenses
+          for d in ~/Arduino/libraries/*/; do
+            n=$(basename "$d")
+            for f in "$d"LICENSE* "$d"LICENCE* "$d"COPYING* "$d"license*; do
+              [ -f "$f" ] && cp "$f" "fw/licenses/${n}-$(basename "$f" | sed 's/\.[a-z]*$//').txt"
+            done
+          done
+          ls fw/licenses || true
           # Version aus der Firmware in die Manifeste schreiben – das Installationsfenster zeigt dann sicher, was wirklich gebaut wurde
           VER=$(grep -o 'machsdir-node/[0-9][0-9.]*' tools/firmware/machsdir-node/machsdir-node.ino | head -1 | cut -d/ -f2)
           echo "Firmware-Version: $VER"
