@@ -20,7 +20,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Paket „tools“ gibt es in neuen Kommandozeilen-Werkzeugen (ab 16.0) nicht mehr – die Vorgabe der Action
+      # („tools platform-tools“) bricht deshalb ab. Nur das installieren, was der Bau braucht (compileSdk 34).
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
       - uses: gradle/actions/setup-gradle@v4
 
