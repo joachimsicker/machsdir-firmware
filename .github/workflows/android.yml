@@ -1,0 +1,54 @@
+# Baut die Android-App „machsdir Scanner“ (tools/android) und legt die APK als Artefakt ab.
+# Optional eigener Signierschlüssel über Secrets, sonst Debug-Signatur.
+name: Android-App
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/android/**'
+      - '.github/workflows/android.yml'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signierschlüssel (optional)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "MACHSDIR_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Eigener Schlüssel wird verwendet."
+          else
+            echo "Kein Secret ANDROID_KEYSTORE_BASE64 – Debug-Signatur."
+          fi
+
+      - name: APK bauen
+        working-directory: tools/android
+        env:
+          MACHSDIR_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MACHSDIR_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MACHSDIR_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk machsdir-scanner.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: machsdir-scanner-apk
+          path: tools/android/machsdir-scanner.apk
+          if-no-files-found: error
