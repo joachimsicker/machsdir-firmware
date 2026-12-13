@@ -1,6 +1,6 @@
 # Software Dritter in machsdir
 
-machsdir selbst steht unter der MIT-Lizenz (siehe `LICENSE`). Die ausgelieferten Programmdateien und die Weboberfläche enthalten bzw. nutzen folgende Bestandteile anderer Projekte; es gelten deren Lizenzen. Angaben laut den jeweiligen Projekten.
+Firmware und Programme von machsdir stehen unter der MIT-Lizenz (siehe `LICENSE` in den Ordnern unter `tools/`). Die ausgelieferten Programmdateien und die Weboberfläche enthalten bzw. nutzen folgende Bestandteile anderer Projekte; es gelten deren Lizenzen. Angaben laut den jeweiligen Projekten.
 
 | Name | Lizenz | Verwendet in | Projekt |
 |---|---|---|---|

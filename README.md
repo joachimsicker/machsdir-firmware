@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren.
 
 **Aktuelle Version:** machsdir-node **1.10.0** · machsdir-stm32 1.1 · machsdir-ble 1.0 · machsdir-mini 1.0
-**Lizenz:** MIT (siehe [`tools/firmware/LICENSE`](tools/firmware/LICENSE))
+**Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
 > sicherheitskritische Anwendungen** gedacht. Bitte vor dem Einsatz [`tools/firmware/HINWEISE.txt`](tools/firmware/HINWEISE.txt) lesen.
@@ -198,3 +198,10 @@ Ausführlich in [`tools/firmware/HINWEISE.txt`](tools/firmware/HINWEISE.txt).
 
 MIT License – Copyright (c) 2026 Joachim Sicker – machsdir.io.
 Die Software wird ohne Gewährleistung bereitgestellt; Einzelheiten in [`tools/firmware/LICENSE`](tools/firmware/LICENSE).
+
+**Weitergabe:** Nutzen, Ändern und Weitergeben sind erlaubt – auch kommerziell. Bei jeder Weitergabe, auch veränderter
+Fassungen, müssen der Urheberrechtsvermerk „Copyright (c) 2026 Joachim Sicker – machsdir.io“ und der Lizenztext
+beiliegen. Bitte entferne dabei auch die Hinweise auf machsdir.io in den Quelldateien nicht – so finden andere den
+Ursprung, die Sicherheitshinweise und neue Versionen.
+
+Verwendete Software Dritter und deren Lizenzen: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
