@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 /*
   machsdir BLE – Bluetooth-Sensor im BTHome-Format für ESP32-H2 und Seeed XIAO nRF52840
   ----------------------------------------------------------------------------------------

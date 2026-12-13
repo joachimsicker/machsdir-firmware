@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 /*
   machsdir Mini – Selbstbau-Sensor für den klassischen Arduino Uno (R3) und Arduino Nano (ATmega328P)
   ---------------------------------------------------------------------------------------------------

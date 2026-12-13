@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Funkstrecke für Heltec WiFi LoRa 32 V3/V4: zwei oder mehr Boards verbinden sich direkt per LoRa (ohne LoRaWAN-Netz).
 //   Sender     misst und funkt seine Werte (braucht kein WLAN)
 //   Empfänger  nimmt die Werte an und gibt sie per WLAN an machsdir weiter (jedes Gerät erscheint dort mit eigenem Namen)

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Kleiner SSD1306-Treiber (128x64, I2C) ohne Fremdbibliothek – 6 Zeilen à 21 Zeichen.
 #pragma once
 #include <Arduino.h>

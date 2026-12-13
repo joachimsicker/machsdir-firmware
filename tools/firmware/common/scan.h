@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Funk-Scanner als Betriebsart von „machsdir Sensor“ (ESP32-Familie mit Bluetooth: ESP32, S3, C3, C6, Heltec).
 // Meldet an dieselbe Schnittstelle wie die Sensoren – machsdir erkennt die Scanner-Meldung am Feld "scanner":
 //   - Bluetooth-LE-Werbepakete (machsdir entschlüsselt BTHome/Shelly BLU, RuuviTag, Xiaomi ATC/pvvx, iBeacon)

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Vertrauensanker für HTTPS/MQTT über offene WLANs: ISRG Root X1 (RSA) und X2 (ECDSA) von Let's Encrypt
 // (wie trust_anchors.h der STM32-Firmware, erzeugt aus /etc/ssl/certs). In eigenen WLANs prüft die Firmware das
 // Zertifikat nicht (einfach, wie bisher) – in fremden, offenen Netzen schon, damit niemand Geheimnis oder Werte mitlesen kann.

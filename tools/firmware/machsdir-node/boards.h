@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Board-Beschreibung je Ziel: Name, Standard-Pins, erlaubte Pins, Funk.
 // Die Standard-Pins (MD_DEF) MÜSSEN zu app/Diy/Boards.php passen – tests/diy.php prüft das.
 // Reihenfolge in MD_DEF: sda, scl, onewire, pir, contact, soil, ldr, trig, echo

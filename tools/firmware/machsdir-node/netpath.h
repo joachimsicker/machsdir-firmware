@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // „Sucht sich selbst einen Weg ins Internet“ – Logik ohne Arduino-Abhängigkeit (Test auf dem PC: tests/firmware/net_test.cpp):
 //   route  Reihenfolge der WLANs: gespeicherte (bis zu 3) → offenes WLAN (wenn erlaubt) → wieder von vorn;
 //          offene Netze, über die machsdir nicht erreichbar war (Anmeldeseite, kein Internet), eine Stunde meiden

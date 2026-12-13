@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Weboberfläche des Geräts (eine Seite, ohne externe Dateien). Spricht mit /api/… (JSON).
 #pragma once
 

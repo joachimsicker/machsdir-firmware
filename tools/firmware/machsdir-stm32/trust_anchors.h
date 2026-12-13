@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Vertrauensanker für HTTPS über Ethernet (SSLClient/BearSSL): ISRG Root X1 (RSA) und X2 (ECDSA) von Let's Encrypt.
 // Erzeugt aus /etc/ssl/certs/ISRG_Root_X1.pem und ISRG_Root_X2.pem. Nutzt der Server eine andere
 // Zertifizierungsstelle, deren Anker hier ergänzen (z. B. mit https://openslab-osu.github.io/bearssl-certificate-utility/).

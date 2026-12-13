@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Kleine Anpassungsschicht, damit derselbe Code auf ESP32 (Arduino-Core von Espressif),
 // Raspberry Pi Pico (arduino-pico von Earle Philhower) und STM32 (STM32duino) läuft.
 // Gemeinsame Datei: tools/firmware/common → mit tools/dev/sync-firmware.sh in die Sketches kopieren.

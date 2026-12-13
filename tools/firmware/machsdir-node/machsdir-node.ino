@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 /*
   machsdir Sensor – Selbstbau-Sensoren für ESP32, ESP32-S2/S3/C3/C6/P4, Heltec V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01,
   Raspberry Pi Pico W / Pico 2 W / Pico

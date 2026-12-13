@@ -30,3 +30,9 @@ machsdir-Firmware – Hinweise zu Sicherheit und Abgrenzung
    - Eigener MQTT-Broker: in der Weboberfläche „MQTT-Broker“ auf host:port stellen (z. B. für Home Assistant
      oder Node-RED im eigenen Netz).
    - „off“ beim MQTT-Broker = nur HTTP zu machsdir.
+
+6. Weitergabe
+   Du darfst die Firmware nach der MIT-Lizenz nutzen, verändern und weitergeben – auch kommerziell. Bei jeder
+   Weitergabe (auch veränderter Fassungen) müssen der Urheberrechtsvermerk „Copyright (c) 2026 Joachim Sicker –
+   machsdir.io“ und der Lizenztext (LICENSE) beiliegen. Bitte entferne dabei auch die Hinweise auf machsdir.io in
+   den Quelldateien nicht – so finden andere den Ursprung, die Sicherheitshinweise und neue Versionen.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // 6x10-Schrift (X11 misc-fixed „6x10“, gemeinfrei) für das OLED – Zeichen 32..126, Bit x = Spalte x
 #pragma once
 #include <stdint.h>

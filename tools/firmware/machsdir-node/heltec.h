@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Heltec WiFi LoRa 32 V3 / V4: Pins, Stromversorgung, Akku, LoRa-Verstärker (V4).
 #pragma once
 #include <Arduino.h>

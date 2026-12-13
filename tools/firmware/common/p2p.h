@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // machsdir-Funkstrecke: LoRa von Gerät zu Gerät (ohne LoRaWAN-Netz) – Rahmen, Verschlüsselung, Kopplung, Regionen, Sendezeit.
 // Ohne Arduino-Abhängigkeit: auf dem Gerät mit mbedTLS, im Test auf dem PC mit OpenSSL (-DP2P_HOST_TEST, tests/firmware/p2p_test.cpp).
 // Gemeinsame Datei: tools/firmware/common → mit tools/dev/sync-firmware.sh in die Sketches kopieren.

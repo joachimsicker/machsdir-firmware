@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Einstellungen im Flash (ESP32: NVS, Pico: LittleFS, STM32: EEPROM-Nachbildung) statt im Sketch – damit fertige Firmware aus dem Browser installiert
 // und danach über die serielle Schnittstelle eingerichtet werden kann (machsdir → „Im Browser installieren“).
 //

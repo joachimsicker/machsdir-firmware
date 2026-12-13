@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Improv Serial (https://www.improv-wifi.com/serial/) – damit „Im Browser installieren“ (ESP Web Tools) das Gerät erkennt:
 // Meldet die Firmware denselben Namen wie das Manifest, zeigt das Installationsfenster „Update“ (Einstellungen bleiben),
 // „Mit WLAN verbinden“ und „Protokoll“ statt einer Neuinstallation.

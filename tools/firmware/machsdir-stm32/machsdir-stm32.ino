@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 /*
   machsdir Sensor für STM32 (STM32duino) und Arduino UNO R4 (ArduinoCore-renesas)
   ------------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Aktoren (Ausgänge) der Selbstbau-Firmware: Relais (an/aus), Impuls (Taster, z. B. Tor) und Dimmer/PWM (0–100 %).
 // Ohne Arduino-Abhängigkeit – das Schalten der Pins und das Merken der Zähler übernimmt der Sketch über Rückrufe.
 // Im Test auf dem PC: g++ -std=c++17 -Itools/firmware/common tests/firmware/act_test.cpp (tests/diy.php).
