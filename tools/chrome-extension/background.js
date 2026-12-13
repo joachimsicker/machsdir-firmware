@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // machsdir – Hintergrund: Benachrichtigungen, Kontextmenü „An machsdir senden“, Gerätebrücke (HTTP-Geräte im LAN)
 import { api, cfg, save, webBase, L } from './api.js';
 
