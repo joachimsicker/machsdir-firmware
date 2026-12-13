@@ -36,6 +36,12 @@ T-SIM7080G-S3: Board „ESP32S3 Dev Module“ mit -DMD_TSIM, Bibliotheken TinyGS
 
 Nicht auf echter Hardware getestet. Lizenz: MIT – machsdir.io
 
+Lizenzhinweis zu den fertigen Dateien: Für Nucleo-F429ZI und Nucleo-F767ZI (Ethernet mit HTTPS) wird die Bibliothek
+SSLClient (GPL-3.0, https://github.com/OPEnSLab-OSU/SSLClient) eingebunden. Diese beiden fertigen Dateien werden deshalb
+als Gesamtwerk unter der GPL-3.0 weitergegeben; der vollständige Quellcode steht in diesem Repository. Der Quellcode
+dieses Sketches selbst bleibt unter der MIT-Lizenz. Alle übrigen Boards sind davon nicht betroffen.
+Weitere verwendete Software und deren Lizenzen: THIRD-PARTY-NOTICES.md.
+
 Einrichtungscode (ab 1.1, alle Varianten mit Internet: LAN, WLAN, ESP8266, UNO R4 WiFi, Mobilfunk)
 --------------------------------------------------------------------------------------------------
 Ohne Geräteschlüssel holt sich das Gerät einen kurzen Code und gibt ihn über USB aus (serieller Monitor,
