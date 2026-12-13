@@ -1,0 +1,200 @@
+# machsdir Firmware
+
+Offene Firmware für selbst gebaute Geräte, die Messwerte an [machsdir.io](https://machsdir.io) senden und Ausgänge schalten –
+ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Board-Familie, eingerichtet über eine
+Weboberfläche im Browser, ohne Programmieren.
+
+**Aktuelle Version:** machsdir-node **1.10.0** · machsdir-stm32 1.1 · machsdir-ble 1.0 · machsdir-mini 1.0
+**Lizenz:** MIT (siehe [`tools/firmware/LICENSE`](tools/firmware/LICENSE))
+
+> **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
+> sicherheitskritische Anwendungen** gedacht. Bitte vor dem Einsatz [`tools/firmware/HINWEISE.txt`](tools/firmware/HINWEISE.txt) lesen.
+
+---
+
+## Inhalt
+
+- [Firmwares und Boards](#firmwares-und-boards)
+- [Schnell starten](#schnell-starten)
+- [Neu in 1.10.0](#neu-in-1100)
+- [Ausgänge (Aktoren)](#ausgänge-aktoren)
+- [Ohne Cloud steuern](#ohne-cloud-steuern)
+- [Aufbau des Repositorys](#aufbau-des-repositorys)
+- [Bauen mit GitHub Actions](#bauen-mit-github-actions)
+- [Selbst bauen mit arduino-cli](#selbst-bauen-mit-arduino-cli)
+- [Sicherheit und Abgrenzung](#sicherheit-und-abgrenzung)
+- [Lizenz](#lizenz)
+
+---
+
+## Firmwares und Boards
+
+| Sketch | Version | Boards | Verbindung |
+|---|---|---|---|
+| `machsdir-node` | 1.10.0 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke (Heltec), USB (Pico ohne W) |
+| `machsdir-stm32` | 1.1 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8, Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
+| `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
+| `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
+
+`machsdir-node` ist die Haupt-Firmware: Die Betriebsart in der Weboberfläche legt fest, ob das Gerät **Sensor**
+(Messwerte), **Funk-Scanner** (Bluetooth-Geräte in der Nähe, nur Boards mit Bluetooth) oder **beides** ist.
+Unterstützt werden u. a. Temperatur/Feuchte (DS18B20, DHT, SHT, AHT, BME280/680), CO₂ (SCD4x, MH-Z19), Feinstaub,
+Licht, Abstand (Ultraschall, VL53L0X/L1X), Gewicht (HX711), Strom/Spannung, Zähler-Impulse, GPS und Kontakte.
+Details je Board stehen in der `LIESMICH.txt` des jeweiligen Sketch-Ordners.
+
+## Schnell starten
+
+1. In machsdir unter **Schnittstellen** eine Schnittstelle „Eigenes Gerät“ anlegen.
+2. Firmware installieren:
+   - **ESP32:** auf [machsdir.io/build](https://machsdir.io/build) „Im Browser installieren“ (Chrome/Edge, USB-Datenkabel).
+   - **Pico W / Pico 2 W:** `.uf2`-Datei laden, BOOTSEL halten, anstecken, Datei auf das Laufwerk ziehen.
+3. Das Gerät öffnet das WLAN **`machsdir-XXXX`** – verbinden, Heim-WLAN wählen (sonst `http://192.168.4.1`).
+4. Das Gerät zeigt einen **Einrichtungscode** (z. B. `K7Q-4MD`) auf dem Display, der Weboberfläche oder im seriellen
+   Monitor (115200 Baud). In machsdir unter **Geräte → Gerät hinzufügen → „Gerät mit Code übernehmen“** eingeben.
+   Alternativ den Geräteschlüssel (`mdk_…`) in der Weboberfläche eintragen.
+5. In der Weboberfläche (`http://machsdir-xxxx.local` oder IP-Adresse) Module anhaken, Pins prüfen, speichern.
+
+Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.10.0
+
+- **Abschalten bei Verbindungsverlust (je Ausgang):** Für Relais und Dimmer lässt sich eine Frist in Minuten
+  einstellen (1–1440). Hat das Gerät so lange keinen Kontakt zu machsdir (Bericht, Abfrage oder MQTT) und wurde der
+  Ausgang auch nicht am Gerät selbst geschaltet, geht er in den sicheren Zustand „aus“ bzw. 0 % – und bleibt aus,
+  bis ein neuer Befehl kommt, auch wenn die Verbindung zurückkehrt.
+- Weboberfläche: neues Feld „Aus nach … Minuten ohne Verbindung“ je Ausgang, Anzeige „aus – Verbindung verloren“.
+- Bericht an machsdir enthält die Frist (`fs`) und den Zustand (`tripped`); machsdir zeigt beides beim Ausgang an.
+
+## Ausgänge (Aktoren)
+
+Ausgänge werden in der Weboberfläche unter **„Ausgänge einrichten“** angelegt oder in der Einstellung `acts`
+(eine Zeile, Einträge mit `;` getrennt):
+
+```
+name:art:pin[:umgekehrt[:ms[:abschalten]]]
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `name` | a–z, 0–9, `_`, höchstens 24 Zeichen |
+| `art` | `relay` (an/aus), `pulse` (kurzer Impuls, z. B. Tor), `pwm` (Dimmer 0–100 %) |
+| `pin` | GPIO-Nummer |
+| `umgekehrt` | `1` für Relaisplatinen, die bei LOW schalten |
+| `ms` | Impulsdauer (nur `pulse`, 50–30000) |
+| `abschalten` | Minuten ohne Verbindung bis zum sicheren Aus (ab 1.10, `0` = aus, nicht für `pulse`) |
+
+Beispiele:
+
+```
+licht:relay:26                 Relais an GPIO 26
+tor:pulse:27:0:800             Impuls 800 ms (z. B. Garagentor-Taster)
+luefter:pwm:25                 Dimmer/PWM 0–100 %
+heizung:relay:26:0:0:30        Relais, aus nach 30 Minuten ohne Kontakt zu machsdir
+```
+
+Was die Firmware selbst für die Sicherheit tut:
+
+- Nach dem Einschalten sind alle Ausgänge aus, bis ein Befehl kommt.
+- Impulse werden nur ausgeführt, wenn sie höchstens 60 Sekunden alt sind.
+- Ab 1.10: Abschalten bei Verbindungsverlust (siehe oben).
+
+Auf der Server-Seite schaltet machsdir erst, nachdem der Kontoinhaber die Sicherheitshinweise einmalig bestätigt hat,
+und begrenzt die Befehle auf 30 je Ausgang und Minute.
+
+## Ohne Cloud steuern
+
+- **Weboberfläche des Geräts** im eigenen Netz (`http://<IP-Adresse>/`): Ausgänge schalten, Werte ansehen,
+  Einstellungen ändern – auch wenn machsdir nicht erreichbar ist. Mit eigenem Passwort schützbar.
+- **Eigener MQTT-Broker:** in der Weboberfläche „MQTT-Broker“ auf `host:port` stellen (z. B. für Home Assistant oder
+  Node-RED im eigenen Netz). `auto` = wie von machsdir vorgegeben, `off` = nur HTTP (neue Befehle alle 10 s).
+
+## Aufbau des Repositorys
+
+```
+.github/workflows/firmware.yml   Baut alle Firmwares (GitHub Actions)
+public/downloads/fw/             Manifeste für „Im Browser installieren“ (ESP Web Tools)
+tools/firmware/common/           Gemeinsame Dateien – hier ändern!
+tools/firmware/machsdir-node/    Sketch ESP32 / Heltec / Pico (Kopien aus common/)
+tools/firmware/machsdir-stm32/   Sketch STM32 / UNO R4 / ESP8266 / T-SIM7080G
+tools/firmware/machsdir-ble/     Sketch ESP32-H2 / XIAO nRF52840
+tools/firmware/machsdir-mini/    Sketch Arduino Uno / Nano
+tools/dev/sync-firmware.sh       Kopiert common/ in die Sketch-Ordner
+```
+
+> **Gemeinsame Dateien immer in `tools/firmware/common/` ändern.** Arduino kompiliert nur Dateien im Sketch-Ordner,
+> deshalb liegen dort Kopien. `tools/dev/sync-firmware.sh` (läuft auch im Workflow) überschreibt die Kopien mit
+> dem Stand aus `common/` – eine Änderung nur im Sketch-Ordner geht beim Bauen verloren.
+
+Die Firmware-Version steht im Sketch, z. B. in `machsdir-node.ino`:
+
+```cpp
+static const char* FW = "machsdir-node/1.10.0";
+```
+
+Der Workflow liest sie von dort und schreibt sie in die Manifeste.
+
+## Bauen mit GitHub Actions
+
+Der Workflow **„Firmware“** startet bei jedem Push auf `tools/firmware/**` oder `.github/workflows/firmware.yml`
+und lässt sich unter **Actions → Firmware → Run workflow** auch von Hand starten.
+
+1. Änderungen pushen (gemeinsame Dateien in `common/`, Version im Sketch erhöhen).
+2. Warten, bis der Lauf grün ist. Einzelne Board-Familien (Pico, STM32, C5/H2, ESP8266, XIAO, UNO R4) dürfen
+   scheitern, ohne den Lauf abzubrechen; fehlen ESP32 oder Heltec, schlägt er fehl.
+3. Das Artefakt **`machsdir-firmware`** herunterladen. Es enthält:
+   - `machsdir-node-*.bin` – zusammengeführte Abbilder für ESP Web Tools, dazu `boot_app0.bin`
+   - `machsdir-node-*.uf2` – Raspberry Pi Pico
+   - `machsdir-<board>.bin` – STM32, UNO R4, ESP8266, T-SIM7080G, ESP32-H2
+   - `manifest-node-*.json` mit der gebauten Version, `SHA256SUMS.txt`
+4. Den Inhalt nach `public/downloads/fw/` auf den Server kopieren.
+
+Debug-Dateien (`.elf`) werden getrennt erzeugt und gehören **nicht** auf den Server.
+
+Verwendete Versionen (im Workflow festgelegt): ESP32-Core 3.2.0 (C5/H2 mit dem neuesten Core ab 3.3), RadioLib 7.7.1,
+ArduinoJson 7.4.3, OneWire 2.3.8, DallasTemperature 4.0.3, VL53L0X/VL53L1X 1.3.1, PubSubClient 2.8,
+TinyGSM 0.12.0, XPowersLib 0.2.9.
+
+## Selbst bauen mit arduino-cli
+
+```bash
+# Kopien aktualisieren
+bash tools/dev/sync-firmware.sh
+
+# ESP32-Core und Bibliotheken
+URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core install esp32:esp32@3.2.0 --additional-urls "$URL"
+arduino-cli lib install "RadioLib@7.7.1" "ArduinoJson@7.4.3" "OneWire@2.3.8" \
+  "DallasTemperature@4.0.3" "VL53L0X@1.3.1" "VL53L1X@1.3.1" "PubSubClient@2.8"
+
+# Beispiel: ESP32-S3
+arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" \
+  --export-binaries --output-dir out/node-s3 tools/firmware/machsdir-node
+
+# Beispiel: Heltec V3/V4
+arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" \
+  --build-property compiler.cpp.extra_flags=-DMD_HELTEC \
+  --export-binaries --output-dir out/node-heltec tools/firmware/machsdir-node
+```
+
+Weitere Boards und Schalter (`-DMD_POE`, `-DMD_WT32`, `-DMD_NANO_ESP32`, `-DMD_NESSO`, `-DMD_TSIM`, …) stehen in
+`.github/workflows/firmware.yml`. In der Arduino IDE genügt es, den Sketch-Ordner zu öffnen – vorher
+`sync-firmware.sh` ausführen.
+
+## Sicherheit und Abgrenzung
+
+- **Nicht für sicherheitskritische Anwendungen:** kein Personenschutz, kein Brandschutz, keine medizinischen Geräte,
+  keine Türen und Tore ohne eigene Sicherung (Lichtschranke, Endschalter, Kraftbegrenzung).
+- **Netzspannung (230 V)** nur durch eine Elektrofachkraft. Für Versuche Kleinspannung (5–24 V) verwenden.
+- **Schutzeinrichtungen** (Überhitzungsschutz, Endschalter, NOT-AUS) müssen unabhängig von machsdir wirken.
+- Befehle laufen über das Internet und können **verzögert ankommen oder ausbleiben**.
+- machsdir.io ist ein Online-Dienst. Es wird keine Hardware verkauft und es werden keine Geräte gebaut; für Auswahl,
+  Aufbau, Anschluss und Betrieb ist der Nutzer verantwortlich.
+- Dienste Dritter, die das Gerät nutzen kann (z. B. eigene MQTT-Broker, LoRaWAN-Netze, Mobilfunk-Anbieter), sind
+  nicht Teil des Angebots von machsdir.io; dort gelten deren Bedingungen und Kosten.
+
+Ausführlich in [`tools/firmware/HINWEISE.txt`](tools/firmware/HINWEISE.txt).
+
+## Lizenz
+
+MIT License – Copyright (c) 2026 Joachim Sicker – machsdir.io.
+Die Software wird ohne Gewährleistung bereitgestellt; Einzelheiten in [`tools/firmware/LICENSE`](tools/firmware/LICENSE).
