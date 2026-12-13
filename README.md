@@ -212,4 +212,4 @@ jede Firmware mit geänderten Bibliotheken neu bauen. **Ausnahme GPL-3.0:** Die 
 (Ethernet mit HTTPS) binden SSLClient (GPL-3.0) ein und werden deshalb als Gesamtwerk unter der GPL-3.0 weitergegeben;
 der Quellcode in diesem Repository bleibt MIT. Die ESP32- und nRF52-Dateien enthalten außerdem Treiber der
 Chiphersteller (Espressif, Nordic), die nur für deren Chips weitergegeben werden dürfen. Der Workflow legt
-`THIRD-PARTY-NOTICES.md`, `LICENSE.txt` und die Lizenztexte aller Bibliotheken (`licenses/`) jedem Firmware-Paket bei.
+`THIRD-PARTY-NOTICES.md`, `LICENSE.txt` und die Lizenztexte aller Bibliotheken (`licenses/`) jedem Firmware-Paket bei. 
