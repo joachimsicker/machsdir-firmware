@@ -205,3 +205,11 @@ beiliegen. Bitte entferne dabei auch die Hinweise auf machsdir.io in den Quellda
 Ursprung, die Sicherheitshinweise und neue Versionen.
 
 Verwendete Software Dritter und deren Lizenzen: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+
+**Fertige Firmware-Dateien:** Sie enthalten neben dem eigenen Code die Arduino-Cores und Bibliotheken der jeweiligen
+Boards (u. a. LGPL-2.1/3.0, MIT, BSD). Weil der gesamte Quellcode und der Bau-Workflow hier öffentlich sind, lässt sich
+jede Firmware mit geänderten Bibliotheken neu bauen. **Ausnahme GPL-3.0:** Die Dateien für Nucleo-F429ZI und F767ZI
+(Ethernet mit HTTPS) binden SSLClient (GPL-3.0) ein und werden deshalb als Gesamtwerk unter der GPL-3.0 weitergegeben;
+der Quellcode in diesem Repository bleibt MIT. Die ESP32- und nRF52-Dateien enthalten außerdem Treiber der
+Chiphersteller (Espressif, Nordic), die nur für deren Chips weitergegeben werden dürfen. Der Workflow legt
+`THIRD-PARTY-NOTICES.md`, `LICENSE.txt` und die Lizenztexte aller Bibliotheken (`licenses/`) jedem Firmware-Paket bei.
