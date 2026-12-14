@@ -56,6 +56,7 @@ static int n = 0;
 static void (*out)(const Act&) = nullptr;
 static void (*saveSeq)(const Act&) = nullptr;
 static bool dirty = false;  // Zustand geändert → melden (MQTT state bzw. Bericht)
+static bool tell = false;   // am Gerät geändert (Weboberfläche, Taste, Abschaltung) → machsdir auch per HTTP sofort melden
 static uint32_t lastContact = 0;  // millis() des letzten Kontakts zu machsdir (0 = seit dem Start keiner)
 
 static const char* typeName(Type t) { return t == PULSE ? "pulse" : t == PWM ? "pwm" : "relay"; }
@@ -241,6 +242,7 @@ static bool local(const char* key, int v, uint32_t now) {
   a->tripped = false;
   a->localAt = now ? now : 1;  // am Gerät geschaltet: zählt für diesen Ausgang wie Kontakt
   dirty = true;
+  tell = true;
   return true;
 }
 
@@ -275,6 +277,7 @@ static int failsafe(uint32_t now) {
     if (a.type == PWM) { a.val = 0; a.on = false; } else { a.on = false; }
     drive(a);
     dirty = true;
+    tell = true;
     c++;
   }
   return c;

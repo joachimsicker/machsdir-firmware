@@ -18,6 +18,11 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.12.2
+----------------------
+Am Gerät geschaltet: Zustand geht auch mit MQTT sofort an machsdir (~2 s). Mit dem Broker von machsdir fragt das Gerät
+zusätzlich jede Minute per HTTP nach – Befehle kommen auch an, wenn machsdir den Broker gerade nicht erreicht.
+
 Neu in Firmware 1.12.1
 ----------------------
 Schaltbefehle per MQTT kommen auch während langsamer Messungen sofort an. Mit eigenem MQTT-Broker holt das Gerät

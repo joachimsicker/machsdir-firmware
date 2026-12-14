@@ -91,7 +91,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.12.1";
+static const char* FW = "machsdir-node/1.12.2";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -682,7 +682,10 @@ static void mqttLoop() {
 // Befehle aus machsdir (Regeln, Dashboard) erst mit dem nächsten Bericht an.
 static bool mqOwn() { return cMqtt.length() && cMqtt != "auto" && cMqtt != "off"; }
 static void actPoll() {
-  if (!act::n || (mq.connected() && !mqOwn()) || !netUp() || millis() - actPollAt < 10000) return;
+  // Mit dem Broker von machsdir trotzdem jede Minute nachfragen: erreicht machsdir den Broker gerade nicht,
+  // schickt es Befehle nur per HTTP – das Gerät bekäme sie sonst erst mit dem nächsten Bericht.
+  uint32_t every = (mq.connected() && !mqOwn()) ? 60000 : 10000;
+  if (!act::n || !netUp() || millis() - actPollAt < every) return;
   actPollAt = millis();
   String token, secret;
   if (!keyParts(token, secret)) return;
@@ -710,14 +713,19 @@ static void actPoll() {
 }
 
 static int report();
-// Zustand geändert: per MQTT melden, sonst mit einem Bericht (höchstens alle 2 s)
+// Zustand geändert: per MQTT melden und/oder mit einem Bericht (höchstens alle 2 s)
+// Zusätzlich per HTTP (Bericht), wenn machsdir den Broker nicht mitliest: ohne MQTT, mit eigenem Broker, oder wenn am Gerät
+// geschaltet wurde (machsdir liest den eigenen Broker nur einmal pro Minute – so ist der Zustand nach ~2 s sichtbar).
+static bool actHttpDue = false;
 static void actFlush() {
-  if (!act::dirty) return;
-  if (mq.connected()) {
+  if (act::dirty) {
     act::dirty = false;
-    mqPublishStates();
-  } else if (millis() - actRepAt > 2000 && netUp() && cKey.length()) {
-    act::dirty = false;
+    if (mq.connected()) mqPublishStates();
+    if (!mq.connected() || mqOwn() || act::tell) actHttpDue = true;
+    act::tell = false;
+  }
+  if (actHttpDue && millis() - actRepAt > 2000 && netUp() && cKey.length()) {
+    actHttpDue = false;
     actRepAt = millis();
     report();
   }
