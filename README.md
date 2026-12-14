@@ -2,9 +2,10 @@
 
 Offene Firmware für selbst gebaute Geräte, die Messwerte an [machsdir.io](https://machsdir.io) senden und Ausgänge schalten –
 ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Board-Familie, eingerichtet über eine
-Weboberfläche im Browser, ohne Programmieren.
+Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
+(TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.
 
-**Aktuelle Version:** machsdir-node **1.11.5** · machsdir-stm32 1.1 · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.12.0** · machsdir-stm32 1.1 · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -16,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren.
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.12.0 – LoRaWAN](#neu-in-1120--lorawan)
 - [Neu in 1.11.5](#neu-in-1115)
 - [Neu in 1.11.4](#neu-in-1114)
 - [Neu in 1.11.3](#neu-in-1113)
@@ -37,7 +39,7 @@ Weboberfläche im Browser, ohne Programmieren.
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.11.5 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.12.0 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.1 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8, Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -59,6 +61,10 @@ Details je Board stehen in der `LIESMICH.txt` des jeweiligen Sketch-Ordners.
    Monitor (115200 Baud). In machsdir unter **Geräte → Gerät hinzufügen → „Gerät mit Code übernehmen“** eingeben.
    Alternativ den Geräteschlüssel (`mdk_…`) in der Weboberfläche eintragen.
 5. In der Weboberfläche (`http://machsdir-xxxx.local` oder IP-Adresse) Module anhaken, Pins prüfen, speichern.
+
+**Nur LoRaWAN (Heltec V3/V4):** Firmware installieren, mit dem WLAN `machsdir-XXXX` verbinden, in der Weboberfläche
+unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erzeugen, DevEUI/JoinEUI/AppKey in TTN oder
+ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
 
@@ -197,6 +203,8 @@ und begrenzt die Befehle auf 30 je Ausgang und Minute.
   Einstellungen ändern – auch wenn machsdir nicht erreichbar ist. Mit eigenem Passwort schützbar.
 - **Eigener MQTT-Broker:** in der Weboberfläche „MQTT-Broker“ auf `host:port` stellen (z. B. für Home Assistant oder
   Node-RED im eigenen Netz). `auto` = wie von machsdir vorgegeben, `off` = nur HTTP (neue Befehle alle 10 s).
+- **LoRaWAN (ab 1.12.0):** Ausgänge, Intervall, Status und Neustart per Downlink auf Port 13 – aus TTN/ChirpStack
+  (mit `encodeDownlink` aus dem Formatter) oder aus machsdir.
 
 ## Aufbau des Repositorys
 
