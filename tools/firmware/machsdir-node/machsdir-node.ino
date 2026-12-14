@@ -90,7 +90,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.11.0";
+static const char* FW = "machsdir-node/1.11.1";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -265,6 +265,7 @@ static void baseDoc(JsonDocument& doc) {
   c["dsec"] = cDsec;
   c["ldbm"] = lora::cDbm;
   c["lmode"] = lora::cMode;
+  c["lregion"] = lora::cRegion;
 #endif
 #if MD_WIFI
   c["wopen"] = cWopen;
@@ -369,6 +370,12 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
   if (!viaLora && s["lmode"].is<int>()) {
     int v = s["lmode"].as<int>();
     if (v >= 0 && v <= 4) { storeInt("lmode", v); restart = true; n++; }
+  }
+  if (!viaLora && s["lregion"].is<const char*>()) {  // Funk-Region (nicht über Funk – sonst bricht die Strecke ab)
+    String rg = s["lregion"].as<String>();
+    bool known = rg.length() == 0;
+    for (const auto& r : p2p::REGIONS) if (rg == r.id) known = true;
+    if (known) { store("lregion", rg); restart = true; n++; }
   }
 #endif
 #if MD_WIFI
@@ -1211,7 +1218,7 @@ static void hConfig() {
   if (!d["appass"].isNull()) {
     String p = d["appass"].as<String>();
     if (p == "-") store("appass", "");
-    else if (p.length() >= 8 && p.length() <= 63) store("appass", p);
+    else if (p.length() >= 8 && p.length() <= 63) { store("appass", p); cApPass = p; }
     else {
       web.send(200, "application/json", "{\"ok\":false,\"error\":\"appass\"}");
       return;

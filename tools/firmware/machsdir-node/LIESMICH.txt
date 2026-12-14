@@ -18,6 +18,11 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.11.1
+----------------------
+- Funk-Region lässt sich auch in machsdir unter Schnittstellen → Gerät einstellen (nur über WLAN).
+- Hinweis zum offenen Geräte-WLAN klarer; Region ohne zusätzliches Bestätigungs-Häkchen (Hinweis bleibt).
+
 Neu in Firmware 1.11.0
 ----------------------
 - Einrichtungs-Assistent beim ersten Aufruf der Weboberfläche: Geräte-WLAN absichern, WLAN, machsdir, Module und Funk.
@@ -26,7 +31,7 @@ Neu in Firmware 1.11.0
   einen Hinweis mit „Mit Passwort absichern“.
 - Funkstrecke (Heltec): „Jetzt senden“ und die Statuszeile nutzen den aktiven Weg (per Funk / über WLAN) – kein
   „Fehler -2 · wifi“ mehr bei Sendern. „Automatisch“ ohne eingetragenes WLAN funkt sofort.
-  Kurznachrichten sind eingeklappt. Region nur mit Bestätigung des Funkrechts.
+  Kurznachrichten sind eingeklappt. Hinweis zum Funkrecht bei der Region.
 - I²C: Knopf „I²C-Bus durchsuchen“ (zeigt gefundene Adressen, z. B. 0x23 = BH1750). Nicht gefundene Sensoren
   werden alle 30 s erneut gesucht; der BH1750 nach drei Aussetzern neu gestartet.
 
