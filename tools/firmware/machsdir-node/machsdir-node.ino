@@ -91,7 +91,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.12.0";
+static const char* FW = "machsdir-node/1.12.1";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -677,9 +677,12 @@ static void mqttLoop() {
   mdcfg::out.printf("MQTT verbunden: %s:%d\n", mqHost.c_str(), mqPort);
 }
 
-// Ohne MQTT: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…)
+// Ohne MQTT von machsdir: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…).
+// Auch mit EIGENEM Broker (Einstellung „mqtt“ = host:port): machsdir kann dort nichts hineinschicken – sonst kämen
+// Befehle aus machsdir (Regeln, Dashboard) erst mit dem nächsten Bericht an.
+static bool mqOwn() { return cMqtt.length() && cMqtt != "auto" && cMqtt != "off"; }
 static void actPoll() {
-  if (!act::n || mq.connected() || !netUp() || millis() - actPollAt < 10000) return;
+  if (!act::n || (mq.connected() && !mqOwn()) || !netUp() || millis() - actPollAt < 10000) return;
   actPollAt = millis();
   String token, secret;
   if (!keyParts(token, secret)) return;
@@ -899,6 +902,16 @@ static bool lora_auto() {
 }
 static bool anySaved() { return cSsid.length() || cSsid2.length() || cSsid3.length(); }
 // Nächstes WLAN probieren: gespeicherte der Reihe nach, dann (wenn erlaubt) das stärkste offene Netz
+
+// WLAN-Suche (blockierend, ohne versteckte Netze). arduino-pico kennt nur scanNetworks(async).
+static int wifiScan() {
+#if defined(ARDUINO_ARCH_RP2040)
+  return WiFi.scanNetworks();
+#else
+  return WiFi.scanNetworks(false, false);
+#endif
+}
+
 static void connectSta() {
   bool have[route::SAVED] = {cSsid.length() > 0, cSsid2.length() > 0, cSsid3.length() > 0};
   int nxt = route::next(have, cWopen, netIdx);
@@ -908,7 +921,7 @@ static void connectSta() {
   netIdx = nxt;
   netOpen = false;
   if (nxt == route::OPEN) {
-    int n = WiFi.scanNetworks(false, false);  // blockiert 2–3 s
+    int n = wifiScan();  // blockiert 2–3 s
     static String names[20];
     const char* ss[20];
     int rs[20];
@@ -1353,7 +1366,7 @@ static void improvSetup() {
     connectSta();
   };
   improv::scan = []() {
-    int n = WiFi.scanNetworks(false, false);
+    int n = wifiScan();
     for (int i = 0; i < n && i < 15; i++) {
       String ss = WiFi.SSID(i), rs = String(WiFi.RSSI(i));
       if (ss.length()) improv::result(improv::SCAN, ss.c_str(), rs.c_str(), WiFi.encryptionType(i) == MD_OPEN ? "NO" : "YES");
@@ -1385,7 +1398,7 @@ static void hWifi() {
 
 static void hScan() {
   if (!auth()) return;
-  int n = WiFi.scanNetworks(false, false);
+  int n = wifiScan();
   JsonDocument d;
   JsonArray a = d.to<JsonArray>();
   for (int i = 0; i < n && i < 25; i++) {
@@ -1844,6 +1857,10 @@ void setup() {
 #endif
 #if MD_WIFI
   actSetup();
+  // Während Messpausen MQTT bedienen (Schaltbefehle kommen sofort an)
+  sens::idle = []() {
+    if (MD_MQTT && mq.connected()) mq.loop();
+  };
 #endif
 
 #if MD_WIFI
@@ -1887,6 +1904,7 @@ void setup() {
   lora::onMsg = loraMsg;
   lora::myValues = []() { return liveJson; };
   lora::myName = []() { return cName.length() ? cName : nodeId; };
+  lora::myFw = []() { return FW; };
   lora::myBattery = []() { return batMv; };
   lora::online = []() { return netUp() && cKey.length() > 0 && netFails < 2; };
   lora::myNode = []() { return nodeId; };

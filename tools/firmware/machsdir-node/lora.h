@@ -51,6 +51,7 @@ struct Peer {
   uint32_t seen = 0, lastSeq = 0;
   String node;      // Gerätekennung des Senders (Automatisch), sonst leer → lora-xxxxxxxx
   String cfg;       // zuletzt per HELLO gemeldete Einstellungen
+  String fw;        // Firmware-Version des Senders aus HELLO („1.12.1“), leer = älter als 1.12.1
   uint32_t cs = 0;  // Zähler der übernommenen Einstellungen
 };
 static Peer peers[12];
@@ -80,6 +81,7 @@ static void (*forward)(const String& json) = nullptr;
 static void (*onMsg)(uint32_t from, uint32_t to, const String& text, bool mine, int rssi, float snr, uint32_t seq) = nullptr;
 static String (*myValues)() = nullptr;    // aktuelle eigene Messwerte als JSON-Objekt
 static String (*myName)() = nullptr;
+static const char* (*myFw)() = nullptr;  // „machsdir-node/1.12.1“ – Version geht im HELLO mit, damit machsdir Updates anzeigen kann
 static int (*myBattery)() = nullptr;
 static bool (*online)() = nullptr;        // Automatisch: hat dieses Gerät gerade selbst Internet?
 static void (*onData)(int res) = nullptr;  // nach dem Funken der eigenen Werte (Statuszeile der Weboberfläche)
@@ -294,6 +296,10 @@ static void hello() {
   JsonDocument d;
   d["n"] = myName ? myName() : "";
   d["m"] = cMode;
+  if (myFw) {
+    const char* f = strchr(myFw(), '/');
+    if (f) d["v"] = f + 1;  // nur die Nummer (spart Platz im Funkrahmen)
+  }
   if (myCfg) {
     JsonDocument c;
     if (!deserializeJson(c, myCfg())) d["c"] = c;
@@ -428,6 +434,12 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
     if (okId) p.node = i;
   }
   if (!d["cs"].isNull()) p.cs = d["cs"] | 0;
+  if (d["v"].is<const char*>()) {
+    String v = d["v"].as<String>();
+    bool okV = v.length() > 0 && v.length() <= 12;
+    for (size_t k = 0; okV && k < v.length(); k++) okV = isdigit((unsigned char)v.charAt(k)) || v.charAt(k) == '.';
+    if (okV) p.fw = v;
+  }
   if (d["c"].is<JsonObject>()) {
     p.cfg = "";
     serializeJson(d["c"], p.cfg);
@@ -446,7 +458,8 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
         JsonDocument r;
         r["node"] = p.node.length() ? p.node : "lora-" + idHex(h.src);
         r["name"] = p.name.length() ? p.name : "lora-" + idHex(h.src);
-        r["fw"] = "machsdir-node/lora";
+        // Version aus dem HELLO des Senders (ab 1.12.1); ältere Sender melden keine – dann „lora“ (kein Update-Hinweis möglich)
+        r["fw"] = p.fw.length() ? "machsdir-node/" + p.fw : String("machsdir-node/lora");
         r["board"] = "heltec";
         r["sensors"] = d["s"];
         if (p.mv) r["bat"]["mv"] = p.mv;

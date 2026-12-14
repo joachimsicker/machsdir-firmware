@@ -18,6 +18,12 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.12.1
+----------------------
+Schaltbefehle per MQTT kommen auch während langsamer Messungen sofort an. Mit eigenem MQTT-Broker holt das Gerät
+Befehle aus machsdir weiterhin alle 10 s ab. Funk-Sender melden ihre Firmware-Version (Update-Hinweis in machsdir).
+Raspberry Pi Pico baut wieder.
+
 Neu in Firmware 1.12.0: LoRaWAN (Heltec V3/V4)
 -----------------------------------------------
 Weboberfläche → „LoRaWAN“. Betriebsart „Nur LoRaWAN“ (WLAN nur zur Einrichtung, optional Tiefschlaf für Akku)

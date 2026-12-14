@@ -17,6 +17,17 @@
 
 namespace sens {
 
+// Wartezeiten beim Messen (DS18B20, DHT, BME680, AHT): währenddessen ruft die Firmware idle() auf – so nimmt sie
+// Schaltbefehle per MQTT auch mitten im Messen an, statt sie bis zu ~2 s liegen zu lassen.
+static void (*idle)() = nullptr;
+static void wait(uint32_t ms) {
+  uint32_t t0 = millis();
+  while ((uint32_t)(millis() - t0) < ms) {
+    if (idle) idle();
+    delay(2);
+  }
+}
+
 // ---------------- Einstellungen der Module ----------------
 struct Mods {
   int sda = 21, scl = 22;
@@ -556,7 +567,7 @@ static bool ahtRead(float& t, float& h) {
   bus->beginTransmission(0x38);
   bus->write(c, 3);
   if (bus->endTransmission() != 0) return false;
-  delay(85);
+  wait(85);
   if (!rawRead(0x38, d, 6) || (d[0] & 0x80)) return false;  // noch beschäftigt
   uint32_t rh = ((uint32_t)d[1] << 12) | ((uint32_t)d[2] << 4) | (d[3] >> 4);
   uint32_t rt = (((uint32_t)d[3] & 0x0F) << 16) | ((uint32_t)d[4] << 8) | d[5];
@@ -601,7 +612,7 @@ static bool b68Read(float& t, float& p, float& h, float& gas) {
   i2cWrite(b68Addr, 0x72, 0x01);  // Feuchte x1
   i2cWrite(b68Addr, 0x75, 0x00);
   i2cWrite(b68Addr, 0x74, (2 << 5) | (5 << 2) | 1);  // Temp x2, Druck x16, Einzelmessung
-  delay(200);
+  wait(200);
   uint8_t d[15];
   if (!i2cRead(b68Addr, 0x1D, d, 15) || !(d[0] & 0x80)) return false;
   float aP = (float)(((uint32_t)d[2] << 12) | ((uint32_t)d[3] << 4) | (d[4] >> 4));
@@ -825,7 +836,7 @@ static int dhtPulse(int level) {
 }
 static uint32_t dhtAt = 0;
 static bool dhtRead(float& t, float& h) {
-  if (millis() - dhtAt < 2100 && dhtAt) delay(2100 - (millis() - dhtAt));  // höchstens alle 2 s
+  if (millis() - dhtAt < 2100 && dhtAt) wait(2100 - (millis() - dhtAt));  // höchstens alle 2 s
   dhtAt = millis();
   uint8_t d[5] = {0, 0, 0, 0, 0};
   pinMode(m.dhtPin, OUTPUT);
@@ -1327,7 +1338,7 @@ static int read(JsonObject o) {
   i2cRetry();
   int n = 0;
   if (m.ds && dt) {
-    if (millis() - dsAsked < 800) delay(800 - (millis() - dsAsked));
+    if (millis() - dsAsked < 800) wait(800 - (millis() - dsAsked));
     for (uint8_t i = 0; i < dsCount; i++) {
       float c = dt->getTempC(dsAddr[i]);
       if (c > -100 && c < 125 && c != 85.0f) {
