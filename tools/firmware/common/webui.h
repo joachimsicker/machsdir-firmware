@@ -127,7 +127,7 @@ const MODS=[
  ['mhz19','CO₂ (MH-Z19)',UR],
  ['sgp',L('Luftgüte (SGP30/SGP40)','Air quality (SGP30/SGP40)'),[]],
  G('Licht','Light'),
- ['bh1750',L('Helligkeit (BH1750, TSL2561, APDS-9960)','Brightness (BH1750, TSL2561, APDS-9960)'),[]],
+ ['bh1750',L('Helligkeit (BH1750, TSL2561, APDS-99x0)','Brightness (BH1750, TSL2561, APDS-99x0)'),[]],
  ['tsl2591',L('Helligkeit hell/dunkel (TSL2591)','Brightness wide range (TSL2591)'),[]],
  ['ldr',L('Helligkeit einfach (LDR)','Simple brightness (LDR)'),[P('ldr_pin','adc',PIN)]],
  G('Bewegung, Abstand, Gewicht','Motion, distance, weight'),
@@ -161,7 +161,7 @@ function pn(kind,p){const n=S&&S.pin_names&&S.pin_names[kind];return n&&n[p]!==u
 function opts(sel,list,val,kind){sel.innerHTML='';list.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=pn(kind,p);sel.appendChild(o)});if(!list.includes(val)){const o=document.createElement('option');o.value=val;o.textContent=pn(kind,val);sel.appendChild(o)}sel.value=val}
 function buildMods(c,pins,found){const box=$('mods');box.innerHTML='';MODS.forEach(([k,n,ps])=>{if(k==='#'){box.insertAdjacentHTML('beforeend','<div class="mg">'+n+'</div>');return}
  const d=document.createElement('div');d.className='mod';let f=found[k],st='';
- if(c[k]&&f!==undefined)st=(f&&f!==0)?(' · '+(typeof f==='string'?f+' ':'')+(typeof f==='number'&&k==='ds18b20'?f+'× ':'')+T.found):(' · '+T.notfound);
+ if(c[k]&&f!==undefined)st=(f&&f!==0)?(' · '+(typeof f==='string'?f+' ':'')+(typeof f==='number'&&k==='ds18b20'?f+'× ':'')+T.found):(' · '+T.notfound+(found[k+'_hint']?' ('+found[k+'_hint']+')':''));
  d.innerHTML='<div class="mh"><input type="checkbox" id="m_'+k+'"'+(c[k]?' checked':'')+'><b>'+n+'</b><span class="m '+(st.includes(T.notfound)?'bad':'ok')+'">'+st+'</span></div><div class="mb"></div>';
  box.appendChild(d);const b=d.querySelector('.mb');
  ps.forEach(([pk,kind,lab])=>{let e;if(kind==='chk'){b.insertAdjacentHTML('beforeend','<div class="mh" style="margin-top:8px"><input type="checkbox" data-k="'+pk+'"'+(c[pk]?' checked':'')+'><label>'+lab+'</label></div>');return}
@@ -240,7 +240,7 @@ function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 async function load(){try{render(await api('/api/state'))}catch(e){}}
 async function calib(w){try{const r=await api('/api/calib',{what:w,value:w==='weight'?parseFloat(($('grams')||{}).value)||0:0});msg(r.ok===false?T.err:T.calok);load()}catch(e){msg(T.err)}}
 $('send').onclick=async()=>{try{const r=await api('/api/send',{});msg(r.code===200?T.sent:T.err+' '+r.code+({'-5':' · '+T.e_lora,'-6':' · '+T.ldutyfull,'-7':' · '+T.e_pair,'-2':' · '+T.e_wifi}[r.code]||''));load()}catch(e){msg(T.err)}};
-const I2N={0x23:'BH1750',0x5c:'BH1750',0x39:'TSL2561/APDS-9960',0x49:'TSL2561',0x76:'BME280/BMP280',0x77:'BME280/BME680',0x44:'SHT3x/SHT4x',0x45:'SHT3x',0x38:'AHT20',0x62:'SCD4x',0x58:'SGP30',0x59:'SGP40',0x40:'INA219/INA226',0x41:'INA219/INA226',0x29:'TSL2591/VL53',0x68:'MPU6050',0x69:'MPU6050',0x3c:'OLED'};
+const I2N={0x23:'BH1750',0x5c:'BH1750',0x39:'TSL2561/APDS-99x0',0x49:'TSL2561',0x76:'BME280/BMP280',0x77:'BME280/BME680',0x44:'SHT3x/SHT4x',0x45:'SHT3x',0x38:'AHT20',0x62:'SCD4x',0x58:'SGP30',0x59:'SGP40',0x40:'INA219/INA226',0x41:'INA219/INA226',0x29:'TSL2591/VL53',0x68:'MPU6050',0x69:'MPU6050',0x3c:'OLED'};
 $('i2cscan').onclick=async()=>{$('i2cres').textContent='…';try{const r=await api('/api/i2c');if(r.ok===false){$('i2cres').textContent=T.i2c_none;return}
  $('i2cres').innerHTML=(r.found.length?T.i2c_found+': '+r.found.map(a=>'0x'+a.toString(16).padStart(2,'0')+(I2N[a]?' ('+I2N[a]+')':'')).join(', '):'<span class="warn">'+T.i2c_empty+'</span>')+' · SDA '+r.sda+', SCL '+r.scl}catch(e){$('i2cres').textContent=T.err}};
 let WZ=0,WPASS='';

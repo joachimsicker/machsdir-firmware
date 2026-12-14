@@ -18,6 +18,11 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.11.3
+----------------------
+- Helligkeit: Erkennung auf 0x39/0x49 robuster – TSL2561 auch als Nachbau, dazu APDS-9930/TSL2572 (apds9930:0).
+  Wird ein Chip nicht erkannt, steht hinter „nicht gefunden“ die Adresse und die gelesenen ID-Bytes.
+
 Neu in Firmware 1.11.2
 ----------------------
 - Modul „Helligkeit“ erkennt neben dem BH1750 (0x23/0x5C) auch TSL2561 (0x39/0x49) und APDS-9960 (0x39) –

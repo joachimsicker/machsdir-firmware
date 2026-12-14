@@ -159,13 +159,19 @@ static bool present(uint8_t a) {
 // oder APDS-9960 (0x39, ID 0xAB). Viele als „Lichtsensor“ verkaufte Platinen tragen statt des BH1750 einen dieser Chips.
 static uint8_t bhAddr = 0;
 static uint8_t bhFails = 0;
-static uint8_t luxChip = 0;    // 0 = BH1750, 1 = TSL2561, 2 = APDS-9960
+static uint8_t luxChip = 0;    // 0 = BH1750, 1 = TSL2561, 2 = APDS-9960, 3 = APDS-9930/TSL2572 (TAOS-Familie)
 static bool i2cBusOn = false;  // I²C-Bus gestartet (begin() oder Suche aus der Weboberfläche)
-static const char* luxName() { return luxChip == 1 ? "TSL2561" : (luxChip == 2 ? "APDS-9960" : "BH1750"); }
-static const char* luxKey() { return luxChip == 1 ? "tsl2561:0" : (luxChip == 2 ? "apds9960:0" : "bh1750:0"); }
+static char luxHint[40] = "";  // Diagnose, wenn auf 0x39/0x49 ein unbekannter Chip antwortet
+static const char* luxName() {
+  return luxChip == 1 ? "TSL2561" : (luxChip == 2 ? "APDS-9960" : (luxChip == 3 ? "APDS-9930/TSL2572" : "BH1750"));
+}
+static const char* luxKey() {
+  return luxChip == 1 ? "tsl2561:0" : (luxChip == 2 ? "apds9960:0" : (luxChip == 3 ? "apds9930:0" : "bh1750:0"));
+}
 static void bhBegin() {
   bhFails = 0;
   luxChip = 0;
+  luxHint[0] = 0;
   bhAddr = present(0x23) ? 0x23 : (present(0x5C) ? 0x5C : 0);
   if (bhAddr) {
     bus->beginTransmission(bhAddr);
@@ -176,25 +182,35 @@ static void bhBegin() {
     bus->endTransmission();
     return;
   }
-  uint8_t id = 0;
-  // APDS-9960: Register 0x92 = 0xAB (Varianten 0x9C/0xA8)
-  if (present(0x39) && i2cRead(0x39, 0x92, &id, 1) && (id == 0xAB || id == 0x9C || id == 0xA8)) {
-    bhAddr = 0x39;
-    luxChip = 2;
-    i2cWrite(0x39, 0x81, 0xDB);  // ATIME: 37 Zyklen ≈ 103 ms
-    i2cWrite(0x39, 0x8F, 0x01);  // Verstärkung 4×
-    i2cWrite(0x39, 0x80, 0x03);  // einschalten + Helligkeit messen
-    return;
-  }
-  // TSL2561: Befehl 0x8A (ID-Register) = 0x5x (TSL2561) bzw. 0x1x (TSL2560); 0x29 bleibt TSL2591/VL53 vorbehalten
-  for (uint8_t a : {(uint8_t)0x39, (uint8_t)0x49}) {
-    if (present(a) && i2cRead(a, 0x8A, &id, 1) && ((id & 0xF0) == 0x50 || (id & 0xF0) == 0x10)) {
-      bhAddr = a;
-      luxChip = 1;
-      i2cWrite(a, 0x80, 0x03);  // einschalten
+  for (uint8_t a : {(uint8_t)0x39, (uint8_t)0x49}) {  // 0x29 bleibt TSL2591/VL53 vorbehalten
+    if (!present(a)) continue;
+    uint8_t id = 0, id2 = 0, ctl = 0;
+    bool r92 = i2cRead(a, 0x92, &id, 1);  // APDS-99x0 / TSL257x: ID-Register 0x12
+    if (r92 && (id == 0xAB || id == 0x9C || id == 0xA8 || id == 0xAA || id == 0xA9)) {
+      bhAddr = a; luxChip = 2;
+      i2cWrite(a, 0x81, 0xDB);  // ATIME: 37 Zyklen ≈ 103 ms
+      i2cWrite(a, 0x8F, 0x01);  // Verstärkung 4×
+      i2cWrite(a, 0x80, 0x03);  // einschalten + Helligkeit messen
+      return;
+    }
+    if (r92 && (id == 0x39 || id == 0x30 || id == 0x34 || id == 0x3D || id == 0x29 || id == 0x20)) {
+      bhAddr = a; luxChip = 3;
+      i2cWrite(a, 0x81, 0xDB);  // ATIME ≈ 101 ms
+      i2cWrite(a, 0x8F, 0x20);  // Verstärkung 1×
+      i2cWrite(a, 0x80, 0x03);  // einschalten + Helligkeit messen
+      return;
+    }
+    // TSL2561: einschalten und Steuerregister zurücklesen (wie die Adafruit-Bibliothek, auch Nachbauten)
+    i2cWrite(a, 0x80, 0x03);
+    delay(5);
+    bool rc = i2cRead(a, 0x80, &ctl, 1);
+    bool ri = i2cRead(a, 0x8A, &id2, 1);
+    if (rc && (ctl & 0x03) == 0x03) {
+      bhAddr = a; luxChip = 1;
       i2cWrite(a, 0x81, 0x02);  // 402 ms, Verstärkung 1×
       return;
     }
+    snprintf(luxHint, sizeof(luxHint), "0x%02X: ID %s%02X/%s%02X", a, r92 ? "" : "?", id, ri ? "" : "?", id2);
   }
 }
 static bool bhFail() {
@@ -227,6 +243,16 @@ static bool bhRead(float& lx) {
     float rr = (float)(b[2] | (b[3] << 8)), gg = (float)(b[4] | (b[5] << 8)), bb = (float)(b[6] | (b[7] << 8));
     lx = (-0.32466f * rr + 1.57837f * gg - 0.73191f * bb) / 4.0f;
     if (lx < 0) lx = 0;
+    return true;
+  }
+  if (luxChip == 3) {  // APDS-9930 / TSL2572: CH0/CH1 ab 0x14, Formel aus dem Datenblatt (GA 0.49, DF 52, 1×, 101 ms)
+    uint8_t b[4];
+    if (!i2cRead(bhAddr, 0xB4, b, 4)) return bhFail();
+    bhFails = 0;
+    float c0 = (float)(b[0] | (b[1] << 8)), c1 = (float)(b[2] | (b[3] << 8));
+    if (c0 >= 37888) return false;  // übersteuert (ATIME 37 Zyklen)
+    float i1 = c0 - 1.862f * c1, i2 = 0.746f * c0 - 1.291f * c1, v = i1 > i2 ? i1 : i2;
+    lx = v > 0 ? v * (0.49f * 52.0f / 101.0f) : 0;
     return true;
   }
   if (bus->requestFrom(bhAddr, (uint8_t)2) != 2) return bhFail();
@@ -1464,7 +1490,10 @@ static bool calib(const String& what, float v) {
 // Für die Weboberfläche: was wurde gefunden?
 static void info(JsonObject o) {
   if (m.ds) o["ds18b20"] = dsCount;
-  if (m.bh) o["bh1750"] = bhAddr ? (luxChip ? luxName() : "BH1750") : "";
+  if (m.bh) {
+    o["bh1750"] = bhAddr ? luxName() : "";
+    if (!bhAddr && luxHint[0]) o["bh1750_hint"] = luxHint;
+  }
   if (m.bme) o["bme280"] = bmeAddr ? (bmeHum ? "BME280" : "BMP280") : "";
   if (m.sht) o["sht"] = shtAddr ? (sht4 ? "SHT4x" : "SHT3x") : "";
   if (m.aht) o["aht20"] = ahtOk ? 1 : 0;
