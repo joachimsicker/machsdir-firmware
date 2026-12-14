@@ -141,8 +141,11 @@ jobs:
           stm stm32-wl55jc "Nucleo_64:pnum=NUCLEO_WL55JC1"
           stm stm32-f411   "GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen"
           stm stm32-f401   "GenF4:pnum=BLACKPILL_F401CE,usb=CDCgen"
-          # Blue Pill: Firmware passt nicht in 64 KB – gebaut für die verbreitete Ausführung mit 128 KB Flash
-          stm stm32-f103   "GenF1:pnum=BLUEPILL_F103C8B,usb=CDCgen"
+          # Blue Pill: Firmware passt nicht in 64 KB – gebaut für 128 KB Flash. Der Name der Auswahl hängt von der Core-Version ab
+          # (BLUEPILL_F103CB bzw. früher BLUEPILL_F103C8B) – deshalb aus „board details“ nehmen.
+          BP=$(arduino-cli board details -b STMicroelectronics:stm32:GenF1 | grep -oE 'BLUEPILL_F103(CB|C8B)' | sort -u | head -1)
+          echo "Blue Pill 128 KB: ${BP:-nicht gefunden}"
+          if [ -n "$BP" ]; then stm stm32-f103 "GenF1:pnum=$BP,usb=CDCgen"; else echo "::warning title=STM32 stm32-f103 nicht gebaut::keine Blue-Pill-Auswahl mit 128 KB im STM32-Core"; fi
 
       - name: Aufräumen (STM32)
         if: always()
