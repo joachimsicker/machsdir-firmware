@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.
 
-**Aktuelle Version:** machsdir-node **1.12.2** · machsdir-stm32 1.1 · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.12.2** · machsdir-stm32 1.1.1 · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in machsdir-stm32 1.1.1 und beim Bauen](#neu-in-machsdir-stm32-111-und-beim-bauen)
 - [Neu in 1.12.2](#neu-in-1122)
 - [Neu in 1.12.1](#neu-in-1121)
 - [Neu in 1.12.0 – LoRaWAN](#neu-in-1120--lorawan)
@@ -42,7 +43,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
 | `machsdir-node` | 1.12.2 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
-| `machsdir-stm32` | 1.1 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8, Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
+| `machsdir-stm32` | 1.1.1 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
 
@@ -69,6 +70,13 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in machsdir-stm32 1.1.1 und beim Bauen
+
+- **Black Pill F401/F411:** baut wieder – das ESP-Modul (AT-Firmware) hängt an einer eigenen seriellen Schnittstelle
+  an PA2/PA3 (nicht jede Variante bringt ein fertiges `Serial2` mit).
+- **Blue Pill F103C8:** gebaut für 128 KB Flash (viele C8 haben das). In 64 KB passt die Firmware nicht.
+- **ESP32-C5/H2:** gebaut mit ESP32-Core 3.3.5. Ab Core 4.0 gibt es `BLEDevice.h` nicht mehr (neue BLE-Schnittstelle).
 
 ## Neu in 1.12.2
 

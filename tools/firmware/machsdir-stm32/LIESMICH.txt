@@ -5,7 +5,7 @@ Boards und Verbindung (automatisch je Board):
   Nucleo-F429ZI, Nucleo-F767ZI  Ethernet (LAN-Buchse, DHCP), HTTPS mit Let's-Encrypt-Vertrauensankern (trust_anchors.h)
   Nucleo-WL55JC                 LoRaWAN (OTAA, EU868), Port 10, Cayenne LPP – machsdir entschlüsselt selbst
   Black Pill F411/F401          WLAN über ESP32/ESP-01 mit AT-Firmware an PA2 (TX → RX des ESP) / PA3 (RX ← TX), 3V3, GND
-  Blue Pill F103C8              nur USB (64 KB Flash)
+  Blue Pill F103C8              nur USB – braucht 128 KB Flash (viele C8 haben das; 64-KB-Exemplare laufen nicht)
   Arduino UNO R4 WiFi           WLAN über das eingebaute ESP32-S3-Modul (WiFiS3), HTTPS – das Modul prüft das Zertifikat
   Arduino UNO R4 Minima         nur USB
   ESP8266 (D1 mini, NodeMCU)    WLAN, HTTPS (BearSSL); nur ein Analog-Eingang (A0)

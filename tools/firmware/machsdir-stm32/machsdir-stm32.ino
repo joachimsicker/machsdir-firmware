@@ -51,7 +51,7 @@
 #elif defined(ARDUINO_BLACKPILL_F411CE) || defined(ARDUINO_BLACKPILL_F401CE) || defined(ARDUINO_BLUEPILL_F103CB)
 #define MD_NET_AT 1
 #else
-#define MD_NET_USB 1  // Blue Pill F103C8: 64 KB Flash – nur USB
+#define MD_NET_USB 1  // Blue Pill F103C8: nur USB (gebaut für 128 KB Flash – in 64 KB passt die Firmware nicht)
 #endif
 #endif
 
@@ -92,7 +92,7 @@ static const char* FW = "machsdir-esp8266/1.1";
 #elif defined(MD_NET_CELL)
 static const char* FW = "machsdir-cell/1.1";
 #else
-static const char* FW = "machsdir-stm32/1.1";
+static const char* FW = "machsdir-stm32/1.1.1";
 #endif
 
 // ---------------- Einstellungen ----------------
@@ -498,14 +498,20 @@ static void wifiJoin() {
 }
 #endif
 
+#if defined(MD_NET_AT)
+// ESP-Modul (AT-Firmware) an USART2: PA3 = RX, PA2 = TX. Eigene Instanz, weil nicht jede Variante (z. B. Black Pill F401/F411)
+// ein fertiges „Serial2“ anlegt.
+static HardwareSerial atSerial(PA3, PA2);
+#endif
+
 static void netBegin() {
 #if defined(MD_NET_ETH)
   Ethernet.begin();  // DHCP
   mdcfg::out.print("Ethernet: ");
   mdcfg::out.println(Ethernet.localIP().toString());
 #elif defined(MD_NET_AT)
-  Serial2.begin(115200);
-  WiFi.init(Serial2);
+  atSerial.begin(115200);
+  WiFi.init(atSerial);
   if (WiFi.status() == WL_NO_MODULE) {
     mdcfg::out.println("ESP-Modul antwortet nicht (AT-Firmware, PA2/PA3, 115200 Baud?)");
     return;
