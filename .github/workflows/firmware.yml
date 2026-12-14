@@ -26,7 +26,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Der Runner hat nur rund 14 GB frei – die Toolchains aller Boards zusammen sind größer. Vorinstallierte Pakete, die der Bau
       # nicht braucht, löschen; nach jeder Board-Familie Core und Zwischenstände wieder entfernen (Schritte „Aufräumen“).
@@ -58,11 +58,20 @@ jobs:
       - name: Gemeinsame Dateien in die Sketches kopieren
         run: bash tools/dev/sync-firmware.sh
 
+      # Optionale Boards laufen über tools/dev/ci-try.sh: Scheitert eins, gibt es eine Warnung mit der ersten
+      # Compiler-Meldung (Datei:Zeile) statt eines roten Fehlers. Rot wird der Lauf nur, wenn ESP32 oder Heltec fehlen.
+
       - name: machsdir Sensor – ESP32-Familie
         # Jedes Board einzeln: Scheitert eins, werden die anderen trotzdem gebaut. Fehlschlag nur, wenn ESP32 oder Heltec fehlen.
         run: |
           FAIL=""
-          node() { arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node || { echo "::warning::machsdir Sensor $1 nicht gebaut"; FAIL="$FAIL $1"; }; }
+          node() {
+            if arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node 2>&1 | tee build.log; then return; fi
+            E=$(grep -m1 -E ': (fatal )?error: ' build.log | sed -E 's#^.*/(tools/firmware/)#\1#' | cut -c1-300 || true)
+            case "$1" in heltec|esp32) echo "::error title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}";; *) echo "::warning title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}";; esac
+            FAIL="$FAIL $1"
+          }
+          set -o pipefail
           node heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC"
           node esp32  "esp32:esp32:esp32:PartitionScheme=huge_app"
           node s3     "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app"
@@ -80,8 +89,10 @@ jobs:
           case " $FAIL " in *" heltec "*|*" esp32 "*) exit 1;; esac
 
       - name: machsdir Sensor – ESP32-P4 (vorbereitet)
-        continue-on-error: true
-        run: arduino-cli compile --fqbn esp32:esp32:esp32p4 --export-binaries --output-dir out/node-p4 tools/firmware/machsdir-node
+        run: |
+          bash tools/dev/ci-try.sh "ESP32-P4 (vorbereitet)" <<'EOS'
+          arduino-cli compile --fqbn esp32:esp32:esp32p4 --export-binaries --output-dir out/node-p4 tools/firmware/machsdir-node
+          EOS
 
       - name: boot_app0.bin sichern (der ESP32-Core wird später ersetzt und gelöscht)
         if: always()
@@ -93,9 +104,8 @@ jobs:
           df -h / | tail -1
 
       - name: Raspberry Pi Pico (arduino-pico)
-        continue-on-error: true
         run: |
-          set -e
+          bash tools/dev/ci-try.sh "Raspberry Pi Pico" <<'EOS'
           URL=https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install rp2040:rp2040 --additional-urls "$URL"
@@ -104,6 +114,7 @@ jobs:
           pico pico2w "rpipico2w:flash=4194304_65536"
           pico pico   "rpipico:flash=2097152_65536"
           pico pico2  "rpipico2:flash=4194304_65536"
+          EOS
 
       - name: Aufräumen (Pico)
         if: always()
@@ -112,9 +123,8 @@ jobs:
           df -h / | tail -1
 
       - name: STM32 (STM32duino)
-        continue-on-error: true
         run: |
-          set -e
+          bash tools/dev/ci-try.sh "STM32" <<'EOS'
           URL=https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install STMicroelectronics:stm32 --additional-urls "$URL"
@@ -126,6 +136,7 @@ jobs:
           stm stm32-f411   "GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen"
           stm stm32-f401   "GenF4:pnum=BLACKPILL_F401CE,usb=CDCgen"
           stm stm32-f103   "GenF1:pnum=BLUEPILL_F103C8,usb=CDCgen"
+          EOS
 
       - name: Aufräumen (STM32)
         if: always()
@@ -134,18 +145,25 @@ jobs:
           df -h / | tail -1
 
       - name: LILYGO T-SIM7080G-S3 (Mobilfunk, Sketch machsdir-stm32)
-        continue-on-error: true
-        run: arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" --build-property "compiler.cpp.extra_flags=-DMD_TSIM" --export-binaries --output-dir out/tsim7080 tools/firmware/machsdir-stm32
+        run: |
+          bash tools/dev/ci-try.sh "LILYGO T-SIM7080G-S3" <<'EOS'
+          arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" --build-property "compiler.cpp.extra_flags=-DMD_TSIM" --export-binaries --output-dir out/tsim7080 tools/firmware/machsdir-stm32
+          EOS
 
       - name: ESP32-C5 und ESP32-H2 (neuerer Core 3.3+, zuletzt – ersetzt den Core)
-        continue-on-error: true
         run: |
-          set -e
+          bash tools/dev/ci-try.sh "ESP32-Core 3.3+ (für C5/H2)" <<'EOS'
           URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
           rm -rf ~/.arduino15/packages/esp32/tools ~/.cache/arduino   # alte Toolchains weg (Platz) – install lädt die passenden neu
           arduino-cli core install esp32:esp32 --additional-urls "$URL"   # neueste Version (C5 erst ab 3.3)
-          arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node || echo "::warning::ESP32-C5 nicht gebaut"
-          arduino-cli compile --fqbn "esp32:esp32:esp32h2:CDCOnBoot=cdc" --export-binaries --output-dir out/ble-h2 tools/firmware/machsdir-ble || echo "::warning::ESP32-H2 nicht gebaut"
+          arduino-cli core list
+          EOS
+          bash tools/dev/ci-try.sh "ESP32-C5" <<'EOS'
+          arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node
+          EOS
+          bash tools/dev/ci-try.sh "ESP32-H2" <<'EOS'
+          arduino-cli compile --fqbn "esp32:esp32:esp32h2:CDCOnBoot=cdc" --export-binaries --output-dir out/ble-h2 tools/firmware/machsdir-ble
+          EOS
 
       - name: Aufräumen (ESP32)
         if: always()
@@ -154,13 +172,13 @@ jobs:
           df -h / | tail -1
 
       - name: ESP8266 (D1 mini / NodeMCU, Sketch machsdir-stm32)
-        continue-on-error: true
         run: |
-          set -e
+          bash tools/dev/ci-try.sh "ESP8266" <<'EOS'
           URL=https://arduino.esp8266.com/stable/package_esp8266com_index.json
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install esp8266:esp8266 --additional-urls "$URL"
           arduino-cli compile --fqbn esp8266:esp8266:d1_mini --export-binaries --output-dir out/esp8266 tools/firmware/machsdir-stm32
+          EOS
 
       - name: Aufräumen (ESP8266)
         if: always()
@@ -169,9 +187,8 @@ jobs:
           df -h / | tail -1
 
       - name: Seeed XIAO nRF52840 (Sketch machsdir-ble, .uf2)
-        continue-on-error: true
         run: |
-          set -e
+          bash tools/dev/ci-try.sh "Seeed XIAO nRF52840" <<'EOS'
           URL=https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install Seeeduino:nrf52 --additional-urls "$URL"
@@ -179,6 +196,7 @@ jobs:
           curl -sSLo uf2conv.py https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2conv.py
           curl -sSLo uf2families.json https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2families.json
           python3 uf2conv.py -c -f 0xADA52840 -o out/ble-xiao/machsdir-ble.uf2 out/ble-xiao/machsdir-ble.ino.hex
+          EOS
 
       - name: Aufräumen (XIAO)
         if: always()
@@ -187,13 +205,13 @@ jobs:
           df -h / | tail -1
 
       - name: Arduino UNO R4 (ArduinoCore-renesas)
-        continue-on-error: true
         run: |
-          set -e
+          bash tools/dev/ci-try.sh "Arduino UNO R4" <<'EOS'
           arduino-cli core install arduino:renesas_uno
           r4() { arduino-cli compile --fqbn "arduino:renesas_uno:$2" $3 --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32; }
           r4 uno-r4wifi   unor4wifi
           r4 uno-r4minima minima "--build-property compiler.cpp.extra_flags=-DMD_R4_MINIMA"
+          EOS
 
       - name: Aufräumen (UNO R4)
         if: always()
@@ -202,12 +220,12 @@ jobs:
           df -h / | tail -1
 
       - name: Klassischer Arduino Uno / Nano (Prüfbau, Sketch machsdir-mini)
-        continue-on-error: true
         run: |
-          set -e
+          bash tools/dev/ci-try.sh "Arduino Uno/Nano" <<'EOS'
           arduino-cli core install arduino:avr
           arduino-cli compile --fqbn arduino:avr:uno tools/firmware/machsdir-mini
           arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328old tools/firmware/machsdir-mini
+          EOS
 
       - name: Zusammenstellen
         run: |
@@ -250,30 +268,24 @@ jobs:
           VER=$(grep -o 'machsdir-node/[0-9][0-9.]*' tools/firmware/machsdir-node/machsdir-node.ino | head -1 | cut -d/ -f2)
           echo "Firmware-Version: $VER"
           for m in fw/manifest-node-*.json; do sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VER\"/" "$m"; done
-          # Debug-Dateien (.elf) für die Absturzanalyse – NICHT auf den Server kopieren
-          mkdir -p elf
-          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso poe wt32; do
-            [ -f out/node-$f/machsdir-node.ino.elf ] && cp out/node-$f/machsdir-node.ino.elf elf/machsdir-node-$f.elf
-          done
-          ( cd elf && sha256sum *.elf > SHA256SUMS.txt || true )
           cd fw
           shopt -s nullglob
           sha256sum *.bin *.uf2 > SHA256SUMS.txt
           # Jedes Manifest muss vollständig sein (sonst zeigt die Installieren-Seite nur einen Hinweis)
           for m in manifest-node-*.json; do
-            for p in $(grep -o '"path": "[^"]*"' "$m" | cut -d'"' -f4); do [ -f "$p" ] || echo "::warning::$m: $p fehlt"; done
+            miss=""
+            for p in $(grep -o '"path": "[^"]*"' "$m" | cut -d'"' -f4); do [ -f "$p" ] || miss="$miss $p"; done
+            [ -z "$miss" ] && continue
+            b=${m#manifest-node-}; b=${b%.json}
+            if [ -f "machsdir-node-$b.app.bin" ]; then echo "::warning::$m unvollständig, fehlt:$miss"
+            else echo "Hinweis: $b nicht gebaut – $m bleibt beim Hochladen unverändert (alte Version auf dem Server)"; rm -f "$m"; fi
           done
           cat SHA256SUMS.txt
           ls -la
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: machsdir-firmware
           path: fw/
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: machsdir-firmware-elf
-          path: elf/
-          if-no-files-found: warn
