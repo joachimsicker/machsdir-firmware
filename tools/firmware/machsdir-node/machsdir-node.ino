@@ -91,7 +91,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.12.2";
+static const char* FW = "machsdir-node/1.12.3";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1614,7 +1614,7 @@ static void relayCfg(const String& req, const String& resp) {
     if (!a["cfg"]["set"][k].isNull()) c[k] = a["cfg"]["set"][k];
   String out;
   serializeJson(c, out);
-  int r = lora::sendCfg(to, out);
+  int r = lora::queueCfg(to, out, c["s"] | 0u);
   mdcfg::out.printf("Einstellungen per Funk an %s: %s\n", lora::nameOf(to).c_str(), r == 0 ? "gesendet" : "nicht gesendet");
 }
 static void forwardLoop() {

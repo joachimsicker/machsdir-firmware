@@ -52,6 +52,9 @@ struct Peer {
   String node;      // Gerätekennung des Senders (Automatisch), sonst leer → lora-xxxxxxxx
   String cfg;       // zuletzt per HELLO gemeldete Einstellungen
   String fw;        // Firmware-Version des Senders aus HELLO („1.12.1“), leer = älter als 1.12.1
+  String cfgOut;    // Einstellungen aus machsdir, die der Sender noch nicht bestätigt hat (CFG-Rahmen)
+  uint32_t cfgS = 0, cfgAt = 0;
+  uint8_t cfgTries = 0;
   uint32_t cs = 0;  // Zähler der übernommenen Einstellungen
 };
 static Peer peers[12];
@@ -245,6 +248,19 @@ static int sendReq(uint32_t to) { return tx(p2p::REQ, to, "{}"); }
 
 // Einstellungen aus machsdir an einen Sender funken (Empfänger nach der Serverantwort)
 static int sendCfg(uint32_t to, const String& json) { return tx(p2p::CFG, to, json); }
+static Peer& peer(uint32_t id);
+// Einstellungen für einen Sender merken und senden. Bis er sie bestätigt (Zähler „cs“ im HELLO/Bericht), geht der Rahmen
+// nach jedem seiner Rahmen erneut raus – dann hört er sicher zu. Höchstens 6 Versuche.
+static int queueCfg(uint32_t to, const String& json, uint32_t s) {
+  Peer& p = peer(to);
+  if (s && p.cs >= s) return 0;  // schon übernommen
+  if (p.cfgS != s || p.cfgOut != json) p.cfgTries = 0;
+  p.cfgOut = json;
+  p.cfgS = s;
+  p.cfgTries++;
+  p.cfgAt = 0;
+  return sendCfg(to, json);
+}
 
 // Funk-Kennung zu einer Gerätekennung aus machsdir („lora-xxxxxxxx“ oder „machsdir-xxxxxx“ eines Automatik-Geräts); 0 = unbekannt
 static uint32_t idOfNode(const String& node) {
@@ -445,6 +461,15 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
     serializeJson(d["c"], p.cfg);
     if (!d["c"]["s"].isNull()) p.cs = d["c"]["s"] | 0;
   }
+  if (p.cfgS) {
+    if (p.cs >= p.cfgS) {
+      p.cfgS = 0;  // vom Sender bestätigt
+      p.cfgOut = "";
+    } else if (p.cfgTries < 6) {
+      p.cfgAt = millis() + 400;  // gleich nach seinem Rahmen erneut senden (dann ist sein Empfänger an)
+      if (!p.cfgAt) p.cfgAt = 1;
+    }
+  }
   switch (h.type) {
     case p2p::DATA: {
       if (!d["b"].isNull()) p.mv = d["b"] | 0;
@@ -576,6 +601,13 @@ static void loop(uint32_t intervalS) {
   }
   pairLoop();
   if (!keys.ok) return;
+  for (Peer& p : peers) {
+    if (p.id && p.cfgAt && (int32_t)(millis() - p.cfgAt) >= 0) {
+      p.cfgAt = 0;
+      p.cfgTries++;
+      sendCfg(p.id, p.cfgOut);
+    }
+  }
   if (!lastHello || millis() - lastHello > 15UL * 60000) hello();
   // Sender und Repeater funken ihre eigenen Werte (Empfänger melden direkt per WLAN)
   bool due = sending() && (lastData == 0 ? millis() > 10000 : millis() - lastData > intervalS * 1000UL);

@@ -18,6 +18,11 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.12.3
+----------------------
+Einstellungen aus machsdir für Funk-Sender: Der Empfänger wiederholt sie nach jedem Rahmen des Senders, bis dieser sie
+bestätigt (Empfänger UND Sender aktualisieren).
+
 Neu in Firmware 1.12.2
 ----------------------
 Am Gerät geschaltet: Zustand geht auch mit MQTT sofort an machsdir (~2 s). Mit dem Broker von machsdir fragt das Gerät
