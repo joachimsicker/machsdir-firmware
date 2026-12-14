@@ -16,6 +16,7 @@ cp "$C/act.h" tools/firmware/machsdir-node/act.h    # Aktoren (Relais, Impuls, D
 cp "$C/netpath.h" tools/firmware/machsdir-node/netpath.h  # Wege ins Internet, Puffer, Display-Modus
 cp "$C/roots.h" tools/firmware/machsdir-node/roots.h      # Zertifikate für offene WLANs
 cp "$C/improv.h" tools/firmware/machsdir-node/improv.h    # Improv Serial (Update im Installationsfenster)
+cp "$C/mdp.h" tools/firmware/machsdir-node/mdp.h          # LoRaWAN-Datenformat (Heltec)
 [ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h
 # Weboberfläche auch für den Raspberry Pi (Go, eingebettet)
 mkdir -p tools/cli

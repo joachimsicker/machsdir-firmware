@@ -85,12 +85,13 @@ struct PubSubClient {
 #include "oled.h"
 #include <esp_wifi.h>
 #include "lora.h"
+#include "lorawan.h"  // LoRaWAN (TTN, ChirpStack): nur LoRaWAN oder Ersatzweg für das WLAN
 #define HELTEC 1
 #else
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.11.5";
+static const char* FW = "machsdir-node/1.12.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -130,6 +131,9 @@ mdcfg::Field FIELDS[] = {
     {"lmode", mdcfg::INT, &lora::cMode, false}, {"lregion", mdcfg::STR, &lora::cRegion, false},
     {"ldbm", mdcfg::INT, &lora::cDbm, false},   {"lgain", mdcfg::INT, &lora::cGain, false},
     {"lsf", mdcfg::INT, &lora::cSf, false},     {"lnet", mdcfg::STR, &lora::cNet, true},
+    {"lwmode", mdcfg::INT, &lw::cMode, false},  {"lwdev", mdcfg::STR, &lw::cDev, false},
+    {"lwjoin", mdcfg::STR, &lw::cJoin, false},  {"lwkey", mdcfg::STR, &lw::cKey, true},
+    {"lwsleep", mdcfg::INT, &lw::cSleep, false}, {"lwadr", mdcfg::INT, &lw::cAdr, false},
 #endif
 };
 
@@ -716,8 +720,32 @@ static void actFlush() {
   }
 }
 
+#if HELTEC
+// LoRaWAN als Ersatzweg: WLAN seit 90 s weg (oder keins eingetragen) bzw. machsdir zweimal nicht erreicht
+static bool lwFallbackNow() {
+  if (lw::cMode != lw::FALLBACK || !lw::began) return false;
+  bool conn = netUp();
+  return (conn && netFails >= 2) || (!conn && (!anySaved() || (staLostAt && millis() - staLostAt > 90000)));
+}
+static int lwReport() {
+  readLive();
+  lastPath = "lorawan";
+  lastSend = millis();
+  if (lw::lastUp && millis() - lw::lastUp < lw::minIntervalS() * 1000UL) {  // Fair Use: Sendezeit pro Tag
+    lastCode = -8; lastMsg = "lorawan: airtime";
+    return lastCode;
+  }
+  int r = lw::sendData();
+  lastCode = r == 0 ? 200 : r;
+  lastMsg = r == 0 ? String("") : String("lorawan: ") + lw::lastErr;
+  return lastCode;
+}
+#endif
+
 static int report() {
 #if HELTEC
+  if (lw::cMode == lw::ONLY) return lwReport();
+  if (lwFallbackNow()) return lwReport();
   // Sender, Repeater oder „Automatisch“ ohne Internet: über die Funkstrecke – nie über ein fehlendes WLAN
   if (lora::cMode != lora::OFF && lora::sending()) {
     readLive();
@@ -976,7 +1004,9 @@ static void wifiLoop() {
 }
 
 // ---------------- Weboberfläche ----------------
+static uint32_t webAt = 0;  // letzte Anfrage an die Weboberfläche (LoRaWAN-Tiefschlaf wartet, solange jemand einrichtet)
 static bool auth() {
+  webAt = millis();
   if (cUiPass.length() == 0) return true;
   if (web.authenticate("admin", cUiPass.c_str())) return true;
   web.requestAuthentication(BASIC_AUTH, "machsdir Sensor");
@@ -1014,6 +1044,10 @@ static void hState() {
   d["bat_mv"] = batMv;
   d["wifi_fail"] = wifiFail;
   if (fwNew.length()) { d["fw_new"]["v"] = fwNew; d["fw_new"]["url"] = fwNewUrl; }
+#if HELTEC
+  if (lw::cMode) lw::state(d["lorawan"].to<JsonObject>());
+  d["lorawan_ok"] = true;  // Board kann LoRaWAN
+#endif
   d["i2c_scan"] = true;
   if (!cWiz) {  // Einrichtungs-Assistent anzeigen, mit Passwort-Vorschlag
     if (!wizPass.length()) wizPass = genPass();
@@ -1408,6 +1442,117 @@ static void hReset() {
 // ---------------- Funkstrecke (LoRa) ----------------
 static String fwdQ[6];
 static int fwdN = 0;
+// ---------- LoRaWAN (TTN, ChirpStack) ----------
+static uint32_t lwSeen = 0;
+static void lwSetup() {
+  lw::myValues = []() { return liveJson; };
+  lw::myBattery = []() { return batMv; };
+  lw::myFw = []() { return FW; };
+  lw::myBoard = []() { return boardName.c_str(); };
+  lw::myInterval = []() { return cInterval; };
+  lw::onInterval = [](int sec) {  // Downlink: neues Intervall
+    cInterval = sec;
+    storeInt("interval", sec);
+    mdcfg::out.printf("LoRaWAN: Intervall %d s\n", sec);
+  };
+  lw::onRestart = []() { restartAt = millis() + 1500; };
+  lw::onAct = [](int i, int v) {  // Downlink: Ausgang schalten (Nummer in der Reihenfolge der Aktoren)
+    if (i >= 0 && i < act::n) {
+      act::local(act::list[i].key, v, millis());
+      act::contact(millis());
+    }
+  };
+  lw::onActKey = [](const String& k, int v) {
+    if (act::local(k.c_str(), v, millis())) act::contact(millis());
+  };
+  // Heltec V4: Verstärker auf der Platine (+FEM_GAIN_DB) – höchste Leistung am Chip so senken, dass an der Antenne
+  // nicht mehr als erlaubt ankommt (EU868/IN865 16 dBm EIRP, US915/AU915 30 dBm)
+  int limit = (lora::cRegion == "US915" || lora::cRegion == "CA915" || lora::cRegion == "AU915") ? 30 : 16;
+  int maxDbm = board::version == 4 ? limit - board::FEM_GAIN_DB : 0;
+  lw::begin(lora::radio, lora::cRegion, md_chip_id(), maxDbm);
+}
+// Tiefschlaf-Betrieb: geweckt vom Zeitgeber → messen, senden, schlafen (kommt nicht zurück)
+static void lwSleepCycle() {
+  lwSetup();
+  uint32_t iv = (uint32_t)cInterval;
+  if (lw::began) {
+    delay(1500);  // Sensoren einschwingen lassen
+    readLive();
+    if (lw::join()) {
+      if (lw::wantStatus || lw::rtcBoots % 96 == 1) lw::sendStatus();  // nach dem Anmelden und etwa einmal am Tag
+      else lw::sendData();
+    }
+    if (iv < lw::minIntervalS()) iv = lw::minIntervalS();
+    if (!lw::joined && iv < 900) iv = 900;  // kein Netz: seltener versuchen (Akku)
+  } else {
+    iv = 3600;  // falsch eingerichtet: stündlich aufwachen; Taste PRG startet die Weboberfläche
+  }
+  if (restartAt) md_restart();
+  lw::sleep(iv);
+}
+static void hLorawan() {
+  if (!auth()) return;
+  JsonDocument d;
+  lw::state(d.to<JsonObject>());
+  if (!lw::cMode) {  // aus: trotzdem DevEUI aus der Chipnummer zeigen
+    d["dev_eui"] = lw::u64hex(lw::cDev.length() == 16 ? 0 : lw::eui64(md_chip_id()));
+    if (lw::cDev.length() == 16) d["dev_eui"] = lw::cDev;
+    d["join_eui"] = lw::cJoin.length() == 16 ? lw::cJoin : String("0000000000000000");
+  }
+  d["key_set"] = lw::cKey.length() == 32;
+  d["region"] = lora::cRegion;
+  sendJson(d);
+}
+static void hLorawanCfg() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  String a = d["action"] | "";
+  if (a == "genkey") {  // neuen AppKey erzeugen und anzeigen (nur hier – danach nie wieder lesbar)
+    String k = lw::newKey();
+    store("lwkey", k);
+    JsonDocument r;
+    r["ok"] = true;
+    r["key"] = k;
+    r["restart"] = lw::cMode != 0;
+    sendJson(r);
+    if (lw::cMode) { lw::forget(); restartSoon(); }
+    return;
+  }
+  if (a == "join" || a == "send" || a == "forget") {
+    if (a == "forget") lw::forget();
+    if (a == "join") lw::lastJoinTry = 0;
+    int r = a == "send" ? lw::sendData() : (a == "join" ? (lw::join() ? 0 : -7) : 0);
+    JsonDocument o;
+    o["ok"] = r == 0;
+    o["err"] = lw::lastErr;
+    sendJson(o);
+    return;
+  }
+  String m = d["mode"] | "";
+  int mode = m == "only" ? 1 : m == "fallback" ? 2 : 0;
+  String dev = d["dev_eui"] | "", join = d["join_eui"] | "", key = d["key"] | "";
+  dev.toUpperCase(); join.toUpperCase(); key.toUpperCase();
+  uint64_t tmp;
+  uint8_t kb[16];
+  if ((dev.length() && !lw::hex2u64(dev, tmp)) || (join.length() && !lw::hex2u64(join, tmp)) || (key.length() && !lw::hex2bytes(key, kb, 16))) {
+    web.send(400, "application/json", "{\"ok\":false,\"error\":\"hex\"}");
+    return;
+  }
+  bool changed = dev != lw::cDev || join != lw::cJoin || (key.length() && key != lw::cKey);
+  if (changed) lw::forget();  // andere Kennung/Schlüssel: neu anmelden
+  storeInt("lwmode", mode);
+  store("lwdev", dev);
+  store("lwjoin", join);
+  if (key.length()) store("lwkey", key);
+  storeInt("lwsleep", mode == 1 && (d["sleep"] | false) ? 1 : 0);
+  storeInt("lwadr", (d["adr"] | true) ? 1 : 0);
+  String r = d["region"] | "";
+  if (r.length() && p2p::region(r.c_str())) store("lregion", r);
+  if (mode) storeInt("lmode", 0);  // Funkstrecke aus (ein Funkmodul)
+  web.send(200, "application/json", "{\"ok\":true,\"restart\":true}");
+  restartSoon();
+}
+
 static void loraForward(const String& j) {
   if (fwdN < 6) fwdQ[fwdN++] = j;
 }
@@ -1562,6 +1707,8 @@ static void webBegin() {
 #if HELTEC
   web.on("/api/lora", HTTP_GET, hLora);
   web.on("/api/lora", HTTP_POST, hLoraCfg);
+  web.on("/api/lorawan", HTTP_GET, hLorawan);
+  web.on("/api/lorawan", HTTP_POST, hLorawanCfg);
   web.on("/api/lora/pair", HTTP_POST, hLoraPair);
   web.on("/api/lora/msg", HTTP_POST, hLoraMsg);
   web.on("/api/lora/req", HTTP_POST, hLoraReq);
@@ -1691,6 +1838,10 @@ void setup() {
   sens::defaults();
   sens::fromJson(cMods);
   sens::begin();
+#if HELTEC
+  // LoRaWAN mit Tiefschlaf, vom Zeitgeber geweckt: messen, senden, wieder schlafen – ohne WLAN und Weboberfläche
+  if (lw::cMode == lw::ONLY && lw::cSleep && lw::wokeByTimer()) lwSleepCycle();
+#endif
 #if MD_WIFI
   actSetup();
 #endif
@@ -1764,7 +1915,12 @@ void setup() {
   // und verwarfen die Funkrahmen des anderen als eigene (Kopplung kam nie zustande).
   uint32_t loraId = (uint32_t)(md_chip_id() >> 16);
   if (loraId == 0 || loraId == 0xFFFFFFFFu) loraId ^= 0x4D440001u;
-  if (lora::begin(loraId)) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
+  if (lw::cMode) {  // LoRaWAN statt Funkstrecke (ein Funkmodul)
+    lwSetup();
+    lora::cMode = lora::OFF;
+    if (lw::began) mdcfg::out.printf("LoRaWAN: %s, %s, DevEUI %s\n", lw::modeName(lw::cMode), lora::cRegion.c_str(), lw::u64hex(lw::devEui).c_str());
+    else mdcfg::out.printf("LoRaWAN aus: %s\n", lw::lastErr.c_str());
+  } else if (lora::begin(loraId)) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
   else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
 #endif
 #if MD_WIFI
@@ -1823,13 +1979,29 @@ void loop() {
     if (was != lora::autoSend) mdcfg::out.printf("Weg ins Internet: %s\n", lora::autoSend ? "LoRa-Funkstrecke" : "WLAN");
   }
   lora::loop(cInterval);
+  if (lw::cMode == lw::ONLY) {
+    lw::loop(cInterval, scan::sensors());
+    if (lw::upCount != lwSeen) {  // gesendet: Statuszeile
+      lwSeen = lw::upCount;
+      lastPath = "lorawan"; lastCode = 200; lastMsg = ""; lastSend = millis();
+    }
+    // Tiefschlaf: nach dem Einrichtungsfenster (5 Min., 2 Min. ohne Zugriff auf die Weboberfläche) und erster Nachricht
+    if (lw::cSleep && lw::joined && lw::upCount && millis() > 300000UL && millis() - webAt > 120000UL && millis() - lw::lastUp > 3000) {
+      mdcfg::out.println("LoRaWAN: Tiefschlaf");
+      uint32_t iv = (uint32_t)cInterval < lw::minIntervalS() ? lw::minIntervalS() : (uint32_t)cInterval;
+      lw::sleep(iv);
+    }
+  } else if (lw::cMode == lw::FALLBACK && lw::wantData && lwFallbackNow()) {
+    lw::wantData = false;
+    lwReport();
+  }
   forwardLoop();
   if (lora::inboxN != lastInbox) {  // neue Kurznachricht: Display wecken
     lastInbox = lora::inboxN;
     wakeDisplay();
   }
-  // Sender/Repeater (und Automatisch ohne Internet) melden über Funk statt über WLAN
-  bool viaLora = lora::sending();
+  // Sender/Repeater (und Automatisch ohne Internet) melden über Funk statt über WLAN; „nur LoRaWAN“ sendet selbst (lw::loop)
+  bool viaLora = lora::sending() || lw::cMode == lw::ONLY;
 #else
   bool viaLora = false;
 #endif
@@ -1863,6 +2035,10 @@ void loop() {
 #if MD_WIFI
   // Kein WLAN und kein Funkweg: Messungen im Intervall puffern
   if (!ready && !viaLora && scan::sensors() && cKey.length() && due) report();
+#if HELTEC
+  // Ersatzweg LoRaWAN: auch ohne Geräteschlüssel/WLAN im Intervall über LoRaWAN melden
+  if (!ready && scan::sensors() && due && lwFallbackNow() && !cKey.length()) report();
+#endif
   // Automatisch über Funk, aber WLAN da: alle 5 Min. prüfen, ob machsdir wieder erreichbar ist
   if (ready && viaLora && lora_auto() && millis() - lastSend > 300000) report();
   // Uhr gestellt? Dann gepufferte Messungen nachsenden (alle 3 s eine)

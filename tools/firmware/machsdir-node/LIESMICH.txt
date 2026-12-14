@@ -18,6 +18,16 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.12.0: LoRaWAN (Heltec V3/V4)
+-----------------------------------------------
+Weboberfläche → „LoRaWAN“. Betriebsart „Nur LoRaWAN“ (WLAN nur zur Einrichtung, optional Tiefschlaf für Akku)
+oder „WLAN mit Ersatzweg“ (Messwerte über LoRaWAN, wenn das WLAN ausfällt). Region wählen, AppKey erzeugen,
+DevEUI/JoinEUI/AppKey in TTN oder ChirpStack eintragen (LoRaWAN 1.0.4, OTAA), „Jetzt anmelden“.
+Ports: 11 Messwerte, 12 Status, 13 Befehle (Intervall, Ausgänge, Status, Senden, Neustart).
+Ohne machsdir: Formatter public/downloads/fw/lorawan-formatter.js in TTN/ChirpStack einfügen.
+Mit machsdir: TTN- bzw. ChirpStack-Schnittstelle anlegen – die Werte landen beim selben Gerät wie über WLAN.
+Die LoRa-Funkstrecke ist bei eingeschaltetem LoRaWAN aus (ein Funkmodul). Sendezeit-Grenze (30 s/Tag) wird eingehalten.
+
 Neu in Firmware 1.11.5
 ----------------------
 - Update-Hinweis in der Weboberfläche: „Firmware x.y.z ist verfügbar“ mit Knopf „In machsdir aktualisieren“

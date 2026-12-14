@@ -62,6 +62,44 @@ Details je Board stehen in der `LIESMICH.txt` des jeweiligen Sketch-Ordners.
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
 
+## Neu in 1.12.0 – LoRaWAN
+
+Heltec WiFi LoRa 32 V3/V4 können jetzt auch als **LoRaWAN-Gerät** laufen (The Things Network, ChirpStack oder jedes
+andere LoRaWAN-Netz mit Gateway in Reichweite). Die Firmware lässt sich damit auch **nur für LoRaWAN** nutzen –
+ganz ohne WLAN und ohne machsdir.
+
+- **Drei Betriebsarten** (Weboberfläche → „LoRaWAN“): *Aus* · *Nur LoRaWAN* (WLAN nur zur Einrichtung) ·
+  *WLAN mit Ersatzweg* (normal über WLAN, bei Ausfall über LoRaWAN). Die LoRa-Funkstrecke ist dabei aus – es gibt nur ein Funkmodul.
+- **OTAA, LoRaWAN 1.0.4.** DevEUI wird aus der Chipnummer gebildet, AppKey erzeugt das Gerät selbst („Neu erzeugen“).
+  JoinEUI frei wählbar (leer = 0000000000000000). Regionen EU868, UK868, US915, CA915, AU915, IN865.
+- **Akku-Betrieb:** Bei „Nur LoRaWAN“ optional Tiefschlaf zwischen den Messungen. Sitzung bleibt im RTC-Speicher,
+  kein erneutes Anmelden nach dem Aufwachen. Weboberfläche 5 Min. nach dem Einschalten bzw. nach Drücken von PRG.
+- **Fair Use:** Das Gerät misst die Sendezeit und verlängert das Intervall, damit 30 s pro Tag (TTN) nicht überschritten werden.
+  Lange Datensätze werden auf mehrere Nachrichten verteilt.
+- **Downlinks (Port 13):** Intervall setzen, Ausgang (Relais/Dimmer) schalten, Status anfordern, Messwerte senden, Neustart.
+- **Datenformat machsdir v1 (MDP):** Port 11 Messwerte, Port 12 Status. Kompakt, mit Typ- und Feldnummern, ohne festes Schema –
+  neue Sensoren brauchen keine neue Firmware auf der Gegenseite.
+- **Formatter für TTN/ChirpStack:** [`public/downloads/fw/lorawan-formatter.js`](public/downloads/fw/lorawan-formatter.js)
+  (`decodeUplink`, `encodeDownlink`, `decodeDownlink`). In TTN unter *Payload formatters → Uplink/Downlink → Custom JavaScript* einfügen.
+  Mit machsdir ist kein Formatter nötig – die TTN-/ChirpStack-Schnittstelle entschlüsselt die Daten selbst und ordnet sie
+  demselben Gerät zu wie über WLAN.
+
+**TTN einrichten:** End device manuell anlegen → Frequency plan passend zur Region (EU: „Europe 863-870 MHz (SF9 for RX2 – recommended)“) →
+LoRaWAN 1.0.4, Regional Parameters RP002-1.0.3 → DevEUI, JoinEUI und AppKey aus der Weboberfläche eintragen → im Gerät „Jetzt anmelden“.
+
+Beispiel (Port 11, Hex) und Ergebnis des Formatters:
+
+```
+01 01 90 02 2b 10 52 0e 23 0f ac 02 90 03 01 22 08 59 02 21 01 e5 03 32 01 8b cd …
+
+{ "battery": 82, "voltage": 4.012, "temperature": 21.37, "humidity": 48.5, "pressure": 1013.25,
+  "sensors": { "bme280:#90": { "temperature": 21.37, "humidity": 48.5, "pressure": 1013.25 }, … } }
+```
+
+Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "relais1", "value": 1 } ] }` · `{ "status": true }` · `{ "restart": true }`.
+
+> Class A: Ein Downlink kommt erst nach der nächsten Meldung des Geräts an. Im Tiefschlaf gehen Ausgänge nicht.
+
 ## Neu in 1.11.5
 
 - **Update-Hinweis in der Weboberfläche:** Meldet machsdir eine neuere Firmware, zeigt das Gerät „Firmware x.y.z ist verfügbar“
@@ -164,7 +202,7 @@ und begrenzt die Befehle auf 30 je Ausgang und Minute.
 
 ```
 .github/workflows/firmware.yml   Baut alle Firmwares (GitHub Actions)
-public/downloads/fw/             Manifeste für „Im Browser installieren“ (ESP Web Tools)
+public/downloads/fw/             Manifeste für „Im Browser installieren“ (ESP Web Tools), LoRaWAN-Formatter
 tools/firmware/common/           Gemeinsame Dateien – hier ändern!
 tools/firmware/machsdir-node/    Sketch ESP32 / Heltec / Pico (Kopien aus common/)
 tools/firmware/machsdir-stm32/   Sketch STM32 / UNO R4 / ESP8266 / T-SIM7080G
@@ -180,7 +218,7 @@ tools/dev/sync-firmware.sh       Kopiert common/ in die Sketch-Ordner
 Die Firmware-Version steht im Sketch, z. B. in `machsdir-node.ino`:
 
 ```cpp
-static const char* FW = "machsdir-node/1.11.5";
+static const char* FW = "machsdir-node/1.12.0";
 ```
 
 Der Workflow liest sie von dort und schreibt sie in die Manifeste.
