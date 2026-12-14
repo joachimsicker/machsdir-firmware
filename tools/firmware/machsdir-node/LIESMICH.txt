@@ -18,6 +18,11 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.11.5
+----------------------
+- Update-Hinweis in der Weboberfläche: „Firmware x.y.z ist verfügbar“ mit Knopf „In machsdir aktualisieren“
+  (öffnet die Installationsseite mit vorausgewähltem Board und Betriebsart; Aktualisieren per USB, Einstellungen bleiben).
+
 Neu in Firmware 1.11.4
 ----------------------
 - Helligkeit: neu VEML7700/VEML6030 auf 0x10 (veml7700:0); VEML6075 (UV) wird als „keine Helligkeit“ gemeldet.

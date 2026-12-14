@@ -90,7 +90,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.11.4";
+static const char* FW = "machsdir-node/1.11.5";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -559,9 +559,19 @@ static void claimLoop() {
   }
 }
 
+// Neuere Firmware laut machsdir (Version und Link zur Seite „Firmware aktualisieren“ mit vorausgewähltem Board)
+static String fwNew, fwNewUrl;
+
 static void actResponse(const String& resp) {
   JsonDocument d;
   if (deserializeJson(d, resp)) return;
+  if (d["fw"].is<JsonObject>()) {
+    fwNew = String((const char*)(d["fw"]["latest"] | ""));
+    String u = d["fw"]["url"] | "";
+    fwNewUrl = u.startsWith("https://") || u.startsWith("http://") ? u : "";
+  } else if (d["ok"].is<bool>()) {
+    fwNew = "";  // aktuell (oder Hinweis zurückgenommen)
+  }
   if (d["cfg"].is<JsonObject>()) applyRemote(d["cfg"]["set"], d["cfg"]["seq"] | 0u, false);
   if (d["act"].is<JsonObject>())
     for (JsonPairConst kv : d["act"].as<JsonObjectConst>()) actCommand(kv.key().c_str(), kv.value(), 0);
@@ -1003,6 +1013,7 @@ static void hState() {
 #endif
   d["bat_mv"] = batMv;
   d["wifi_fail"] = wifiFail;
+  if (fwNew.length()) { d["fw_new"]["v"] = fwNew; d["fw_new"]["url"] = fwNewUrl; }
   d["i2c_scan"] = true;
   if (!cWiz) {  // Einrichtungs-Assistent anzeigen, mit Passwort-Vorschlag
     if (!wizPass.length()) wizPass = genPass();
