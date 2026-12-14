@@ -18,6 +18,12 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.11.2
+----------------------
+- Modul „Helligkeit“ erkennt neben dem BH1750 (0x23/0x5C) auch TSL2561 (0x39/0x49) und APDS-9960 (0x39) –
+  viele als „Lichtsensor“ verkaufte Platinen tragen einen dieser Chips. Die I²C-Suche benennt 0x39/0x49.
+  Der Messwert kommt als tsl2561:0 bzw. apds9960:0 (Helligkeit in lx).
+
 Neu in Firmware 1.11.1
 ----------------------
 - Funk-Region lässt sich auch in machsdir unter Schnittstellen → Gerät einstellen (nur über WLAN).

@@ -4,7 +4,7 @@ Offene Firmware für selbst gebaute Geräte, die Messwerte an [machsdir.io](http
 ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Board-Familie, eingerichtet über eine
 Weboberfläche im Browser, ohne Programmieren.
 
-**Aktuelle Version:** machsdir-node **1.11.1** · machsdir-stm32 1.1 · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.11.2** · machsdir-stm32 1.1 · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -16,6 +16,7 @@ Weboberfläche im Browser, ohne Programmieren.
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.11.2](#neu-in-1112)
 - [Neu in 1.11.1](#neu-in-1111)
 - [Neu in 1.11.0](#neu-in-1110)
 - [Neu in 1.10.0](#neu-in-1100)
@@ -33,7 +34,7 @@ Weboberfläche im Browser, ohne Programmieren.
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.11.1 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.11.2 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke (Heltec), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.1 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8, Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -57,6 +58,12 @@ Details je Board stehen in der `LIESMICH.txt` des jeweiligen Sketch-Ordners.
 5. In der Weboberfläche (`http://machsdir-xxxx.local` oder IP-Adresse) Module anhaken, Pins prüfen, speichern.
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.11.2
+
+- Modul „Helligkeit“ erkennt neben dem BH1750 (0x23/0x5C) auch **TSL2561** (0x39/0x49) und **APDS-9960** (0x39) automatisch –
+  viele als „Lichtsensor“ verkaufte Platinen tragen einen dieser Chips. Messwert als `tsl2561:0` bzw. `apds9960:0` (lx).
+- Die I²C-Suche in der Weboberfläche benennt 0x39 und 0x49.
 
 ## Neu in 1.11.1
 
@@ -147,7 +154,7 @@ tools/dev/sync-firmware.sh       Kopiert common/ in die Sketch-Ordner
 Die Firmware-Version steht im Sketch, z. B. in `machsdir-node.ino`:
 
 ```cpp
-static const char* FW = "machsdir-node/1.11.1";
+static const char* FW = "machsdir-node/1.11.2";
 ```
 
 Der Workflow liest sie von dort und schreibt sie in die Manifeste.
