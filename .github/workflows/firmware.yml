@@ -12,6 +12,7 @@ on:
 
 env:
   ESP32_CORE: '3.2.0'        # Espressif Arduino-Core
+  ESP32_CORE_C5: '3.3.5'     # für C5/H2 (C5 erst ab 3.3). Nicht „neueste“: ab 4.0 gibt es BLEDevice.h nicht mehr (neue BLE-API)
   RADIOLIB: '7.7.1'          # RadioLib 7.x (8.x hat eine neue Schnittstelle)
   ARDUINOJSON: '7.4.3'
   ONEWIRE: '2.3.8'
@@ -140,7 +141,8 @@ jobs:
           stm stm32-wl55jc "Nucleo_64:pnum=NUCLEO_WL55JC1"
           stm stm32-f411   "GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen"
           stm stm32-f401   "GenF4:pnum=BLACKPILL_F401CE,usb=CDCgen"
-          stm stm32-f103   "GenF1:pnum=BLUEPILL_F103C8,usb=CDCgen"
+          # Blue Pill: Firmware passt nicht in 64 KB – gebaut für die verbreitete Ausführung mit 128 KB Flash
+          stm stm32-f103   "GenF1:pnum=BLUEPILL_F103C8B,usb=CDCgen"
 
       - name: Aufräumen (STM32)
         if: always()
@@ -154,17 +156,13 @@ jobs:
           arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" --build-property "compiler.cpp.extra_flags=-DMD_TSIM" --export-binaries --output-dir out/tsim7080 tools/firmware/machsdir-stm32
           EOS
 
-      - name: ESP32-C5 und ESP32-H2 (neuerer Core 3.3+, zuletzt – ersetzt den Core)
+      - name: ESP32-C5 und ESP32-H2 (Core 3.3.x, zuletzt – ersetzt den Core)
         run: |
           bash tools/dev/ci-try.sh "ESP32-Core 3.3+ (für C5/H2)" <<'EOS'
           URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
           rm -rf ~/.arduino15/packages/esp32/tools ~/.cache/arduino   # alte Toolchains weg (Platz) – install lädt die passenden neu
-          arduino-cli core install esp32:esp32 --additional-urls "$URL"   # neueste Version (C5 erst ab 3.3)
+          arduino-cli core install "esp32:esp32@${ESP32_CORE_C5}" --additional-urls "$URL"
           arduino-cli core list
-          # Diagnose „BLEDevice.h fehlt“: welche Bibliotheken bringt der neue Core mit?
-          for d in ~/.arduino15/packages/esp32/hardware/esp32/*/; do echo "$d"; ls "$d/libraries" | tr '\n' ' '; echo; done
-          F=$(ls -d ~/.arduino15/packages/esp32/hardware/esp32/*/libraries/BLE 2>/dev/null | tail -1)
-          if [ -n "$F" ]; then cat "$F/library.properties"; ls "$F/src" | head -20; else echo "::warning title=ESP32-Core 3.3+::keine Bibliothek BLE im Core – C5/H2 brauchen eine Anpassung"; fi
           EOS
           bash tools/dev/ci-try.sh "ESP32-C5" <<'EOS'
           arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node
