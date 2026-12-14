@@ -159,19 +159,35 @@ static bool present(uint8_t a) {
 // oder APDS-9960 (0x39, ID 0xAB). Viele als „Lichtsensor“ verkaufte Platinen tragen statt des BH1750 einen dieser Chips.
 static uint8_t bhAddr = 0;
 static uint8_t bhFails = 0;
-static uint8_t luxChip = 0;    // 0 = BH1750, 1 = TSL2561, 2 = APDS-9960, 3 = APDS-9930/TSL2572 (TAOS-Familie)
+static uint8_t luxChip = 0;    // 0 BH1750, 1 TSL2561, 2 APDS-9960, 3 APDS-9930/TSL2572, 4 VEML7700/VEML6030
 static bool i2cBusOn = false;  // I²C-Bus gestartet (begin() oder Suche aus der Weboberfläche)
-static char luxHint[40] = "";  // Diagnose, wenn auf 0x39/0x49 ein unbekannter Chip antwortet
+static char luxHint[40] = "";  // Diagnose, wenn ein unbekannter Chip antwortet
+static char luxInfo[40] = "";  // erkannter Chip mit gelesenen ID-Bytes (Anzeige „… gefunden“)
 static const char* luxName() {
-  return luxChip == 1 ? "TSL2561" : (luxChip == 2 ? "APDS-9960" : (luxChip == 3 ? "APDS-9930/TSL2572" : "BH1750"));
+  static const char* n[] = {"BH1750", "TSL2561", "APDS-9960", "APDS-9930/TSL2572", "VEML7700"};
+  return n[luxChip < 5 ? luxChip : 0];
 }
 static const char* luxKey() {
-  return luxChip == 1 ? "tsl2561:0" : (luxChip == 2 ? "apds9960:0" : (luxChip == 3 ? "apds9930:0" : "bh1750:0"));
+  static const char* k[] = {"bh1750:0", "tsl2561:0", "apds9960:0", "apds9930:0", "veml7700:0"};
+  return k[luxChip < 5 ? luxChip : 0];
+}
+static bool i2cWrite16(uint8_t a, uint8_t reg, uint16_t v) {  // 16 Bit, niederwertiges Byte zuerst (VEML)
+  bus->beginTransmission(a);
+  bus->write(reg);
+  bus->write((uint8_t)(v & 0xFF));
+  bus->write((uint8_t)(v >> 8));
+  return bus->endTransmission() == 0;
+}
+static void luxFound(uint8_t a, uint8_t chip, const char* ids) {
+  bhAddr = a;
+  luxChip = chip;
+  snprintf(luxInfo, sizeof(luxInfo), "%s (0x%02X, ID %s)", luxName(), a, ids);
 }
 static void bhBegin() {
   bhFails = 0;
   luxChip = 0;
   luxHint[0] = 0;
+  luxInfo[0] = 0;
   bhAddr = present(0x23) ? 0x23 : (present(0x5C) ? 0x5C : 0);
   if (bhAddr) {
     bus->beginTransmission(bhAddr);
@@ -180,37 +196,61 @@ static void bhBegin() {
     bus->beginTransmission(bhAddr);
     bus->write(0x10);  // fortlaufend, hohe Auflösung (1 lx, 120 ms)
     bus->endTransmission();
+    snprintf(luxInfo, sizeof(luxInfo), "BH1750");
     return;
   }
+  char ids[12];
   for (uint8_t a : {(uint8_t)0x39, (uint8_t)0x49}) {  // 0x29 bleibt TSL2591/VL53 vorbehalten
     if (!present(a)) continue;
+    // Erst nur lesen, nichts schreiben: 0x92 = ID der APDS-/TAOS-Familie, 0x8A = ID des TSL2561
     uint8_t id = 0, id2 = 0, ctl = 0;
-    bool r92 = i2cRead(a, 0x92, &id, 1);  // APDS-99x0 / TSL257x: ID-Register 0x12
-    if (r92 && (id == 0xAB || id == 0x9C || id == 0xA8 || id == 0xAA || id == 0xA9)) {
-      bhAddr = a; luxChip = 2;
+    bool r92 = i2cRead(a, 0x92, &id, 1);
+    bool r8a = i2cRead(a, 0x8A, &id2, 1);
+    snprintf(ids, sizeof(ids), "%s%02X/%s%02X", r92 ? "" : "?", id, r8a ? "" : "?", id2);
+    bool apdsId = r92 && id != 0x00 && id != 0xFF && id != id2;  // TSL2561 hat kein Register 0x12
+    if (apdsId && id >= 0x90 && id <= 0xAF) {  // APDS-9960 (0xAB, Nachbauten 0xA8/0x9C/…)
+      luxFound(a, 2, ids);
       i2cWrite(a, 0x81, 0xDB);  // ATIME: 37 Zyklen ≈ 103 ms
       i2cWrite(a, 0x8F, 0x01);  // Verstärkung 4×
       i2cWrite(a, 0x80, 0x03);  // einschalten + Helligkeit messen
       return;
     }
-    if (r92 && (id == 0x39 || id == 0x30 || id == 0x34 || id == 0x3D || id == 0x29 || id == 0x20)) {
-      bhAddr = a; luxChip = 3;
+    if (apdsId && (id == 0x39 || id == 0x30 || id == 0x34 || id == 0x3D || id == 0x29 || id == 0x20)) {
+      luxFound(a, 3, ids);
       i2cWrite(a, 0x81, 0xDB);  // ATIME ≈ 101 ms
       i2cWrite(a, 0x8F, 0x20);  // Verstärkung 1×
       i2cWrite(a, 0x80, 0x03);  // einschalten + Helligkeit messen
       return;
     }
+    if (apdsId) {  // anderer Chip mit ID-Register 0x12: nicht raten (sonst falsche Werte, z. B. immer 0 lx)
+      snprintf(luxHint, sizeof(luxHint), "0x%02X: ID %s", a, ids);
+      continue;
+    }
     // TSL2561: einschalten und Steuerregister zurücklesen (wie die Adafruit-Bibliothek, auch Nachbauten)
     i2cWrite(a, 0x80, 0x03);
     delay(5);
-    bool rc = i2cRead(a, 0x80, &ctl, 1);
-    bool ri = i2cRead(a, 0x8A, &id2, 1);
-    if (rc && (ctl & 0x03) == 0x03) {
-      bhAddr = a; luxChip = 1;
+    if (i2cRead(a, 0x80, &ctl, 1) && (ctl & 0x03) == 0x03) {
+      luxFound(a, 1, ids);
       i2cWrite(a, 0x81, 0x02);  // 402 ms, Verstärkung 1×
       return;
     }
-    snprintf(luxHint, sizeof(luxHint), "0x%02X: ID %s%02X/%s%02X", a, r92 ? "" : "?", id, ri ? "" : "?", id2);
+    snprintf(luxHint, sizeof(luxHint), "0x%02X: ID %s", a, ids);
+  }
+  // VEML7700 / VEML6030 auf 0x10 (VEML6075 ist ein UV-Sensor mit ID 0x26 in Register 0x0C – keine Helligkeit)
+  if (present(0x10)) {
+    uint8_t v[2] = {0, 0}, u[2] = {0, 0};
+    bool rv = i2cRead(0x10, 0x07, v, 2);
+    bool ru = i2cRead(0x10, 0x0C, u, 2);
+    snprintf(ids, sizeof(ids), "%s%02X%02X", rv ? "" : "?", v[1], v[0]);
+    if (ru && u[0] == 0x26 && u[1] == 0x00) {
+      snprintf(luxHint, sizeof(luxHint), "0x10: VEML6075 (UV, keine Helligkeit)");
+    } else if (rv) {
+      luxFound(0x10, 4, ids);
+      i2cWrite16(0x10, 0x00, 0x0000);  // Verstärkung 1×, 100 ms, eingeschaltet
+      i2cWrite16(0x10, 0x03, 0x0000);  // Stromsparmodus aus
+    } else {
+      snprintf(luxHint, sizeof(luxHint), "0x10: ID %s", ids);
+    }
   }
 }
 static bool bhFail() {
@@ -241,7 +281,9 @@ static bool bhRead(float& lx) {
     if (!i2cRead(bhAddr, 0x94, b, 8)) return bhFail();
     bhFails = 0;
     float rr = (float)(b[2] | (b[3] << 8)), gg = (float)(b[4] | (b[5] << 8)), bb = (float)(b[6] | (b[7] << 8));
+    float cc = (float)(b[0] | (b[1] << 8));
     lx = (-0.32466f * rr + 1.57837f * gg - 0.73191f * bb) / 4.0f;
+    if (lx <= 0 && cc > 0) lx = cc / 4.0f * 0.25f;  // Formel versagt bei manchem LED-Licht: grob aus dem Klarkanal
     if (lx < 0) lx = 0;
     return true;
   }
@@ -253,6 +295,15 @@ static bool bhRead(float& lx) {
     if (c0 >= 37888) return false;  // übersteuert (ATIME 37 Zyklen)
     float i1 = c0 - 1.862f * c1, i2 = 0.746f * c0 - 1.291f * c1, v = i1 > i2 ? i1 : i2;
     lx = v > 0 ? v * (0.49f * 52.0f / 101.0f) : 0;
+    return true;
+  }
+  if (luxChip == 4) {  // VEML7700: 0,0576 lx je Zählschritt bei 1× / 100 ms, Korrektur laut Hersteller für hohe Werte
+    uint8_t b[2];
+    if (!i2cRead(bhAddr, 0x04, b, 2)) return bhFail();
+    bhFails = 0;
+    float x = (float)(b[0] | (b[1] << 8)) * 0.0576f;
+    if (x > 1000) x = ((6.0135e-13f * x - 9.3924e-9f) * x + 8.1488e-5f) * x * x + 1.0023f * x;
+    lx = x;
     return true;
   }
   if (bus->requestFrom(bhAddr, (uint8_t)2) != 2) return bhFail();
@@ -1236,8 +1287,24 @@ static void i2cRetry() {
 }
 
 // Für die Weboberfläche: alle antwortenden Adressen am I²C-Bus (Fehlersuche). -1 = kein I²C-Modul eingeschaltet.
-static int i2cScan(JsonArray a) {
-  if (!needI2c()) return -1;
+// I²C-Module, die eingeschaltet sind (Schlüssel wie in der Weboberfläche) – für die Bewertung gefundener Adressen
+static void i2cMods(JsonArray a) {
+  if (m.bh) a.add("bh1750");
+  if (m.bme) a.add("bme280");
+  if (m.sht) a.add("sht");
+  if (m.aht) a.add("aht20");
+  if (m.b68) a.add("bme680");
+  if (m.scd) a.add("scd4x");
+  if (m.sgp) a.add("sgp");
+  if (m.ina) a.add("ina");
+  if (m.vl) a.add("vl53");
+  if (m.mpu) a.add("mpu6050");
+  if (m.tsl) a.add("tsl2591");
+}
+
+// force: auch ohne eingeschaltetes I²C-Modul suchen (nur auf ausdrücklichen Wunsch – die Pins könnten anders belegt sein)
+static int i2cScan(JsonArray a, bool force = false) {
+  if (!needI2c() && !force) return -1;
   if (!i2cBusOn) {
 #if defined(MD_HELTEC)
     bus = md_i2c(m.sda, m.scl, true);
@@ -1491,7 +1558,7 @@ static bool calib(const String& what, float v) {
 static void info(JsonObject o) {
   if (m.ds) o["ds18b20"] = dsCount;
   if (m.bh) {
-    o["bh1750"] = bhAddr ? luxName() : "";
+    o["bh1750"] = bhAddr ? (const char*)luxInfo : "";
     if (!bhAddr && luxHint[0]) o["bh1750_hint"] = luxHint;
   }
   if (m.bme) o["bme280"] = bmeAddr ? (bmeHum ? "BME280" : "BMP280") : "";

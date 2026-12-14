@@ -90,7 +90,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.11.3";
+static const char* FW = "machsdir-node/1.11.4";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -733,6 +733,17 @@ static int report() {
   baseDoc(doc);
   if (WiFi.status() == WL_CONNECTED) doc["rssi"] = WiFi.RSSI();
   doc["ip"] = netIP().toString();
+  // I²C-Bus beim ersten Bericht und danach alle 6 Stunden melden: machsdir zeigt unbekannte oder ungenutzte Sensoren
+  static uint32_t i2cRepAt = 0;
+  static bool i2cRepDone = false;
+  if (sens::needI2c() && (!i2cRepDone || millis() - i2cRepAt > 21600000UL)) {
+    i2cRepDone = true;
+    i2cRepAt = millis();
+    JsonObject ic = doc["i2c"].to<JsonObject>();
+    sens::i2cScan(ic["a"].to<JsonArray>());
+    sens::i2cMods(ic["m"].to<JsonArray>());
+    if (sens::luxHint[0]) ic["h"] = (const char*)sens::luxHint;
+  }
   String body;
   serializeJson(doc, body);
   String resp;
@@ -1146,8 +1157,9 @@ static void hWizard() {
 static void hI2c() {
   JsonDocument d;
   JsonArray a = d["found"].to<JsonArray>();
-  int n = sens::i2cScan(a);
+  int n = sens::i2cScan(a, web.arg("force") == "1");
   d["ok"] = n >= 0;
+  if (sens::luxHint[0]) d["hint"] = (const char*)sens::luxHint;
   d["sda"] = sens::m.sda;
   d["scl"] = sens::m.scl;
   String out;

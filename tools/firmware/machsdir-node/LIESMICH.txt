@@ -18,6 +18,16 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.11.4
+----------------------
+- Helligkeit: neu VEML7700/VEML6030 auf 0x10 (veml7700:0); VEML6075 (UV) wird als „keine Helligkeit“ gemeldet.
+- Erkennung auf 0x39/0x49 sicherer: APDS-Chips werden nicht mehr als TSL2561 erkannt (Folge war immer 0 lx),
+  unbekannte IDs werden angezeigt. Die Weboberfläche nennt Chip, Adresse und ID-Bytes.
+- I²C-Suche bewertet jede Adresse (aktiv, Modul aus → Knopf „einschalten“, Chip nicht erkannt, unbekannter Sensor)
+  und sucht auf Wunsch auch ohne eingeschaltetes I²C-Modul.
+- Meldet den I²C-Bus beim ersten Bericht und alle 6 Stunden an machsdir (nur WLAN, nur mit I²C-Modul):
+  machsdir zeigt unter Schnittstellen → Gerät unbekannte und ungenutzte Sensoren.
+
 Neu in Firmware 1.11.3
 ----------------------
 - Helligkeit: Erkennung auf 0x39/0x49 robuster – TSL2561 auch als Nachbau, dazu APDS-9930/TSL2572 (apds9930:0).
