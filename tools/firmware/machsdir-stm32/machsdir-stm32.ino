@@ -498,20 +498,16 @@ static void wifiJoin() {
 }
 #endif
 
-#if defined(MD_NET_AT)
-// ESP-Modul (AT-Firmware) an USART2: PA3 = RX, PA2 = TX. Eigene Instanz, weil nicht jede Variante (z. B. Black Pill F401/F411)
-// ein fertiges „Serial2“ anlegt.
-static HardwareSerial atSerial(PA3, PA2);
-#endif
-
 static void netBegin() {
 #if defined(MD_NET_ETH)
   Ethernet.begin();  // DHCP
   mdcfg::out.print("Ethernet: ");
   mdcfg::out.println(Ethernet.localIP().toString());
 #elif defined(MD_NET_AT)
-  atSerial.begin(115200);
-  WiFi.init(atSerial);
+  // Serial2 = USART2 (PA2/PA3). Angelegt wird sie über build_opt.h (-DENABLE_HWSERIAL2) – der STM32-Core legt
+  // sie sonst nicht an, und ab Core 3.0 lässt sich HardwareSerial nicht mehr selbst erzeugen.
+  Serial2.begin(115200);
+  WiFi.init(Serial2);
   if (WiFi.status() == WL_NO_MODULE) {
     mdcfg::out.println("ESP-Modul antwortet nicht (AT-Firmware, PA2/PA3, 115200 Baud?)");
     return;

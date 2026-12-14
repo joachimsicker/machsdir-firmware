@@ -80,10 +80,11 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 
 ## Neu in machsdir-stm32 1.1.1 und beim Bauen
 
-- **Black Pill F401/F411:** baut wieder – das ESP-Modul (AT-Firmware) hängt an einer eigenen seriellen Schnittstelle
-  an PA2/PA3 (nicht jede Variante bringt ein fertiges `Serial2` mit).
+- **Black Pill F401/F411:** baut wieder – das ESP-Modul (AT-Firmware) hängt an `Serial2` (USART2, PA2/PA3).
+  Angelegt wird sie über `build_opt.h` im Sketch-Ordner (`-DENABLE_HWSERIAL2`); der STM32-Core legt sie sonst nicht an.
 - **Blue Pill F103C8:** gebaut für 128 KB Flash (viele C8 haben das). In 64 KB passt die Firmware nicht.
 - **ESP32-C5/H2:** gebaut mit ESP32-Core 3.3.5. Ab Core 4.0 gibt es `BLEDevice.h` nicht mehr (neue BLE-Schnittstelle).
+  Der Funk-Scanner nutzt auf dem C5 NimBLE – die Adressart heißt dort `BLE_ADDR_PUBLIC` statt `BLE_ADDR_TYPE_PUBLIC` (scan.h).
 
 ## Neu in 1.12.2
 

@@ -66,6 +66,16 @@ static void stable() {}
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <BLEAdvertisedDevice.h>
+// Adressart: Bluedroid (ESP32, S3, C3, C6 im Core 3.2) kennt BLE_ADDR_TYPE_*, NimBLE (z. B. ESP32-C5 im Core 3.3) BLE_ADDR_*
+#if defined(CONFIG_BT_BLUEDROID_ENABLED) || defined(CONFIG_BLUEDROID_ENABLED)
+#define MD_ADDR_PUBLIC BLE_ADDR_TYPE_PUBLIC
+#define MD_ADDR_RANDOM BLE_ADDR_TYPE_RANDOM
+#define MD_ADDR_T esp_ble_addr_type_t
+#else
+#define MD_ADDR_PUBLIC BLE_ADDR_PUBLIC
+#define MD_ADDR_RANDOM BLE_ADDR_RANDOM
+#define MD_ADDR_T uint8_t
+#endif
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <map>
@@ -203,13 +213,13 @@ static void runJob(JsonObject job) {
   String svc = job["service"] | "";
   String chr = job["char"] | "";
   String hex = job["hex"] | "";
-  uint8_t type = BLE_ADDR_TYPE_PUBLIC;
+  uint8_t type = MD_ADDR_PUBLIC;
   xSemaphoreTake(lock, portMAX_DELAY);
   auto it = addrType.find(mac);
   if (it != addrType.end()) type = it->second;
   xSemaphoreGive(lock);
-  bool ok = client->connect(BLEAddress(mac.c_str()), (esp_ble_addr_type_t)type);
-  if (!ok && type == BLE_ADDR_TYPE_PUBLIC) ok = client->connect(BLEAddress(mac.c_str()), BLE_ADDR_TYPE_RANDOM);
+  bool ok = client->connect(BLEAddress(mac.c_str()), (MD_ADDR_T)type);
+  if (!ok && type == MD_ADDR_PUBLIC) ok = client->connect(BLEAddress(mac.c_str()), (MD_ADDR_T)MD_ADDR_RANDOM);
   if (!ok) {
     r["ok"] = false;
     r["error"] = "Verbindung fehlgeschlagen";
