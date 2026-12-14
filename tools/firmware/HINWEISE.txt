@@ -11,6 +11,11 @@ machsdir-Firmware – Hinweise zu Sicherheit und Abgrenzung
    bereitgestellt; zugesicherte Eigenschaften gibt es nicht. Die gesetzliche Haftung (z. B. bei Vorsatz,
    grober Fahrlässigkeit, Verletzung von Leben, Körper oder Gesundheit) bleibt unberührt.
 
+   Schaltpläne prüfen: Schaltpläne, Anschluss- und Teilelisten auf machsdir.io und in dieser Firmware werden
+   automatisch erzeugt bzw. sind Beispiele und können Fehler enthalten. Prüfe sie vor dem Anschließen selbst
+   anhand der Datenblätter von Board und Bauteilen – vor allem Pinbelegung, Versorgungsspannung (3,3 V oder 5 V),
+   Polarität und Stromaufnahme. Der Nachbau erfolgt auf eigene Verantwortung.
+
 3. Steuern von Geräten (Relais, Impuls, Dimmer) – experimentell
    - Nicht für sicherheitskritische Anwendungen: kein Personenschutz, kein Brandschutz, keine medizinischen
      Geräte, keine Türen und Tore ohne eigene Sicherung (Lichtschranke, Endschalter, Kraftbegrenzung).

@@ -90,7 +90,7 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 
-static const char* FW = "machsdir-node/1.10.0";
+static const char* FW = "machsdir-node/1.11.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -109,6 +109,8 @@ int cDsec = 30;
 String cSsid2 = "", cPass2 = "", cSsid3 = "", cPass3 = "";  // weitere WLANs (der Reihe nach)
 bool cWopen = false;    // offene WLANs nutzen, wenn kein eigenes erreichbar ist (mit Zertifikatsprüfung)
 int cCfgSeq = 0;        // zuletzt übernommene Änderung aus machsdir (Fernparametrierung)
+int cWiz = 0;           // Einrichtungs-Assistent abgeschlossen (1.11): danach hat das Geräte-WLAN ein Passwort
+String wizPass = "";    // Vorschlag für das Geräte-WLAN-Passwort (zufällig, nur im Speicher, bis er übernommen ist)
 
 mdcfg::Field FIELDS[] = {
     {"name", mdcfg::STR, &cName, false},     {"ssid", mdcfg::STR, &cSsid, false},
@@ -121,6 +123,7 @@ mdcfg::Field FIELDS[] = {
     {"ssid2", mdcfg::STR, &cSsid2, false},  {"pass2", mdcfg::STR, &cPass2, true},
     {"ssid3", mdcfg::STR, &cSsid3, false},  {"pass3", mdcfg::STR, &cPass3, true},
     {"wopen", mdcfg::BOOL, &cWopen, false}, {"cseq", mdcfg::INT, &cCfgSeq, false},
+    {"wiz", mdcfg::INT, &cWiz, false},
     {"opmode", mdcfg::INT, &scan::cMode, false}, {"scan_wifi", mdcfg::BOOL, &scan::cWifi, false},
     {"probes", mdcfg::BOOL, &scan::cProbes, false}, {"commands", mdcfg::BOOL, &scan::cCommands, false},
 #if HELTEC
@@ -139,6 +142,7 @@ bool apOn = false, wifiFail = false;
 uint32_t staLostAt = 0, staOkAt = 0, wifiTryAt = 0, lastSend = 0, lastEvent = 0, lastRead = 0, btnAt = 0;
 int lastCode = 0;
 String lastMsg = "";
+String lastPath = "";  // Weg des letzten Berichts: "wifi" oder "lora" (Anzeige in der Weboberfläche)
 String liveJson = "{}";
 int batMv = 0;
 int netFails = 0;              // Berichte in Folge ohne Verbindung zu machsdir
@@ -696,7 +700,20 @@ static void actFlush() {
 }
 
 static int report() {
+#if HELTEC
+  // Sender, Repeater oder „Automatisch“ ohne Internet: über die Funkstrecke – nie über ein fehlendes WLAN
+  if (lora::cMode != lora::OFF && lora::sending()) {
+    readLive();
+    if (!lora::ok) {
+      lastPath = "lora"; lastCode = -5; lastMsg = String("lora: ") + lora::lastErr; lastSend = millis();
+      return lastCode;
+    }
+    lora::sendData();  // setzt lastCode/lastMsg/lastSend über lora::onData
+    return lastCode;
+  }
+#endif
   String token, secret;
+  lastPath = "wifi";
   if (!keyParts(token, secret)) { lastCode = -1; lastMsg = "key"; lastSend = millis(); return -1; }
   if (!netUp()) {
     readLive();
@@ -968,6 +985,14 @@ static void hState() {
 #endif
   d["bat_mv"] = batMv;
   d["wifi_fail"] = wifiFail;
+  d["i2c_scan"] = true;
+  if (!cWiz) {  // Einrichtungs-Assistent anzeigen, mit Passwort-Vorschlag
+    if (!wizPass.length()) wizPass = genPass();
+    d["wiz"]["pass"] = wizPass;
+  } else if (cApPass.length() < 8) {
+    if (!wizPass.length()) wizPass = genPass();
+    d["ap_suggest"] = wizPass;  // offenes Geräte-WLAN: Vorschlag zum Absichern
+  }
   JsonObject ap = d["ap"].to<JsonObject>();
   ap["on"] = apOn;
   ap["ssid"] = apSsid;
@@ -982,6 +1007,7 @@ static void hState() {
   JsonObject r = d["report"].to<JsonObject>();
   r["code"] = lastCode;
   r["msg"] = lastMsg;
+  r["via"] = lastPath;
   r["ago"] = lastSend ? (millis() - lastSend) / 1000 : 0;
   uint32_t due = (uint32_t)cInterval * 1000;
   r["next"] = lastSend && millis() - lastSend < due ? (due - (millis() - lastSend)) / 1000 : 0;
@@ -1063,6 +1089,63 @@ static void restartSoon() {
   web.client().flush();
   delay(400);
   md_restart();
+}
+
+// ---------- Einrichtungs-Assistent (1.11) ----------
+// Beim ersten Aufruf der Weboberfläche: Geräte-WLAN-Passwort (Vorschlag), WLAN, machsdir, Module/Funk.
+// Das Passwort wird am Ende automatisch gesetzt – auch bei „Überspringen“ (dann der Vorschlag).
+static String genPass() {
+  const char* A = "abcdefghjkmnpqrstuvwxyz23456789";  // ohne l, i, o, 0, 1 (verwechselbar)
+  String s;
+  for (int i = 0; i < 12; i++) {
+    if (i == 4 || i == 8) s += '-';
+    s += A[claim::rnd() % 31];
+  }
+  return s;
+}
+static void hWizard() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  String p = d["appass"] | "";
+  p.trim();
+  if (!p.length()) p = wizPass.length() ? wizPass : genPass();
+  if (p.length() < 8 || p.length() > 63) {
+    web.send(200, "application/json", "{\"ok\":false,\"error\":\"appass\"}");
+    return;
+  }
+  store("appass", p);
+  cApPass = p;
+  cWiz = 1;
+  storeInt("wiz", 1);
+#if HELTEC
+  // Funk aus dem Assistenten: Rolle und Region (die Weboberfläche verlangt die Bestätigung des Funkrechts)
+  if (!d["lmode"].isNull()) storeInt("lmode", constrain((int)(d["lmode"] | 0), 0, 4));
+  if (!d["lregion"].isNull()) {
+    String rg = d["lregion"] | "";
+    bool known = rg.length() == 0;
+    for (const auto& r : p2p::REGIONS) if (rg == r.id) known = true;
+    if (known) store("lregion", rg);
+  }
+#endif
+  JsonDocument o;
+  o["ok"] = true;
+  o["appass"] = p;
+  String out;
+  serializeJson(o, out);
+  web.send(200, "application/json", out);
+  wizPass = "";
+}
+// Fehlersuche „Sensor wird nicht erkannt“: alle Adressen am I²C-Bus
+static void hI2c() {
+  JsonDocument d;
+  JsonArray a = d["found"].to<JsonArray>();
+  int n = sens::i2cScan(a);
+  d["ok"] = n >= 0;
+  d["sda"] = sens::m.sda;
+  d["scl"] = sens::m.scl;
+  String out;
+  serializeJson(d, out);
+  web.send(200, "application/json", out);
 }
 
 static void hConfig() {
@@ -1441,6 +1524,8 @@ static void webBegin() {
   web.on("/api/wifi/scan", HTTP_GET, hScan);
   web.on("/api/calib", HTTP_POST, hCalib);
   web.on("/api/send", HTTP_POST, hSend);
+  web.on("/api/wizard", HTTP_POST, hWizard);
+  web.on("/api/i2c", HTTP_GET, hI2c);
   web.on("/api/restart", HTTP_POST, hRestart);
   web.on("/api/reset", HTTP_POST, hReset);
   web.on("/api/act", HTTP_POST, hAct);
@@ -1565,6 +1650,13 @@ void setup() {
   snprintf(b, sizeof(b), "%02X%02X", (uint8_t)(mac >> 32), (uint8_t)(mac >> 40));
   apSsid = String("machsdir-") + b;
 
+#if MD_WIFI
+  // Schon eingerichtete Geräte (Update von 1.10): kein Assistent, aber Hinweis „Geräte-WLAN offen“
+  if (!cWiz && (cKey.length() || anySaved())) {
+    cWiz = 1;
+    storeInt("wiz", 1);
+  }
+#endif
   BOOT("module");
   sens::defaults();
   sens::fromJson(cMods);
@@ -1605,6 +1697,12 @@ void setup() {
   readLive();
 #if HELTEC
   lora::forward = loraForward;
+  lora::onData = [](int r) {  // Ergebnis des Funkens für die Statuszeile
+    lastPath = "lora";
+    lastCode = r == 0 ? 200 : (r == -1 ? -6 : (r == -3 ? -7 : -5));
+    lastMsg = r == 0 ? String("") : String(r == -1 ? "airtime" : (r == -3 ? "pair" : "lora"));
+    lastSend = millis();
+  };
   lora::onMsg = loraMsg;
   lora::myValues = []() { return liveJson; };
   lora::myName = []() { return cName.length() ? cName : nodeId; };
@@ -1690,7 +1788,8 @@ void loop() {
   if (lora::cMode == lora::AUTO) {
     bool conn = WiFi.status() == WL_CONNECTED;
     bool was = lora::autoSend;
-    lora::autoSend = (conn && netFails >= 2) || (!conn && staLostAt && millis() - staLostAt > 90000);
+    // ohne eingetragenes WLAN sofort Funk (sonst erst nach 90 s ohne Verbindung)
+    lora::autoSend = (conn && netFails >= 2) || (!conn && (!anySaved() || (staLostAt && millis() - staLostAt > 90000)));
     if (was != lora::autoSend) mdcfg::out.printf("Weg ins Internet: %s\n", lora::autoSend ? "LoRa-Funkstrecke" : "WLAN");
   }
   lora::loop(cInterval);

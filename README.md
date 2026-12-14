@@ -16,6 +16,7 @@ Weboberfläche im Browser, ohne Programmieren.
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.11.0](#neu-in-1110)
 - [Neu in 1.10.0](#neu-in-1100)
 - [Ausgänge (Aktoren)](#ausgänge-aktoren)
 - [Ohne Cloud steuern](#ohne-cloud-steuern)
@@ -55,6 +56,18 @@ Details je Board stehen in der `LIESMICH.txt` des jeweiligen Sketch-Ordners.
 5. In der Weboberfläche (`http://machsdir-xxxx.local` oder IP-Adresse) Module anhaken, Pins prüfen, speichern.
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.11.0
+
+- **Einrichtungs-Assistent** beim ersten Aufruf der Weboberfläche (Geräte-WLAN absichern → WLAN → machsdir → Module/Funk).
+  Das Geräte-WLAN `machsdir-XXXX` bekommt dabei **automatisch ein Passwort**. Bestehende Geräte mit offenem Geräte-WLAN
+  zeigen „Mit Passwort absichern“.
+- **Funkstrecke (Heltec):** „Jetzt senden“ und die Statuszeile nutzen den aktiven Weg (per Funk / über WLAN);
+  „Automatisch“ ohne eingetragenes WLAN funkt sofort. Kurznachrichten eingeklappt.
+- **Funkrecht:** Region nur mit ausdrücklicher Bestätigung. Die Region muss dem Land des Betriebs entsprechen – eine
+  falsche Einstellung kann als Ordnungswidrigkeit oder Straftat verfolgt werden.
+- **I²C-Fehlersuche:** „I²C-Bus durchsuchen“ zeigt alle Adressen; fehlende Sensoren werden alle 30 s erneut gesucht,
+  der BH1750 nach Aussetzern neu gestartet.
 
 ## Neu in 1.10.0
 
@@ -182,6 +195,11 @@ Weitere Boards und Schalter (`-DMD_POE`, `-DMD_WT32`, `-DMD_NANO_ESP32`, `-DMD_N
 
 ## Sicherheit und Abgrenzung
 
+> **Schaltpläne prüfen:** Schaltpläne, Anschluss- und Teilelisten (auf machsdir.io und in diesem Repository) werden
+> automatisch erzeugt bzw. sind Beispiele und können Fehler enthalten. Prüfe sie vor dem Anschließen selbst anhand der
+> Datenblätter von Board und Bauteilen – vor allem Pinbelegung, Versorgungsspannung (3,3 V oder 5 V), Polarität und
+> Stromaufnahme. Der Nachbau erfolgt auf eigene Verantwortung.
+
 - **Nicht für sicherheitskritische Anwendungen:** kein Personenschutz, kein Brandschutz, keine medizinischen Geräte,
   keine Türen und Tore ohne eigene Sicherung (Lichtschranke, Endschalter, Kraftbegrenzung).
 - **Netzspannung (230 V)** nur durch eine Elektrofachkraft. Für Versuche Kleinspannung (5–24 V) verwenden.
@@ -212,4 +230,4 @@ jede Firmware mit geänderten Bibliotheken neu bauen. **Ausnahme GPL-3.0:** Die 
 (Ethernet mit HTTPS) binden SSLClient (GPL-3.0) ein und werden deshalb als Gesamtwerk unter der GPL-3.0 weitergegeben;
 der Quellcode in diesem Repository bleibt MIT. Die ESP32- und nRF52-Dateien enthalten außerdem Treiber der
 Chiphersteller (Espressif, Nordic), die nur für deren Chips weitergegeben werden dürfen. Der Workflow legt
-`THIRD-PARTY-NOTICES.md`, `LICENSE.txt` und die Lizenztexte aller Bibliotheken (`licenses/`) jedem Firmware-Paket bei. 
+`THIRD-PARTY-NOTICES.md`, `LICENSE.txt` und die Lizenztexte aller Bibliotheken (`licenses/`) jedem Firmware-Paket bei.

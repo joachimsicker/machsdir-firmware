@@ -156,7 +156,10 @@ static bool present(uint8_t a) {
 
 // ---------------- BH1750 ----------------
 static uint8_t bhAddr = 0;
+static uint8_t bhFails = 0;
+static bool i2cBusOn = false;  // I²C-Bus gestartet (begin() oder Suche aus der Weboberfläche)
 static void bhBegin() {
+  bhFails = 0;
   bhAddr = present(0x23) ? 0x23 : (present(0x5C) ? 0x5C : 0);
   if (!bhAddr) return;
   bus->beginTransmission(bhAddr);
@@ -168,7 +171,11 @@ static void bhBegin() {
 }
 static bool bhRead(float& lx) {
   if (!bhAddr) return false;
-  if (bus->requestFrom(bhAddr, (uint8_t)2) != 2) return false;
+  if (bus->requestFrom(bhAddr, (uint8_t)2) != 2) {
+    if (++bhFails >= 3) bhAddr = 0;  // dreimal keine Antwort: als fehlend werten, i2cRetry() sucht ihn neu
+    return false;
+  }
+  bhFails = 0;
   uint16_t raw = ((uint16_t)bus->read() << 8) | (uint16_t)bus->read();
   lx = raw / 1.2f;
   return true;
@@ -1037,6 +1044,7 @@ static void begin() {
 #else
     bus = md_i2c(m.sda, m.scl, false);
 #endif
+    i2cBusOn = true;
     if (m.bh) bhBegin();
     if (m.bme) bmeBegin();
     if (m.sht) shtBegin();
@@ -1130,7 +1138,45 @@ static void climate(JsonObject o, const char* key, float t, float h) {
 }
 
 // Alle aktiven Sensoren lesen und in o eintragen. Liefert die Zahl gefundener Sensoren.
+// Nicht gefundene I²C-Sensoren alle 30 s erneut suchen – z. B. später eingesteckt oder die Versorgung kam erst
+// nach dem Start. (BME680, SCD4x und VL53 brauchen eine lange Einrichtung und bleiben beim Start-Ergebnis.)
+static uint32_t i2cRetryAt = 0;
+static void i2cRetry() {
+  if (!i2cBusOn || millis() - i2cRetryAt < 30000) return;
+  i2cRetryAt = millis();
+  if (m.bh && !bhAddr) bhBegin();
+  if (m.bme && !bmeAddr) bmeBegin();
+  if (m.sht && !shtAddr) shtBegin();
+  if (m.aht && !ahtOk) ahtBegin();
+  if (m.sgp && !sgpAddr) sgpBegin();
+  if (m.ina && !inaAddr) inaBegin();
+  if (m.tsl && !tslOk) tslBegin();
+  if (m.mpu && !mpuAddr) mpuBegin();
+}
+
+// Für die Weboberfläche: alle antwortenden Adressen am I²C-Bus (Fehlersuche). -1 = kein I²C-Modul eingeschaltet.
+static int i2cScan(JsonArray a) {
+  if (!needI2c()) return -1;
+  if (!i2cBusOn) {
+#if defined(MD_HELTEC)
+    bus = md_i2c(m.sda, m.scl, true);
+#else
+    bus = md_i2c(m.sda, m.scl, false);
+#endif
+    i2cBusOn = true;
+  }
+  int n = 0;
+  for (uint8_t ad = 0x08; ad < 0x78; ad++) {
+    if (present(ad)) {
+      a.add(ad);
+      n++;
+    }
+  }
+  return n;
+}
+
 static int read(JsonObject o) {
+  i2cRetry();
   int n = 0;
   if (m.ds && dt) {
     if (millis() - dsAsked < 800) delay(800 - (millis() - dsAsked));

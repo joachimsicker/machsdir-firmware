@@ -82,6 +82,7 @@ static String (*myValues)() = nullptr;    // aktuelle eigene Messwerte als JSON-
 static String (*myName)() = nullptr;
 static int (*myBattery)() = nullptr;
 static bool (*online)() = nullptr;        // Automatisch: hat dieses Gerät gerade selbst Internet?
+static void (*onData)(int res) = nullptr;  // nach dem Funken der eigenen Werte (Statuszeile der Weboberfläche)
 static bool autoSend = false;             // Automatisch: kein Internet → eigene Werte funken (setzt die .ino)
 static String (*myNode)() = nullptr;      // Gerätekennung (machsdir-xxxxxx), damit Werte über Funk beim selben Gerät landen
 static String (*myCfg)() = nullptr;       // kleine Einstellungen für HELLO: {"i":…,"d":…,"ds":…,"p":…,"w":…,"s":…}
@@ -285,6 +286,7 @@ static int sendData() {
   }
   if (chunk.length() || parts == 0) flush();
   lastData = millis();
+  if (onData) onData(res);
   return res;
 }
 
