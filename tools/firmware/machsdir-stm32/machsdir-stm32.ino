@@ -78,6 +78,7 @@
 #define TINY_GSM_MODEM_SIM7080
 #define TINY_GSM_RX_BUFFER 1024
 #include <TinyGsmClient.h>
+#define XPOWERS_CHIP_AXP2101  // sonst gibt es den Typ XPowersPMU nicht (XPowersLib 0.2.x)
 #include <XPowersLib.h>
 #define MD_NET "cell"
 #else

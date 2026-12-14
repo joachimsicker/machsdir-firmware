@@ -246,7 +246,10 @@ und lässt sich unter **Actions → Firmware → Run workflow** auch von Hand st
    - `manifest-node-*.json` mit der gebauten Version, `SHA256SUMS.txt`
 4. Den Inhalt nach `public/downloads/fw/` auf den Server kopieren.
 
-Debug-Dateien (`.elf`) werden getrennt erzeugt und gehören **nicht** auf den Server.
+Optionale Boards (Pico, STM32, ESP8266, XIAO, UNO R4, C5/H2, P4 …) brechen den Lauf nicht ab: Scheitert eins, steht unter
+*Annotations* eine Warnung „… nicht gebaut“ mit der ersten Compiler-Meldung (Datei:Zeile). Rot wird der Lauf nur,
+wenn ESP32 oder Heltec nicht gebaut werden. Manifeste nicht gebauter Boards fehlen im Artefakt – auf dem Server bleibt
+dann der bisherige Stand.
 
 Verwendete Versionen (im Workflow festgelegt): ESP32-Core 3.2.0 (C5/H2 mit dem neuesten Core ab 3.3), RadioLib 7.7.1,
 ArduinoJson 7.4.3, OneWire 2.3.8, DallasTemperature 4.0.3, VL53L0X/VL53L1X 1.3.1, PubSubClient 2.8,

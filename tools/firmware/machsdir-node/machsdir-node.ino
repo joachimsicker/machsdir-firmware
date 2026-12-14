@@ -1389,7 +1389,7 @@ static void hScan() {
   JsonDocument d;
   JsonArray a = d.to<JsonArray>();
   for (int i = 0; i < n && i < 25; i++) {
-    if (WiFi.SSID(i).length() == 0) continue;
+    if (String(WiFi.SSID(i)).length() == 0) continue;  // Pico: SSID() liefert const char*
     JsonObject o = a.add<JsonObject>();
     o["ssid"] = WiFi.SSID(i);
     o["rssi"] = WiFi.RSSI(i);

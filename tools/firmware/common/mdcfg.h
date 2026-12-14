@@ -50,6 +50,8 @@ class Dual : public Print {
 #endif
     return n;
   }
+  // flush auf allen Kernen (Adafruit-nRF52-Print hat keins) – daher ohne „override“
+  void flush() { Serial.flush(); }
   // printf auf allen Kernen (ArduinoCore-API, z. B. UNO R4, hat kein Print::printf)
   size_t printf(const char* f, ...) __attribute__((format(printf, 2, 3))) {
     char b[256];

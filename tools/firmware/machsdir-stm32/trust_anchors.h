@@ -3,7 +3,7 @@
 // Erzeugt aus /etc/ssl/certs/ISRG_Root_X1.pem und ISRG_Root_X2.pem. Nutzt der Server eine andere
 // Zertifizierungsstelle, deren Anker hier ergänzen (z. B. mit https://openslab-osu.github.io/bearssl-certificate-utility/).
 #pragma once
-#include <bearssl/bearssl.h>
+#include <SSLClient.h>  // bringt BearSSL mit (SSLClient hat kein bearssl/bearssl.h)
 
 static const unsigned char TA0_DN[] = {
   0x30, 0x4F, 0x31, 0x0B, 0x30, 0x09, 0x06, 0x03, 0x55, 0x04, 0x06, 0x13, 0x02, 0x55, 0x53, 0x31,
