@@ -118,17 +118,17 @@ static int encode(JsonObjectConst live, int battery, int mv, Buf& out, size_t ma
   for (int k = 0; k < total; k++) {
     int i = (from + k) % total;
     idx = 0;
-    JsonPairConst sp;
-    bool got = false;
+    // JsonPairConst hat keinen Standard-Konstruktor (ArduinoJson 7): Schlüssel und Objekt einzeln merken
+    const char* key = nullptr;
+    JsonObjectConst so;
     for (JsonPairConst p : live) {
       if (idx++ == i) {
-        sp = p;
-        got = true;
+        key = p.key().c_str();
+        if (p.value().is<JsonObjectConst>()) so = p.value().as<JsonObjectConst>();
         break;
       }
     }
-    if (!got || !sp.value().is<JsonObjectConst>()) continue;
-    const char* key = sp.key().c_str();
+    if (!key || so.isNull()) continue;
     const char* col = strchr(key, ':');
     size_t tl = col ? (size_t)(col - key) : strlen(key);
     const char* inst = col ? col + 1 : "0";
@@ -137,7 +137,7 @@ static int encode(JsonObjectConst live, int battery, int mv, Buf& out, size_t ma
     // Größe des Sensors vorab berechnen
     size_t need = head;
     uint8_t cnt = 0;
-    for (JsonPairConst f : sp.value().as<JsonObjectConst>()) {
+    for (JsonPairConst f : so) {
       uint8_t tag;
       int64_t iv;
       float fv;
@@ -163,7 +163,7 @@ static int encode(JsonObjectConst live, int battery, int mv, Buf& out, size_t ma
     }
     out.u8(crc8(inst, strlen(inst)));
     out.u8(cnt);
-    for (JsonPairConst f : sp.value().as<JsonObjectConst>()) {
+    for (JsonPairConst f : so) {
       uint8_t tag;
       int64_t iv = 0;
       float fv = 0;
