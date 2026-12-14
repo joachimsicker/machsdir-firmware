@@ -124,19 +124,23 @@ jobs:
 
       - name: STM32 (STM32duino)
         run: |
-          bash tools/dev/ci-try.sh "STM32" <<'EOS'
+          bash tools/dev/ci-try.sh "STM32-Core" <<'EOS'
           URL=https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install STMicroelectronics:stm32 --additional-urls "$URL"
           for l in "STM32duino STM32Ethernet" "STM32duino LwIP" "SSLClient" "WiFiEspAT" "STM32duinoLoRaWAN" "STM32duino RTC"; do arduino-cli lib install "$l" || echo "::warning::Bibliothek $l nicht installiert"; done
-          stm() { arduino-cli compile --fqbn "STMicroelectronics:stm32:$2" --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32; }
+          EOS
+          # Jedes Board einzeln: Scheitert eins, werden die anderen trotzdem gebaut, und die Warnung nennt das Board
+          stm() { bash tools/dev/ci-try.sh "STM32 $1" <<EOS
+          arduino-cli compile --fqbn "STMicroelectronics:stm32:$2" --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32
+          EOS
+          }
           stm stm32-f429zi "Nucleo_144:pnum=NUCLEO_F429ZI"
           stm stm32-f767zi "Nucleo_144:pnum=NUCLEO_F767ZI"
           stm stm32-wl55jc "Nucleo_64:pnum=NUCLEO_WL55JC1"
           stm stm32-f411   "GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen"
           stm stm32-f401   "GenF4:pnum=BLACKPILL_F401CE,usb=CDCgen"
           stm stm32-f103   "GenF1:pnum=BLUEPILL_F103C8,usb=CDCgen"
-          EOS
 
       - name: Aufräumen (STM32)
         if: always()
@@ -157,6 +161,10 @@ jobs:
           rm -rf ~/.arduino15/packages/esp32/tools ~/.cache/arduino   # alte Toolchains weg (Platz) – install lädt die passenden neu
           arduino-cli core install esp32:esp32 --additional-urls "$URL"   # neueste Version (C5 erst ab 3.3)
           arduino-cli core list
+          # Diagnose „BLEDevice.h fehlt“: welche Bibliotheken bringt der neue Core mit?
+          for d in ~/.arduino15/packages/esp32/hardware/esp32/*/; do echo "$d"; ls "$d/libraries" | tr '\n' ' '; echo; done
+          F=$(ls -d ~/.arduino15/packages/esp32/hardware/esp32/*/libraries/BLE 2>/dev/null | tail -1)
+          if [ -n "$F" ]; then cat "$F/library.properties"; ls "$F/src" | head -20; else echo "::warning title=ESP32-Core 3.3+::keine Bibliothek BLE im Core – C5/H2 brauchen eine Anpassung"; fi
           EOS
           bash tools/dev/ci-try.sh "ESP32-C5" <<'EOS'
           arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node
@@ -189,6 +197,10 @@ jobs:
       - name: Seeed XIAO nRF52840 (Sketch machsdir-ble, .uf2)
         run: |
           bash tools/dev/ci-try.sh "Seeed XIAO nRF52840" <<'EOS'
+          # Der Seeed-Core ruft beim Bauen adafruit-nrfutil auf (Paket für den Bootloader) – liegt nicht auf dem Runner
+          pipx install adafruit-nrfutil || pip3 install --user --break-system-packages adafruit-nrfutil
+          export PATH="$HOME/.local/bin:$PATH"
+          adafruit-nrfutil version
           URL=https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install Seeeduino:nrf52 --additional-urls "$URL"
@@ -283,9 +295,8 @@ jobs:
           cat SHA256SUMS.txt
           ls -la
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: machsdir-firmware
           path: fw/
           if-no-files-found: error
-
