@@ -42,6 +42,11 @@ als Gesamtwerk unter der GPL-3.0 weitergegeben; der vollständige Quellcode steh
 dieses Sketches selbst bleibt unter der MIT-Lizenz. Alle übrigen Boards sind davon nicht betroffen.
 Weitere verwendete Software und deren Lizenzen: THIRD-PARTY-NOTICES.md.
 
+Neu in 1.2: Board-Infos
+-----------------------
+Mit dem ersten Bericht und alle 6 Stunden meldet das Gerät Chip, Takt und Schnittstellen (LAN, WLAN, LTE-M, LoRa, USB)
+an machsdir (Feld "hw"). Nicht auf der Blue Pill – dort ist der Flash voll.
+
 Einrichtungscode (ab 1.1, alle Varianten mit Internet: LAN, WLAN, ESP8266, UNO R4 WiFi, Mobilfunk)
 --------------------------------------------------------------------------------------------------
 Ohne Geräteschlüssel holt sich das Gerät einen kurzen Code und gibt ihn über USB aus (serieller Monitor,

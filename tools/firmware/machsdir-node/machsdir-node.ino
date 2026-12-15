@@ -90,8 +90,9 @@ struct PubSubClient {
 #else
 #define HELTEC 0
 #endif
+#include "hwinfo.h"  // Board-Infos: Chip, Speicher, WLAN/Bluetooth/USB/LAN/LoRa
 
-static const char* FW = "machsdir-node/1.12.3";
+static const char* FW = "machsdir-node/1.13.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -247,6 +248,36 @@ static void readLive() {
   batMv = board::batteryMv();
 #endif
   lastRead = millis();
+}
+
+// Board-Infos (hwinfo.h) plus was diese Firmware davon nutzt. local = mit MAC-Adresse (nur Weboberfläche).
+static void hwDoc(JsonObject o, bool local) {
+  JsonArray on = hw::fill(o, local);
+  JsonArray has = o["if"].as<JsonArray>();
+#if MD_WIFI
+  hw::add(has, "wifi");  // auch über ein Funkmodul neben dem Chip
+  hw::add(on, "wifi");
+#endif
+  if (MD_ETH) {
+    hw::add(has, "eth");
+    hw::add(on, "eth");
+  }
+  if (MD_SCAN && scan::cMode) hw::add(on, "ble");  // Betriebsart Funk-Scanner
+#if HELTEC
+  hw::add(has, "lora");
+  hw::add(on, "lora");
+  if (lw::cMode) hw::add(on, "lorawan");
+#endif
+  hw::add(on, "usb");  // Einstellungen und Updates über USB gehen immer
+}
+// Board-Infos beim ersten Bericht und danach alle 6 Stunden mitschicken (ändern sich kaum – spart Daten)
+static bool hwDue() {
+  static uint32_t at = 0;
+  static bool done = false;
+  if (done && millis() - at < 21600000UL) return false;
+  done = true;
+  at = millis();
+  return true;
 }
 
 static void baseDoc(JsonDocument& doc) {
@@ -782,6 +813,7 @@ static int report() {
   baseDoc(doc);
   if (WiFi.status() == WL_CONNECTED) doc["rssi"] = WiFi.RSSI();
   doc["ip"] = netIP().toString();
+  if (hwDue()) hwDoc(doc["hw"].to<JsonObject>(), false);
   // I²C-Bus beim ersten Bericht und danach alle 6 Stunden melden: machsdir zeigt unbekannte oder ungenutzte Sensoren
   static uint32_t i2cRepAt = 0;
   static bool i2cRepDone = false;
@@ -862,6 +894,7 @@ static int report() {
   readLive();
   JsonDocument doc;
   baseDoc(doc);
+  if (hwDue()) hwDoc(doc["hw"].to<JsonObject>(), false);
   mdcfg::out.print("MDREP ");
   serializeJson(doc, mdcfg::out);
   mdcfg::out.println();
@@ -1063,6 +1096,7 @@ static void hState() {
   d["heap_max"] = (uint32_t)ESP.getMaxAllocHeap();  // größter zusammenhängender Block
 #endif
   d["bat_mv"] = batMv;
+  hwDoc(d["hw"].to<JsonObject>(), true);
   d["wifi_fail"] = wifiFail;
   if (fwNew.length()) { d["fw_new"]["v"] = fwNew; d["fw_new"]["url"] = fwNewUrl; }
 #if HELTEC

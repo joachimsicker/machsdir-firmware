@@ -18,6 +18,12 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.13.0
+----------------------
+Board-Infos: Die Weboberfläche zeigt im Abschnitt „Board“ Chip, Takt, Speicher, den Grund des letzten Neustarts und
+welche Schnittstellen es gibt (WLAN, Bluetooth, Thread/Zigbee, USB, LAN, LoRa) – grün = genutzt, grau = vorhanden.
+machsdir bekommt sie beim ersten Bericht und alle 6 Stunden (ohne MAC-Adresse).
+
 Neu in Firmware 1.12.3
 ----------------------
 Einstellungen aus machsdir für Funk-Sender: Der Empfänger wiederholt sie nach jedem Rahmen des Senders, bis dieser sie

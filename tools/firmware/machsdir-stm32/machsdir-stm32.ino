@@ -86,13 +86,21 @@
 #endif
 
 #if defined(ARDUINO_ARCH_RENESAS)
-static const char* FW = "machsdir-uno/1.1";
+static const char* FW = "machsdir-uno/1.2";
 #elif defined(ARDUINO_ARCH_ESP8266)
-static const char* FW = "machsdir-esp8266/1.1";
+static const char* FW = "machsdir-esp8266/1.2";
 #elif defined(MD_NET_CELL)
-static const char* FW = "machsdir-cell/1.1";
+static const char* FW = "machsdir-cell/1.2";
 #else
-static const char* FW = "machsdir-stm32/1.1.1";
+static const char* FW = "machsdir-stm32/1.2";
+#endif
+
+// Board-Infos (Chip, Takt, Schnittstellen) – nicht auf der Blue Pill: dort ist der Flash schon voll
+#if !defined(ARDUINO_BLUEPILL_F103C8) && !defined(ARDUINO_BLUEPILL_F103CB)
+#include "hwinfo.h"
+#define MD_HW 1
+#else
+#define MD_HW 0
 #endif
 
 // ---------------- Einstellungen ----------------
@@ -391,6 +399,24 @@ static int report() {
   JsonDocument live;
   deserializeJson(live, liveJson);
   doc["sensors"] = live.as<JsonObject>();
+#if MD_HW
+  // Board-Infos beim ersten Bericht und danach alle 6 Stunden
+  static uint32_t hwAt = 0;
+  static bool hwDone = false;
+  if (!hwDone || millis() - hwAt > 21600000UL) {
+    hwDone = true;
+    hwAt = millis();
+    JsonObject h = doc["hw"].to<JsonObject>();
+    JsonArray on = hw::fill(h);
+    JsonArray has = h["if"].as<JsonArray>();
+    const char* net = MD_NET;
+    if (!strcmp(net, "eth")) { hw::add(has, "eth"); hw::add(on, "eth"); }
+    else if (!strncmp(net, "wifi", 4)) { hw::add(has, "wifi"); hw::add(on, "wifi"); }  // auch WLAN-Modul (ESP-AT)
+    else if (!strcmp(net, "cell")) { hw::add(has, "lte"); hw::add(on, "lte"); }       // LTE-M / NB-IoT
+    else if (!strcmp(net, "lorawan")) { hw::add(has, "lora"); hw::add(on, "lora"); hw::add(on, "lorawan"); }
+    hw::add(on, "usb");
+  }
+#endif
   // immer auch über USB (für `machsdir sensor --serial`)
   mdcfg::out.print("MDREP ");
   serializeJson(doc, mdcfg::out);
