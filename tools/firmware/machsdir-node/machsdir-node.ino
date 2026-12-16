@@ -102,7 +102,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.16.0";
+static const char* FW = "machsdir-node/1.17.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -143,6 +143,7 @@ mdcfg::Field FIELDS[] = {
     {"wiz", mdcfg::INT, &cWiz, false},
     {"tlsoff", mdcfg::BOOL, &cTlsOff, false},
     {"hs", mdcfg::INT, &cHs, false}, {"hsssid", mdcfg::STR, &cHsSsid, false}, {"hspass", mdcfg::STR, &cHsPass, true}, {"ca", mdcfg::STR, &cCa, false},
+    {"bleimp", mdcfg::BOOL, &ble::cImprov, false}, {"bth", mdcfg::INT, &ble::cBth, false}, {"bthkey", mdcfg::STR, &ble::cBthKey, true},
     {"opmode", mdcfg::INT, &scan::cMode, false}, {"scan_wifi", mdcfg::BOOL, &scan::cWifi, false},
     {"probes", mdcfg::BOOL, &scan::cProbes, false}, {"commands", mdcfg::BOOL, &scan::cCommands, false},
 #if HELTEC
@@ -265,6 +266,7 @@ static void readLive() {
   sens::read(d.to<JsonObject>());
   liveJson = "";
   serializeJson(d, liveJson);
+  ble::values(liveJson);  // BTHome: aktuelle Werte senden
 #if HELTEC
   batMv = board::batteryMv();
 #endif
@@ -283,7 +285,7 @@ static void hwDoc(JsonObject o, bool local) {
     hw::add(has, "eth");
     hw::add(on, "eth");
   }
-  if (MD_SCAN && scan::cMode) hw::add(on, "ble");  // Betriebsart Funk-Scanner
+  if ((MD_SCAN && scan::cMode) || ble::used()) hw::add(on, "ble");  // Funk-Scanner, BTHome oder Einrichtung per Handy
 #if HELTEC
   hw::add(has, "lora");
   hw::add(on, "lora");
@@ -328,6 +330,8 @@ static void baseDoc(JsonDocument& doc) {
 #endif
 #if MD_WIFI
   c["wopen"] = cWopen;
+  c["bth"] = ble::cBth;                   // BTHome (ab 1.17)
+  c["bleimp"] = ble::cImprov;             // Einrichtung per Handy erlaubt
   c["hs"] = cHs;                         // eigenes WLAN (ab 1.16 aus der Ferne einstellbar)
   c["hsssid"] = cHsSsid;
   c["hspass_set"] = cHsPass.length() > 0;  // nur „gesetzt“, nie das Passwort
@@ -347,6 +351,8 @@ static void baseDoc(JsonDocument& doc) {
   caps["hs"] = (bool)MD_WIFI;     // eigenes WLAN aus der Ferne
   caps["hsrep"] = (bool)MD_NAPT;  // … auch als Repeater
   caps["wset"] = (bool)MD_WIFI;   // weitere WLANs (2/3) aus der Ferne
+  caps["blex"] = true;            // Firmware kennt Bluetooth-Einstellungen (1.17)
+  caps["ble"] = (bool)MD_BLE;     // … und dieses Board kann sie
   if (act::n) {
     JsonObject o = doc["actuators"].to<JsonObject>();
     for (int i = 0; i < act::n; i++) {
@@ -462,6 +468,16 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
   if (!viaLora && MD_SCAN && s["opmode"].is<int>()) {
     int v = s["opmode"].as<int>();
     if (v >= 0 && v <= 2) { storeInt("opmode", v); restart = true; n++; }
+  }
+  // Bluetooth (ab 1.17): BTHome und Einrichtung per Handy – Neustart, damit Bluetooth passend startet
+  if (!viaLora && s["bth"].is<int>()) {
+    int v = s["bth"].as<int>();
+    if (v >= 0 && v <= 2 && v != ble::cBth) { storeInt("bth", v); restart = true; n++; }
+  }
+  if (!viaLora && !s["bleimp"].isNull() && s["bleimp"].as<bool>() != ble::cImprov) {
+    storeBool("bleimp", s["bleimp"].as<bool>());
+    restart = true;
+    n++;
   }
   // Eigenes WLAN (ab 1.16): Betriebsart, Name, Passwort – nie über LoRa (Passwort!), gleiche Regeln wie am Gerät
   if (!viaLora && (!s["hs"].isNull() || !s["hsssid"].isNull() || !s["hspass"].isNull())) {
@@ -1368,6 +1384,7 @@ static void hState() {
     if (!wizPass.length()) wizPass = genPass();
     d["ap_suggest"] = wizPass;  // offenes Geräte-WLAN: Vorschlag zum Absichern
   }
+  ble::state(d["ble"].to<JsonObject>(), millis(), true);
   JsonObject hs = d["hs"].to<JsonObject>();
   hs["island"] = true;
   hs["rep"] = (bool)MD_NAPT;
@@ -1424,6 +1441,8 @@ static void hState() {
   c["hs"] = cHs;
   c["hsssid"] = cHsSsid;
   c["hspass_set"] = cHsPass.length() > 0;
+  c["bth"] = ble::cBth;
+  c["bleimp"] = ble::cImprov;
   c["ca_set"] = cCa.length() > 0;
   d["tls_err"] = tlsErr;
   c["dmode"] = cDmode;
@@ -1590,6 +1609,9 @@ static void hConfig() {
     }
   if (!d["wopen"].isNull()) storeBool("wopen", d["wopen"].as<bool>());
   if (!d["tlsoff"].isNull()) storeBool("tlsoff", d["tlsoff"].as<bool>());
+  if (d["bth"].is<int>() && d["bth"].as<int>() >= 0 && d["bth"].as<int>() <= 2) storeInt("bth", d["bth"].as<int>());
+  if (!d["bleimp"].isNull()) storeBool("bleimp", d["bleimp"].as<bool>());
+  if (d["bthnew"] | false) store("bthkey", ble::newKey());  // neuer BTHome-Schlüssel (Home Assistant neu einrichten)
   if (!d["hs"].isNull() || !d["hsssid"].isNull() || !d["hspass"].isNull()) {
     int m = d["hs"] | cHs;
     String ss = d["hsssid"].isNull() ? cHsSsid : d["hsssid"].as<String>();
@@ -2282,6 +2304,19 @@ void setup() {
   } else if (lora::begin(loraId)) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
   else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
 #endif
+  // Bluetooth (NimBLE, ab 1.17): Einrichtung per Handy, BTHome, Grundlage für den Scanner – nur wenn etwas es braucht
+  {
+    String k0 = ble::cBthKey;
+#if MD_WIFI
+    bool haveWifi = anySaved();
+#else
+    bool haveWifi = true;  // ohne WLAN keine Einrichtung per Handy
+#endif
+    ble::begin(cName.length() ? cName : host, haveWifi, scan::active(), millis());
+    if (ble::cBthKey != k0) store("bthkey", ble::cBthKey);  // neu erzeugter BTHome-Schlüssel
+    if (ble::used()) mdcfg::out.printf("Bluetooth: %s%s\n", ble::impOpen(millis()) ? "Einrichtung per Handy offen (5 Min.)" : "an",
+                                       ble::cBth ? (ble::cBth == 2 ? ", BTHome verschlüsselt" : ", BTHome") : "");
+  }
 #if MD_WIFI
   BOOT("scanner");
   scan::begin(cName.length() ? cName : host);
@@ -2317,12 +2352,14 @@ void loop() {
   claimLoop();
 #endif
 
+  ble::loop(millis(), scan::active());
   if (restartAt && (int32_t)(millis() - restartAt) >= 0) md_restart();  // übernommene Einstellungen
   // Werkseinstellungen: Taste 6 s halten (kurz drücken weckt das Display)
   if (buttonDown()) {
     if (!btnAt) {
       btnAt = millis();
       wakeDisplay();
+      ble::authorize(cName.length() ? cName : host, millis());  // Einrichtung per Handy für 2 Minuten öffnen
     }
     if (millis() - btnAt > 6000) factoryReset();
   } else {

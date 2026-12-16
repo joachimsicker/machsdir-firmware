@@ -8,6 +8,7 @@
 // Der Suchlauf läuft im Hintergrund – die Weboberfläche bleibt erreichbar.
 // Gemeinsame Datei: tools/firmware/common → tools/dev/sync-firmware.sh kopiert sie in die Sketches.
 #pragma once
+#include "ble.h"  // ab 1.17: NimBLE (MD_BLE) – sonst der Bluetooth-Teil des Cores (Bluedroid)
 
 #if defined(ARDUINO_ARCH_ESP32)
 #include "soc/soc_caps.h"
@@ -63,6 +64,12 @@ static void stable() {}
 
 #if MD_SCAN
 }  // namespace scan
+#if MD_BLE
+// NimBLE: Adressarten wie im Host-Stack
+#define MD_ADDR_PUBLIC BLE_ADDR_PUBLIC
+#define MD_ADDR_RANDOM BLE_ADDR_RANDOM
+#define MD_ADDR_T uint8_t
+#else
 #include <BLEDevice.h>
 #include <BLEScan.h>
 #include <BLEAdvertisedDevice.h>
@@ -76,6 +83,7 @@ static void stable() {}
 #define MD_ADDR_RANDOM BLE_ADDR_RANDOM
 #define MD_ADDR_T uint8_t
 #endif
+#endif  // MD_BLE
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <map>
@@ -91,8 +99,13 @@ struct Seen {
 static std::map<String, Seen> seen;
 static std::map<String, uint8_t> addrType;
 static SemaphoreHandle_t lock = nullptr;
+#if MD_BLE
+static NimBLEScan* scanner = nullptr;
+static NimBLEClient* client = nullptr;
+#else
 static BLEScan* scanner = nullptr;
 static BLEClient* client = nullptr;
+#endif
 static volatile bool scanning = false;
 static JsonDocument results;  // Ergebnisse von Befehlen für den nächsten Bericht
 static bool started = false;
@@ -132,30 +145,43 @@ static bool hasData(const uint8_t* p, size_t n) {
   return false;
 }
 
+// Ein gesehenes Werbepaket merken (aus dem Bluetooth-Task)
+static void note(const String& macIn, const uint8_t* p, size_t n, int rssi, uint8_t type) {
+  String mac = macIn;
+  mac.toUpperCase();
+  if (n > 62) n = 62;  // Werbung + Scan-Antwort
+  String hex = toHex(p, n);
+  bool data = hasData(p, n);
+  if (xSemaphoreTake(lock, pdMS_TO_TICKS(20)) != pdTRUE) return;
+  if (addrType.size() > 400) addrType.clear();
+  addrType[mac] = type;
+  auto it = seen.find(mac);
+  if (it == seen.end()) {
+    if (seen.size() < 300) seen[mac] = Seen{rssi, data ? hex : String(), data ? String() : hex};
+  } else {
+    if (rssi > it->second.rssi) it->second.rssi = rssi;
+    if (data) it->second.adv = hex;
+    else it->second.rsp = hex;
+  }
+  xSemaphoreGive(lock);
+}
+#if MD_BLE
+class Callback : public NimBLEScanCallbacks {
+  void onResult(const NimBLEAdvertisedDevice* d) override {
+    const std::vector<uint8_t>& p = d->getPayload();
+    note(String(d->getAddress().toString().c_str()), p.data(), p.size(), d->getRSSI(), d->getAddressType());
+  }
+  void onScanEnd(const NimBLEScanResults&, int) override { scanning = false; }
+};
+static Callback scanCb;
+#else
 class Callback : public BLEAdvertisedDeviceCallbacks {
   void onResult(BLEAdvertisedDevice d) override {
-    String mac = String(d.getAddress().toString().c_str());
-    mac.toUpperCase();
-    uint8_t* p = d.getPayload();
-    size_t n = d.getPayloadLength();
-    if (n > 31) n = 31;
-    String hex = toHex(p, n);
-    bool data = hasData(p, n);
-    if (xSemaphoreTake(lock, pdMS_TO_TICKS(20)) != pdTRUE) return;
-    if (addrType.size() > 400) addrType.clear();
-    addrType[mac] = (uint8_t)d.getAddressType();
-    auto it = seen.find(mac);
-    if (it == seen.end()) {
-      if (seen.size() < 300) seen[mac] = Seen{d.getRSSI(), data ? hex : String(), data ? String() : hex};
-    } else {
-      if (d.getRSSI() > it->second.rssi) it->second.rssi = d.getRSSI();
-      if (data) it->second.adv = hex;
-      else it->second.rsp = hex;
-    }
-    xSemaphoreGive(lock);
+    note(String(d.getAddress().toString().c_str()), d.getPayload(), d.getPayloadLength(), d.getRSSI(), (uint8_t)d.getAddressType());
   }
 };
 static void onDone(BLEScanResults) { scanning = false; }
+#endif
 
 static void onSniff(void* buf, wifi_promiscuous_pkt_type_t type) {
   if (type != WIFI_PKT_MGMT) return;
@@ -192,6 +218,18 @@ static void begin(const String& name) {
   if (!active() || started) return;
   // Modem-Sleep (Pflicht neben Bluetooth) ist schon in setup() vor WiFi.mode() gesetzt – hier nicht erneut umschalten
   lock = xSemaphoreCreateMutex();
+#if MD_BLE
+  if (!ble::started) {  // ble::begin() hat NimBLE meist schon gestartet
+    NimBLEDevice::init(name.c_str());
+    ble::started = true;
+  }
+  scanner = NimBLEDevice::getScan();
+  scanner->setScanCallbacks(&scanCb, true);
+  scanner->setActiveScan(true);  // Scan-Antworten liefern die Namen
+  scanner->setInterval(100);     // ms
+  scanner->setWindow(50);        // halbe Zeit für WLAN und Weboberfläche
+  client = NimBLEDevice::createClient();
+#else
   BLEDevice::init(name.c_str());
   scanner = BLEDevice::getScan();
   scanner->setAdvertisedDeviceCallbacks(new Callback(), true);
@@ -199,6 +237,7 @@ static void begin(const String& name) {
   scanner->setInterval(160);
   scanner->setWindow(80);  // halbe Zeit für WLAN und Weboberfläche
   client = BLEDevice::createClient();
+#endif
   probeSalt = esp_random();
   cBleSeconds = constrain(cBleSeconds, 2, 30);
   started = true;
@@ -218,15 +257,25 @@ static void runJob(JsonObject job) {
   auto it = addrType.find(mac);
   if (it != addrType.end()) type = it->second;
   xSemaphoreGive(lock);
+#if MD_BLE
+  bool ok = client->connect(NimBLEAddress(std::string(mac.c_str()), type));
+  if (!ok && type == MD_ADDR_PUBLIC) ok = client->connect(NimBLEAddress(std::string(mac.c_str()), (uint8_t)MD_ADDR_RANDOM));
+#else
   bool ok = client->connect(BLEAddress(mac.c_str()), (MD_ADDR_T)type);
   if (!ok && type == MD_ADDR_PUBLIC) ok = client->connect(BLEAddress(mac.c_str()), (MD_ADDR_T)MD_ADDR_RANDOM);
+#endif
   if (!ok) {
     r["ok"] = false;
     r["error"] = "Verbindung fehlgeschlagen";
     return;
   }
+#if MD_BLE
+  NimBLERemoteService* s = client->getService(NimBLEUUID(svc.c_str()));
+  NimBLERemoteCharacteristic* c = s ? s->getCharacteristic(NimBLEUUID(chr.c_str())) : nullptr;
+#else
   BLERemoteService* s = client->getService(BLEUUID(svc.c_str()));
   BLERemoteCharacteristic* c = s ? s->getCharacteristic(BLEUUID(chr.c_str())) : nullptr;
+#endif
   if (!c) {
     r["ok"] = false;
     r["error"] = s ? "Merkmal nicht gefunden" : "Dienst nicht gefunden";
@@ -238,7 +287,11 @@ static void runJob(JsonObject job) {
   } else if (c->canRead()) {
     auto v = c->readValue();
     r["ok"] = true;
+#if MD_BLE
+    r["hex"] = toHex(v.data(), v.size());
+#else
     r["hex"] = toHex((const uint8_t*)v.c_str(), v.length());
+#endif
   } else {
     r["ok"] = false;
     r["error"] = "Merkmal nicht lesbar";
@@ -320,7 +373,11 @@ static bool loop(bool online, bool apOn) {
   bool due = online && millis() - lastReport >= intervalMs;
   if (!scanning && !due) {
     scanner->clearResults();
+#if MD_BLE
+    scanning = scanner->start(cBleSeconds * 1000, false, true);  // ms; Ende meldet onScanEnd
+#else
     scanning = scanner->start(cBleSeconds, onDone, false);
+#endif
   }
   return due && !scanning;  // erst berichten, wenn der Suchlauf fertig ist
 }

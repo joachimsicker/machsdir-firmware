@@ -18,6 +18,17 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.17.0: Bluetooth mit NimBLE – Einrichtung per Handy und BTHome
+-------------------------------------------------------------------------------
+- Schlanker: Bluetooth läuft jetzt mit NimBLE statt dem Bluedroid-Stack des Cores (auf dem klassischen ESP32 rund
+  50 KB mehr freier Arbeitsspeicher). Selbst bauen: in der Arduino IDE die Bibliothek „NimBLE-Arduino“ (2.x) installieren.
+- Einrichtung per Handy (Improv über Bluetooth): WLAN-Daten in Chrome (improv-wifi.com) oder Home Assistant eingeben.
+  Offen 5 Minuten nach dem Start, solange kein WLAN eingetragen ist – sonst 2 Minuten nach Druck auf die Taste.
+- Messwerte als BTHome senden (aus / offen / verschlüsselt): Home Assistant, Shelly-Gateways und machsdir-Geräte mit
+  Funk-Scanner empfangen sie ohne WLAN. Den Schlüssel zeigt die Weboberfläche (Bereich Bluetooth); nie an machsdir.
+- Braucht nichts Bluetooth (kein Scanner, kein BTHome, Einrichtung vorbei), schaltet das Gerät es ganz ab.
+- Beides auch in machsdir einstellbar (Geräte & Einstellungen → Bluetooth).
+
 Neu in Firmware 1.16.0: WLAN und eigenes WLAN aus machsdir einstellen
 --------------------------------------------------------------------
 In machsdir (Schnittstellen → Geräte & Einstellungen) lassen sich jetzt auch einstellen: eigenes WLAN (aus, Insel,

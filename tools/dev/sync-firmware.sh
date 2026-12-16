@@ -18,6 +18,7 @@ cp "$C/roots.h" tools/firmware/machsdir-node/roots.h      # Zertifikate für off
 cp "$C/improv.h" tools/firmware/machsdir-node/improv.h    # Improv Serial (Update im Installationsfenster)
 cp "$C/mdp.h" tools/firmware/machsdir-node/mdp.h          # LoRaWAN-Datenformat (Heltec)
 cp "$C/hwinfo.h" tools/firmware/machsdir-node/hwinfo.h    # Board-Infos (Chip, Schnittstellen)
+cp "$C/ble.h" tools/firmware/machsdir-node/ble.h          # Bluetooth (NimBLE): Einrichtung per Handy, BTHome
 [ -d tools/firmware/machsdir-stm32 ] && cp "$C/hwinfo.h" tools/firmware/machsdir-stm32/hwinfo.h
 [ -d tools/firmware/machsdir-stm32 ] && cp "$C/roots.h" tools/firmware/machsdir-stm32/roots.h  # ESP8266: Zertifikatsprüfung
 [ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h
