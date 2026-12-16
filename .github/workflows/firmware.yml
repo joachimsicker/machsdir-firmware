@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - 'tools/firmware/**'
+      - 'tools/dev/**'
       - '.github/workflows/firmware.yml'
 
 env:
@@ -118,7 +119,7 @@ jobs:
           B=$(find ~/.arduino15/packages/esp32/hardware/esp32 -path '*tools/partitions/boot_app0.bin' | head -1)
           [ -n "$B" ] && cp "$B" keep/boot_app0.bin || echo "::warning::boot_app0.bin nicht gefunden"
           # Lizenztexte des ESP32-Cores 3.2 (ESP-IDF, WLAN-/Bluetooth-Treiber, mbedTLS, lwIP, FreeRTOS …) – wird später ersetzt
-          bash tools/dev/ci-licenses.sh esp32-core ~/.arduino15/packages/esp32
+          bash tools/dev/ci-licenses.sh esp32-core ~/.arduino15/packages/esp32 || echo "::warning::Lizenztexte nicht gesichert"
           rm -rf ~/.cache/arduino
           df -h / | tail -1
 
@@ -139,7 +140,7 @@ jobs:
       - name: Aufräumen (Pico)
         if: always()
         run: |
-          bash tools/dev/ci-licenses.sh rp2040-core ~/.arduino15/packages/rp2040   # Lizenztexte vor dem Löschen sichern
+          bash tools/dev/ci-licenses.sh rp2040-core ~/.arduino15/packages/rp2040 || echo "::warning::Lizenztexte nicht gesichert"   # Lizenztexte vor dem Löschen sichern
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/rp2040
           df -h / | tail -1
 
@@ -177,7 +178,7 @@ jobs:
       - name: Aufräumen (STM32)
         if: always()
         run: |
-          bash tools/dev/ci-licenses.sh stmicroelectronics-core ~/.arduino15/packages/STMicroelectronics   # Lizenztexte vor dem Löschen sichern
+          bash tools/dev/ci-licenses.sh stmicroelectronics-core ~/.arduino15/packages/STMicroelectronics || echo "::warning::Lizenztexte nicht gesichert"   # Lizenztexte vor dem Löschen sichern
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/STMicroelectronics
           df -h / | tail -1
 
@@ -205,7 +206,7 @@ jobs:
       - name: Aufräumen (ESP32)
         if: always()
         run: |
-          bash tools/dev/ci-licenses.sh esp32-core-c5-h2 ~/.arduino15/packages/esp32   # Core 3.3 (C5/H2)
+          bash tools/dev/ci-licenses.sh esp32-core-c5-h2 ~/.arduino15/packages/esp32 || echo "::warning::Lizenztexte nicht gesichert"   # Core 3.3 (C5/H2)
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp32
           df -h / | tail -1
 
@@ -222,7 +223,7 @@ jobs:
       - name: Aufräumen (ESP8266)
         if: always()
         run: |
-          bash tools/dev/ci-licenses.sh esp8266-core ~/.arduino15/packages/esp8266   # Lizenztexte vor dem Löschen sichern
+          bash tools/dev/ci-licenses.sh esp8266-core ~/.arduino15/packages/esp8266 || echo "::warning::Lizenztexte nicht gesichert"   # Lizenztexte vor dem Löschen sichern
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp8266
           df -h / | tail -1
 
@@ -246,7 +247,7 @@ jobs:
       - name: Aufräumen (XIAO)
         if: always()
         run: |
-          bash tools/dev/ci-licenses.sh seeeduino-core ~/.arduino15/packages/Seeeduino   # Lizenztexte vor dem Löschen sichern
+          bash tools/dev/ci-licenses.sh seeeduino-core ~/.arduino15/packages/Seeeduino || echo "::warning::Lizenztexte nicht gesichert"   # Lizenztexte vor dem Löschen sichern
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/Seeeduino
           df -h / | tail -1
 
@@ -263,7 +264,7 @@ jobs:
       - name: Aufräumen (UNO R4)
         if: always()
         run: |
-          bash tools/dev/ci-licenses.sh renesas-core ~/.arduino15/packages/arduino/hardware/renesas_uno ~/.arduino15/packages/arduino/tools
+          bash tools/dev/ci-licenses.sh renesas-core ~/.arduino15/packages/arduino/hardware/renesas_uno ~/.arduino15/packages/arduino/tools || echo "::warning::Lizenztexte nicht gesichert"
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/arduino/hardware/renesas_uno
           df -h / | tail -1
 
