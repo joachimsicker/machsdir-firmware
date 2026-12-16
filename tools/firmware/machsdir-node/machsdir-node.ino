@@ -158,6 +158,8 @@ DNSServer dns;
 #endif
 String nodeId, host, apSsid, boardName;
 bool apOn = false, wifiFail = false;
+bool apHs = false;     // läuft das eigene WLAN (Insel/Repeater) statt des Einrichtungs-WLANs?
+String viaNode = "";   // Name des machsdir-Repeaters, über den dieses Gerät hängt (leer = keiner)
 uint32_t staLostAt = 0, staOkAt = 0, wifiTryAt = 0, lastSend = 0, lastEvent = 0, lastRead = 0, btnAt = 0;
 int lastCode = 0;
 String lastMsg = "";
@@ -993,7 +995,6 @@ static void startAp() {
   apOn = true;
   mdcfg::out.printf("Einrichtung: WLAN %s%s, http://192.168.4.1\n", apSsid.c_str(), cApPass.length() >= 8 ? " (mit Passwort)" : " (offen)");
 }
-static bool apHs = false;  // läuft das eigene WLAN (Insel/Repeater) statt des Einrichtungs-WLANs?
 static void stopAp() {
   if (!apOn) return;
   dns.stop();
@@ -1078,10 +1079,9 @@ static void hsLoop() {
 }
 
 // Hängt dieses Gerät an einem machsdir-Repeater? Dann dessen Namen merken (für machsdir: „über Repeater …“)
-static String viaNode = "";
 static void viaCheck() {
   viaNode = "";
-  if (WiFi.gatewayIP() != IPAddress(192, 168, 4, 1)) return;
+  if (!(WiFi.gatewayIP() == IPAddress(192, 168, 4, 1))) return;
   WiFiClient c;
   HTTPClient h;
   h.setTimeout(2000);
