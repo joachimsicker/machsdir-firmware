@@ -270,11 +270,11 @@ jobs:
           # Lizenzhinweise mitliefern (u. a. GPL-3.0 für die STM32-Dateien mit Ethernet, siehe THIRD-PARTY-NOTICES.md)
           [ -f THIRD-PARTY-NOTICES.md ] && cp THIRD-PARTY-NOTICES.md fw/ || echo "::warning::THIRD-PARTY-NOTICES.md fehlt"
           [ -f tools/firmware/LICENSE ] && cp tools/firmware/LICENSE fw/LICENSE.txt
-          # Lizenztexte der eingebundenen Bibliotheken wörtlich beilegen (z. B. ST-Hinweis in VL53L0X, GPL-3.0 von SSLClient)
+          # Lizenztexte der eingebundenen Bibliotheken wörtlich beilegen (z. B. ST-Hinweis in VL53L0X, GPL-3.0 von SSLClient, NOTICE von NimBLE)
           mkdir -p fw/licenses
           for d in ~/Arduino/libraries/*/; do
             n=$(basename "$d")
-            for f in "$d"LICENSE* "$d"LICENCE* "$d"COPYING* "$d"license*; do
+            for f in "$d"LICENSE* "$d"LICENCE* "$d"COPYING* "$d"license* "$d"NOTICE*; do
               [ -f "$f" ] && cp "$f" "fw/licenses/${n}-$(basename "$f" | sed 's/\.[a-z]*$//').txt"
             done
           done
