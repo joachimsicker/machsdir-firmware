@@ -73,6 +73,8 @@
 #elif defined(MD_NET_ESP8266)
 #include <ESP8266WiFi.h>
 #include <WiFiClientSecure.h>
+#include <time.h>
+#include "roots.h"  // ab 1.3: Zertifikat prüfen (Let's Encrypt reicht für machsdir.io; wenig Speicher)
 #define MD_NET "wifi"
 #elif defined(MD_NET_CELL)
 #define TINY_GSM_MODEM_SIM7080
@@ -88,7 +90,7 @@
 #if defined(ARDUINO_ARCH_RENESAS)
 static const char* FW = "machsdir-uno/1.2";
 #elif defined(ARDUINO_ARCH_ESP8266)
-static const char* FW = "machsdir-esp8266/1.2";
+static const char* FW = "machsdir-esp8266/1.3";
 #elif defined(MD_NET_CELL)
 static const char* FW = "machsdir-cell/1.2";
 #else
@@ -114,12 +116,18 @@ String cDevEui = "", cJoinEui = "0000000000000000", cAppKey = "";  // MD_NET_LOR
 String cApn = "", cApnUser = "", cApnPass = "", cSimPin = "";  // MD_NET_CELL
 int cRat = 3;                                                  // MD_NET_CELL: 1 LTE-M, 2 NB-IoT, 3 beides
 
+#if defined(MD_NET_ESP8266)
+bool cTlsOff = false;  // Zertifikat NICHT prüfen (nur ausdrücklich über USB: {"tlsoff":true}) – z. B. eigener Server, selbst signiert
+#endif
 mdcfg::Field FIELDS[] = {
     {"name", mdcfg::STR, &cName, false},        {"key", mdcfg::STR, &cKey, true},
     {"server", mdcfg::STR, &cServer, false},    {"interval", mdcfg::INT, &cInterval, false},
     {"mods", mdcfg::STR, &cMods, false},        {"ssid", mdcfg::STR, &cSsid, false},
     {"pass", mdcfg::STR, &cPass, true},         {"dev_eui", mdcfg::STR, &cDevEui, false},
     {"join_eui", mdcfg::STR, &cJoinEui, false}, {"app_key", mdcfg::STR, &cAppKey, true},
+#if defined(MD_NET_ESP8266)
+    {"tlsoff", mdcfg::BOOL, &cTlsOff, false},
+#endif
 #if defined(MD_NET_CELL)
     {"apn", mdcfg::STR, &cApn, false},          {"apn_user", mdcfg::STR, &cApnUser, false},
     {"apn_pass", mdcfg::STR, &cApnPass, true},  {"sim_pin", mdcfg::STR, &cSimPin, true},
@@ -301,6 +309,12 @@ static bool netReady() {
 // An machsdir schicken: Server-Adresse (https://host[:port]/pfad/) + tail
 static int srvPost(const String& tail, const String& secret, const String& body, String* resp = nullptr) {
   if (!netReady()) return -2;
+#if defined(MD_NET_ESP8266)
+  // Prüfung braucht die Uhrzeit: nach dem Start bis zu 60 s auf NTP warten (Bericht kommt beim nächsten Mal)
+  static uint32_t upAt = 0;
+  if (!upAt) upAt = millis();
+  if (!cTlsOff && time(nullptr) < 1700000000 && millis() - upAt < 60000) return -2;
+#endif
   String u = cServer;
   bool tls = u.startsWith("https://");
   u = u.substring(tls ? 8 : 7);
@@ -545,7 +559,13 @@ static void netBegin() {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  tlsClient.setInsecure();  // wie die ESP32-Firmware in eigenen WLANs
+  configTime(0, 0, "pool.ntp.org", "time.google.com");
+  if (cTlsOff) {
+    tlsClient.setInsecure();
+  } else {
+    static BearSSL::X509List roots(MD_ROOTS_LE);
+    tlsClient.setTrustAnchors(&roots);
+  }
   if (cSsid.length()) WiFi.begin(cSsid.c_str(), cPass.c_str());
   else mdcfg::out.println("WLAN: noch kein Name eingetragen – über USB einrichten");
 #elif defined(MD_NET_CELL)

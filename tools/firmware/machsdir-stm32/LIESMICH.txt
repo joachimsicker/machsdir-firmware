@@ -42,6 +42,12 @@ als Gesamtwerk unter der GPL-3.0 weitergegeben; der vollständige Quellcode steh
 dieses Sketches selbst bleibt unter der MIT-Lizenz. Alle übrigen Boards sind davon nicht betroffen.
 Weitere verwendete Software und deren Lizenzen: THIRD-PARTY-NOTICES.md.
 
+Neu in machsdir-esp8266 1.3: Zertifikat prüfen
+-----------------------------------------------
+Der ESP8266 prüft das Zertifikat von machsdir.io (Let's Encrypt) und holt dafür die Uhrzeit per NTP. Eigener Server
+mit anderem Zertifikat: über USB {"tlsoff":true} setzen. Mobilfunk (T-SIM7080G): TLS macht das Modem, dort ist die
+Prüfung noch aus. LAN-Boards (SSLClient) und UNO R4 WiFi prüfen schon immer.
+
 Neu in 1.2: Board-Infos
 -----------------------
 Mit dem ersten Bericht und alle 6 Stunden meldet das Gerät Chip, Takt und Schnittstellen (LAN, WLAN, LTE-M, LoRa, USB)

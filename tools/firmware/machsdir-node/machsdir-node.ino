@@ -92,7 +92,7 @@ struct PubSubClient {
 #endif
 #include "hwinfo.h"  // Board-Infos: Chip, Speicher, WLAN/Bluetooth/USB/LAN/LoRa
 
-static const char* FW = "machsdir-node/1.13.0";
+static const char* FW = "machsdir-node/1.14.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -112,6 +112,8 @@ String cSsid2 = "", cPass2 = "", cSsid3 = "", cPass3 = "";  // weitere WLANs (de
 bool cWopen = false;    // offene WLANs nutzen, wenn kein eigenes erreichbar ist (mit Zertifikatsprüfung)
 int cCfgSeq = 0;        // zuletzt übernommene Änderung aus machsdir (Fernparametrierung)
 int cWiz = 0;           // Einrichtungs-Assistent abgeschlossen (1.11): danach hat das Geräte-WLAN ein Passwort
+bool cTlsOff = false;   // Zertifikat NICHT prüfen (nur ausdrücklich, Weboberfläche/USB – nie aus der Ferne; offene WLANs prüfen immer)
+String cCa = "";        // eigenes Wurzelzertifikat (PEM) für eigenen Server/Broker – zusätzlich zu den eingebauten (roots.h)
 String wizPass = "";    // Vorschlag für das Geräte-WLAN-Passwort (zufällig, nur im Speicher, bis er übernommen ist)
 
 mdcfg::Field FIELDS[] = {
@@ -126,6 +128,7 @@ mdcfg::Field FIELDS[] = {
     {"ssid3", mdcfg::STR, &cSsid3, false},  {"pass3", mdcfg::STR, &cPass3, true},
     {"wopen", mdcfg::BOOL, &cWopen, false}, {"cseq", mdcfg::INT, &cCfgSeq, false},
     {"wiz", mdcfg::INT, &cWiz, false},
+    {"tlsoff", mdcfg::BOOL, &cTlsOff, false}, {"ca", mdcfg::STR, &cCa, false},
     {"opmode", mdcfg::INT, &scan::cMode, false}, {"scan_wifi", mdcfg::BOOL, &scan::cWifi, false},
     {"probes", mdcfg::BOOL, &scan::cProbes, false}, {"commands", mdcfg::BOOL, &scan::cCommands, false},
 #if HELTEC
@@ -269,6 +272,9 @@ static void hwDoc(JsonObject o, bool local) {
   if (lw::cMode) hw::add(on, "lorawan");
 #endif
   hw::add(on, "usb");  // Einstellungen und Updates über USB gehen immer
+#if MD_WIFI
+  o["tls"] = !cTlsOff ? (cCa.length() ? "own" : "on") : "off";  // Zertifikatsprüfung (machsdir warnt bei „off“)
+#endif
 }
 // Board-Infos beim ersten Bericht und danach alle 6 Stunden mitschicken (ändern sich kaum – spart Daten)
 static bool hwDue() {
@@ -445,10 +451,42 @@ static int netIdx = -1;
 static bool netOpen = false;
 static String netSsid = "";
 static uint32_t netOpenAt = 0;
-// In eigenen WLANs ohne Zertifikatsprüfung (wie bisher), in offenen Netzen mit – dort könnte jemand mitlesen
+// Zertifikat des Servers immer prüfen (ab 1.14, auch im eigenen WLAN): sonst könnte jemand im Netz den Geräteschlüssel
+// mitlesen oder mit gefälschten Antworten Aktoren schalten. Eigenes Wurzelzertifikat (cCa) oder die eingebauten (roots.h).
+// Ohne Prüfung nur, wenn ausdrücklich ausgeschaltet – und nie in offenen WLANs.
+static bool tlsCheck() { return !cTlsOff || netOpen; }
+static String caAll = "";  // eigenes Wurzelzertifikat + eingebaute (nur wenn ein eigenes eingetragen ist)
 static void tlsSetup(WiFiClientSecure& tls) {
-  if (netOpen) tls.setCACert(MD_ROOTS);
-  else tls.setInsecure();
+  if (!tlsCheck()) {
+    tls.setInsecure();
+  } else if (cCa.length()) {
+    if (!caAll.length()) caAll = cCa + "\n" + MD_ROOTS;  // zusätzlich – machsdir.io bleibt erreichbar
+    tls.setCACert(caAll.c_str());
+  } else {
+    tls.setCACert(MD_ROOTS);
+  }
+}
+// Die Prüfung braucht die Uhrzeit (Gültigkeit des Zertifikats). Nach dem Verbinden bis zu 60 s auf NTP warten –
+// Messungen werden so lange gepuffert. Danach trotzdem versuchen (manche Netze sperren NTP).
+static bool tlsWait() {
+  if (!tlsCheck() || time(nullptr) > 1700000000) return false;
+  uint32_t up = staOkAt;
+#if MD_ETH
+  if (!up) up = ethOkAt;
+#endif
+  return up && millis() - up < 60000;
+}
+static String tlsErr = "";  // letzter TLS-Fehler (Weboberfläche)
+// Fehlertext der TLS-Verbindung (ESP32) – z. B. „X509 - Certificate verification failed“
+static void tlsNote(WiFiClientSecure& tls, int code) {
+#if defined(ARDUINO_ARCH_ESP32)
+  if (code >= 0) { tlsErr = ""; return; }
+  char b[96] = {0};
+  if (tls.lastError(b, sizeof b) && b[0]) tlsErr = b;
+#else
+  (void)tls;
+  if (code >= 0) tlsErr = "";
+#endif
 }
 // Bericht als JSON an machsdir schicken (eigener oder – beim LoRa-Empfänger – weitergereichter)
 static int httpPost(const String& body, String& errMsg, String* respOut = nullptr) {
@@ -472,6 +510,7 @@ static int httpPost(const String& body, String& errMsg, String* respOut = nullpt
   http.setTimeout(8000);  // kürzer: solange gesendet wird, antwortet die Weboberfläche nicht
   int code = http.POST(body);
   String resp = http.getString();
+  if (url.startsWith("https")) tlsNote(tls, code);
   http.end();
   if (respOut) *respOut = resp;
   errMsg = "";
@@ -479,6 +518,7 @@ static int httpPost(const String& body, String& errMsg, String* respOut = nullpt
     JsonDocument e;
     if (!deserializeJson(e, resp)) errMsg = e["error"]["message"] | "";
   }
+  if (code < 0 && tlsErr.length()) errMsg = "TLS: " + tlsErr;
   return code;
 }
 
@@ -537,7 +577,7 @@ static int claimPost(const char* path, const String& body, String& resp) {
 }
 
 static void claimLoop() {
-  if (!claim::on() || (int32_t)(millis() - claim::nextAt) < 0) return;
+  if (!claim::on() || (int32_t)(millis() - claim::nextAt) < 0 || tlsWait()) return;
   if (!claim::nonce.length()) {
     char b[33];
     for (int i = 0; i < 4; i++) snprintf(b + i * 8, 9, "%08lx", (unsigned long)claim::rnd());
@@ -678,6 +718,7 @@ static void mqttLoop() {
   bool tls = true;
   if (!mqTarget(h, port, tls) || !keyParts(token, secret)) return;
   if (mqTryAt && millis() - mqTryAt < mqWait) return;
+  if (tls && tlsWait()) return;
   mqTryAt = millis();
   mqHost = h;
   mqPort = port;
@@ -716,7 +757,7 @@ static void actPoll() {
   // Mit dem Broker von machsdir trotzdem jede Minute nachfragen: erreicht machsdir den Broker gerade nicht,
   // schickt es Befehle nur per HTTP – das Gerät bekäme sie sonst erst mit dem nächsten Bericht.
   uint32_t every = (mq.connected() && !mqOwn()) ? 60000 : 10000;
-  if (!act::n || !netUp() || millis() - actPollAt < every) return;
+  if (!act::n || !netUp() || millis() - actPollAt < every || tlsWait()) return;
   actPollAt = millis();
   String token, secret;
   if (!keyParts(token, secret)) return;
@@ -808,6 +849,12 @@ static int report() {
     lastCode = -2; lastMsg = "wifi"; lastSend = millis();
     return -2;
   }
+  if (cServer.startsWith("https") && tlsWait()) {  // Uhrzeit fehlt noch: merken, gleich nachsenden
+    readLive();
+    buf::push(millis(), liveJson.c_str());
+    lastCode = -2; lastMsg = "time"; lastSend = millis();
+    return -2;
+  }
   readLive();
   JsonDocument doc;
   baseDoc(doc);
@@ -854,7 +901,7 @@ static int report() {
 // Gepufferte Messung mit Zeitstempel nachsenden (eine je Aufruf)
 static void sendBuffered() {
   const buf::Entry* e = buf::oldest();
-  if (!e) return;
+  if (!e || tlsWait()) return;
   uint32_t ts = buf::stamp(*e, millis(), (uint32_t)time(nullptr));
   if (!ts) {
     if (timeOkAt == 0 && staOkAt && millis() - staOkAt > 600000) while (buf::count) buf::pop();  // Uhr geht nicht: verwerfen
@@ -878,6 +925,7 @@ static void sendBuffered() {
 }
 // Funk-Scanner-Bericht (Betriebsart „Funk-Scanner“ oder „beides“) an dieselbe Schnittstelle
 static void scanReport() {
+  if (tlsWait()) return;
   JsonDocument doc;
   scan::build(doc, cName.length() ? cName : nodeId, FW);
   String body, err, resp;
@@ -1154,6 +1202,9 @@ static void hState() {
   c["pass2_set"] = cPass2.length() > 0;
   c["pass3_set"] = cPass3.length() > 0;
   c["wopen"] = cWopen;
+  c["tlsoff"] = cTlsOff;
+  c["ca_set"] = cCa.length() > 0;
+  d["tls_err"] = tlsErr;
   c["dmode"] = cDmode;
   c["dsec"] = cDsec;
   c["cfg_seq"] = cCfgSeq;
@@ -1317,6 +1368,17 @@ static void hConfig() {
       store(k, p == "-" ? String("") : p.substring(0, 64));
     }
   if (!d["wopen"].isNull()) storeBool("wopen", d["wopen"].as<bool>());
+  if (!d["tlsoff"].isNull()) storeBool("tlsoff", d["tlsoff"].as<bool>());
+  if (!d["ca"].isNull()) {
+    String c = d["ca"].as<String>();
+    c.trim();
+    if (c == "-") c = "";  // eigenes Zertifikat entfernen
+    else if (!c.length() || !c.startsWith("-----BEGIN CERTIFICATE-----") || c.indexOf("-----END CERTIFICATE-----") < 0 || c.length() > 2500) {
+      web.send(200, "application/json", "{\"ok\":false,\"error\":\"ca\"}");
+      return;
+    }
+    store("ca", c.length() ? c + "\n" : c);
+  }
   if (!d["dmode"].isNull()) storeInt("dmode", constrain(d["dmode"].as<int>(), 0, 2));
   if (!d["dsec"].isNull()) storeInt("dsec", constrain(d["dsec"].as<int>(), 5, 3600));
   if (!d["interval"].isNull()) storeInt("interval", constrain(d["interval"].as<int>(), 30, 86400));

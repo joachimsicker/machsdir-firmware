@@ -18,6 +18,16 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.14.0: Zertifikat immer prüfen
+-----------------------------------------------
+Das Gerät prüft das Zertifikat des Servers jetzt immer, auch im eigenen WLAN (vorher nur in offenen WLANs). So kann
+niemand im Netz den Geräteschlüssel mitlesen oder mit gefälschten Antworten Aktoren schalten. Eingebaut sind die
+Wurzeln von Let's Encrypt, DigiCert, Google, Sectigo und Amazon (machsdir.io und die meisten Server/Broker).
+Eigener Server oder MQTT-Broker mit anderem Zertifikat: Weboberfläche → machsdir → Sicherheit (HTTPS) → eigenes
+Wurzelzertifikat (PEM) eintragen. Ausschalten geht nur dort oder über USB ({"tlsoff":true}), nie aus der Ferne.
+Nach dem Verbinden wartet das Gerät bis zu 60 s auf die Uhrzeit (NTP) und puffert so lange die Messungen.
+Fehler zeigt die Weboberfläche („TLS: …“). Board-Infos: Neustart über USB wird als solcher angezeigt.
+
 Neu in Firmware 1.13.0
 ----------------------
 Board-Infos: Die Weboberfläche zeigt im Abschnitt „Board“ Chip, Takt, Speicher, den Grund des letzten Neustarts und

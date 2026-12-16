@@ -13,6 +13,7 @@
 #if defined(ARDUINO_ARCH_ESP32)
 #include "soc/soc_caps.h"
 #include <esp_system.h>
+#include <esp_idf_version.h>
 #if __has_include(<esp_mac.h>)
 #include <esp_mac.h>
 #endif
@@ -39,6 +40,9 @@ static const char* resetReason() {
     case ESP_RST_WDT: return "watchdog";
     case ESP_RST_DEEPSLEEP: return "deepsleep";
     case ESP_RST_BROWNOUT: return "brownout";
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 2, 0)
+    case ESP_RST_USB: return "usb";  // Neustart über USB, z. B. nach dem Flashen
+#endif
     default: return "other";
   }
 }

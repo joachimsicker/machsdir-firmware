@@ -19,6 +19,7 @@ cp "$C/improv.h" tools/firmware/machsdir-node/improv.h    # Improv Serial (Updat
 cp "$C/mdp.h" tools/firmware/machsdir-node/mdp.h          # LoRaWAN-Datenformat (Heltec)
 cp "$C/hwinfo.h" tools/firmware/machsdir-node/hwinfo.h    # Board-Infos (Chip, Schnittstellen)
 [ -d tools/firmware/machsdir-stm32 ] && cp "$C/hwinfo.h" tools/firmware/machsdir-stm32/hwinfo.h
+[ -d tools/firmware/machsdir-stm32 ] && cp "$C/roots.h" tools/firmware/machsdir-stm32/roots.h  # ESP8266: Zertifikatsprüfung
 [ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h
 # Weboberfläche auch für den Raspberry Pi (Go, eingebettet)
 mkdir -p tools/cli
