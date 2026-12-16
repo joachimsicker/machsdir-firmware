@@ -18,6 +18,15 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.16.0: WLAN und eigenes WLAN aus machsdir einstellen
+--------------------------------------------------------------------
+In machsdir (Schnittstellen → Geräte & Einstellungen) lassen sich jetzt auch einstellen: eigenes WLAN (aus, Insel,
+Repeater), dessen Name und Passwort sowie das 2. und 3. WLAN mit Passwort. Passwörter gehen nur verschlüsselt (HTTPS mit
+Zertifikatsprüfung) ans Gerät, werden nie zurückgemeldet und auf dem Server gelöscht, sobald das Gerät sie übernommen hat.
+Das gerade genutzte WLAN lässt sich aus der Ferne nicht ändern (sonst könnte das Gerät die Verbindung verlieren).
+Nur am Gerät: Geräteschlüssel, Server, Haupt-WLAN, Zertifikatsprüfung, Passwörter der Weboberfläche/Einrichtung.
+Nie über die LoRa-Funkstrecke.
+
 Neu in Firmware 1.15.1: weniger Speicherbedarf
 ----------------------------------------------
 - Weniger Arbeitsspeicher: Für machsdir.io lädt das Gerät nur die zwei Let's-Encrypt-Wurzeln statt aller neun (spart

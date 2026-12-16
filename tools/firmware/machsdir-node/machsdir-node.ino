@@ -102,7 +102,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.15.1";
+static const char* FW = "machsdir-node/1.16.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -158,11 +158,13 @@ mdcfg::Field FIELDS[] = {
 #if MD_WIFI
 WebServer web(80);
 DNSServer dns;
+static int netIdx = -1;  // genutztes gespeichertes WLAN (0–2), -1 = keins/offenes
 #endif
 String nodeId, host, apSsid, boardName;
 bool apOn = false, wifiFail = false;
 bool apHs = false;     // läuft das eigene WLAN (Insel/Repeater) statt des Einrichtungs-WLANs?
 String viaNode = "";   // Name des machsdir-Repeaters, über den dieses Gerät hängt (leer = keiner)
+bool hsRestart = false;  // Einstellungen des eigenen WLANs geändert (aus machsdir): neu starten
 uint32_t staLostAt = 0, staOkAt = 0, wifiTryAt = 0, lastSend = 0, lastEvent = 0, lastRead = 0, btnAt = 0;
 int lastCode = 0;
 String lastMsg = "";
@@ -326,6 +328,12 @@ static void baseDoc(JsonDocument& doc) {
 #endif
 #if MD_WIFI
   c["wopen"] = cWopen;
+  c["hs"] = cHs;                         // eigenes WLAN (ab 1.16 aus der Ferne einstellbar)
+  c["hsssid"] = cHsSsid;
+  c["hspass_set"] = cHsPass.length() > 0;  // nur „gesetzt“, nie das Passwort
+  c["ssid2"] = cSsid2;                    // weitere WLANs: nur die Namen, nie die Passwörter
+  c["ssid3"] = cSsid3;
+  c["wnow"] = WiFi.status() == WL_CONNECTED ? netIdx : -1;  // gerade genutztes (lässt sich aus der Ferne nicht ändern)
   c["acts"] = cActs;
   c["mqtt"] = cMqtt;
   if (MD_SCAN) c["opmode"] = scan::cMode;
@@ -336,6 +344,9 @@ static void baseDoc(JsonDocument& doc) {
   caps["scan"] = (bool)(MD_WIFI && MD_SCAN);
   caps["act"] = (bool)MD_WIFI;
   caps["wifi"] = (bool)MD_WIFI;
+  caps["hs"] = (bool)MD_WIFI;     // eigenes WLAN aus der Ferne
+  caps["hsrep"] = (bool)MD_NAPT;  // … auch als Repeater
+  caps["wset"] = (bool)MD_WIFI;   // weitere WLANs (2/3) aus der Ferne
   if (act::n) {
     JsonObject o = doc["actuators"].to<JsonObject>();
     for (int i = 0; i < act::n; i++) {
@@ -452,6 +463,47 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
     int v = s["opmode"].as<int>();
     if (v >= 0 && v <= 2) { storeInt("opmode", v); restart = true; n++; }
   }
+  // Eigenes WLAN (ab 1.16): Betriebsart, Name, Passwort – nie über LoRa (Passwort!), gleiche Regeln wie am Gerät
+  if (!viaLora && (!s["hs"].isNull() || !s["hsssid"].isNull() || !s["hspass"].isNull())) {
+    int m = s["hs"] | cHs;
+    String ss = s["hsssid"].is<const char*>() ? s["hsssid"].as<String>() : cHsSsid;
+    ss.trim();
+    String pw = s["hspass"].is<const char*>() ? s["hspass"].as<String>() : String("");
+    if (!pw.length()) pw = cHsPass;
+    if (m >= 0 && m <= 2 && !(m == 2 && !MD_NAPT) && ss.length() <= 32 && pw.length() <= 63 && (!m || pw.length() >= (m == 2 ? 12u : 8u))) {
+      cHs = m;
+      cHsSsid = ss;
+      cHsPass = pw;
+      storeInt("hs", m);
+      store("hsssid", ss);
+      store("hspass", pw);
+      hsRestart = true;
+      n++;
+    } else {
+      mdcfg::out.println("Eigenes WLAN aus machsdir abgelehnt (Passwort zu kurz oder auf diesem Board nicht möglich)");
+    }
+  }
+  // Weitere WLANs 2 und 3 – nie das gerade genutzte (sonst könnte man sich aussperren); Haupt-WLAN nur am Gerät
+  for (int k = 1; k <= 2; k++) {
+    const char* ks = k == 1 ? "ssid2" : "ssid3";
+    const char* kp = k == 1 ? "pass2" : "pass3";
+    if (viaLora || !s[ks].is<const char*>()) continue;
+    if (WiFi.status() == WL_CONNECTED && netIdx == k) {
+      mdcfg::out.printf("%s aus machsdir abgelehnt: gerade in Benutzung\n", ks);
+      continue;
+    }
+    String& cs = k == 1 ? cSsid2 : cSsid3;
+    String& cp = k == 1 ? cPass2 : cPass3;
+    String ss = s[ks].as<String>();
+    ss.trim();
+    String pw = s[kp].is<const char*>() ? s[kp].as<String>() : (ss == cs ? cp : String(""));
+    if (ss.length() > 32 || pw.length() > 63 || (pw.length() && pw.length() < 8)) continue;
+    cs = ss;
+    cp = ss.length() ? pw : String("");
+    store(ks, cs);
+    store(kp, cp);
+    n++;
+  }
 #endif
   cCfgSeq = (int)seq;
   storeInt("cseq", cCfgSeq);
@@ -463,7 +515,6 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
 
 #if MD_WIFI
 // Wege ins Internet: Index des aktuellen WLANs (route), offenes Netz?
-static int netIdx = -1;
 static bool netOpen = false;
 static String netSsid = "";
 static uint32_t netOpenAt = 0;
@@ -1096,6 +1147,10 @@ static void startHs() {
   }
 }
 static void hsLoop() {
+  if (hsRestart) {  // aus machsdir geändert: mit neuen Einstellungen neu aufmachen
+    hsRestart = false;
+    if (apHs) stopAp();
+  }
   if (!hsOk()) {
     if (apHs) stopAp();
     return;
