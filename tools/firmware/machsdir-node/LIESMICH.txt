@@ -259,7 +259,8 @@ Weg ins Internet (ab 1.6)
 Selbst kompilieren
 ------------------
 Zuerst tools/dev/sync-firmware.sh (kopiert die gemeinsamen Dateien aus tools/firmware/common).
-Bibliotheken: ArduinoJson 7.x, OneWire, DallasTemperature, PubSubClient 2.8 (Aktoren per MQTT); Heltec zusätzlich RadioLib 7.x.
+Bibliotheken: ArduinoJson 7.x, OneWire, DallasTemperature, PubSubClient 2.8 (Aktoren per MQTT), NimBLE-Arduino 2.x (Bluetooth,
+ab 1.17 Pflicht für ESP32); Heltec zusätzlich RadioLib 7.x.
 - ESP32: Boardverwalter „esp32“ (Espressif, Core 3.x), Partition „Huge APP“. USB-CDC beim S2/S3/C3/C6 an.
 - Heltec: ESP32-S3 mit -DMD_HELTEC oder Board „Heltec WiFi LoRa 32(V3)“ (gilt auch für V4).
 - Pico: Boardverwalter „Raspberry Pi Pico/RP2040/RP2350“ (Earle Philhower), Flash mit 64 KB Dateisystem.

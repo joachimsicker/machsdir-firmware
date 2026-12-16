@@ -381,7 +381,7 @@ dann der bisherige Stand.
 
 Verwendete Versionen (im Workflow festgelegt): ESP32-Core 3.2.0 (C5/H2 mit dem neuesten Core ab 3.3), RadioLib 7.7.1,
 ArduinoJson 7.4.3, OneWire 2.3.8, DallasTemperature 4.0.3, VL53L0X/VL53L1X 1.3.1, PubSubClient 2.8,
-TinyGSM 0.12.0, XPowersLib 0.2.9.
+NimBLE-Arduino 2.6.0 (ab Firmware 1.17), TinyGSM 0.12.0, XPowersLib 0.2.9.
 
 ## Selbst bauen mit arduino-cli
 
@@ -393,7 +393,7 @@ bash tools/dev/sync-firmware.sh
 URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli core install esp32:esp32@3.2.0 --additional-urls "$URL"
 arduino-cli lib install "RadioLib@7.7.1" "ArduinoJson@7.4.3" "OneWire@2.3.8" \
-  "DallasTemperature@4.0.3" "VL53L0X@1.3.1" "VL53L1X@1.3.1" "PubSubClient@2.8"
+  "DallasTemperature@4.0.3" "VL53L0X@1.3.1" "VL53L1X@1.3.1" "PubSubClient@2.8" "NimBLE-Arduino@2.6.0"
 
 # Beispiel: ESP32-S3
 arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" \

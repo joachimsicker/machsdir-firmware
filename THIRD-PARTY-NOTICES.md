@@ -22,6 +22,7 @@ Firmware und Programme von machsdir stehen unter der MIT-Lizenz (siehe `LICENSE`
 | DallasTemperature (Miles Burton) | MIT | Firmware (DS18B20) | https://github.com/milesburton/Arduino-Temperature-Control-Library |
 | VL53L0X / VL53L1X (Pololu) | MIT (Pololu) und BSD-3-Clause-artig (von ST abgeleiteter Teil: Hinweis bei Weitergabe beifügen) | Firmware (Laser-Abstand) | https://github.com/pololu/vl53l0x-arduino |
 | PubSubClient (Nick O’Leary) | MIT | Firmware (MQTT) | https://github.com/knolleary/pubsubclient |
+| NimBLE-Arduino (Ryan Powell, h2zero) und Apache NimBLE | Apache-2.0 (NOTICE wird mitgeliefert) | Firmware ESP32/Heltec (Bluetooth, ab 1.17) | https://github.com/h2zero/NimBLE-Arduino |
 | TinyGSM (Volodymyr Shymanskyy) | LGPL-3.0 | Firmware T-SIM7080G (Mobilfunk) | https://github.com/vshymanskyy/TinyGSM |
 | XPowersLib (Lewis He) | MIT | Firmware T-SIM7080G | https://github.com/lewisxhe/XPowersLib |
 | Go-Standardbibliothek und Laufzeit | BSD-3-Clause | Kommandozeile, .deb, .exe, macOS | https://go.dev/LICENSE |
@@ -40,6 +41,7 @@ Jedes Firmware-Paket enthält diese Datei, `LICENSE.txt` (MIT) und im Ordner `li
 - **GPL-3.0:** Die Dateien für Nucleo-F429ZI und Nucleo-F767ZI (Ethernet mit HTTPS) binden SSLClient (GPL-3.0) ein und werden deshalb als Gesamtwerk unter der GPL-3.0 weitergegeben. Der vollständige Quellcode steht im Repository; der Quellcode von machsdir selbst bleibt MIT.
 - **LGPL:** Für die LGPL-Bestandteile (Arduino-Cores, TinyGSM, WiFiEspAT) ist der vollständige Quellcode samt Bau-Workflow öffentlich; jede Firmware lässt sich mit geänderten Bibliotheken neu bauen.
 - **Herstellertreiber:** Die ESP32- und nRF52-Dateien enthalten geschlossene Treiber von Espressif bzw. Nordic, die nur für Chips dieser Hersteller weitergegeben werden dürfen.
+- **Apache-2.0 (NimBLE-Arduino):** Lizenztext und NOTICE-Datei der Bibliothek liegen jeder Firmware im Ordner `licenses/` bei.
 - **Pololu VL53L0X/L1X:** Ein von ST abgeleiteter Teil verlangt bei Weitergabe als Programmdatei, dass Copyright-Hinweis und Haftungsausschluss beiliegen – der Bau-Workflow legt dafür die Lizenztexte aller eingebundenen Bibliotheken wörtlich in den Ordner `licenses/` jedes Firmware-Pakets. Der Name STMicroelectronics wird nicht zur Werbung genutzt.
 
 Die Lizenztexte der Go-Standardbibliothek gibt das Programm mit `machsdir license` aus; im .deb-Paket stehen sie unter `/usr/share/doc/machsdir/copyright`.
