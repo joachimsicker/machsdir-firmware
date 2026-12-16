@@ -18,6 +18,14 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.15.1: weniger Speicherbedarf
+----------------------------------------------
+- Weniger Arbeitsspeicher: Für machsdir.io lädt das Gerät nur die zwei Let's-Encrypt-Wurzeln statt aller neun (spart
+  beim Verbindungsaufbau gut 10 KB); klappt die Prüfung damit nicht, nimmt es ab dann alle eingebauten.
+- Eigenes WLAN startet nur mit genug freiem Speicher (~60 KB) – sonst Hinweis in der Weboberfläche statt Absturz
+  (klassischer ESP32 mit Funk-Scanner). Ohne PSRAM (ESP32, C3, C6) höchstens 3 Geräte am Repeater.
+- Board-Infos: freier Arbeitsspeicher und Tiefstwert seit dem Start (machsdir warnt unter 20 KB).
+
 Neu in Firmware 1.15.0: Eigenes WLAN (Insel-Hotspot und Repeater)
 -----------------------------------------------------------------
 Weboberfläche → „Eigenes WLAN (Hotspot)“:

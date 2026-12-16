@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.
 
-**Aktuelle Version:** machsdir-node **1.15.0** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.15.1** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.15.1 – weniger Speicherbedarf](#neu-in-1151--weniger-speicherbedarf)
 - [Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater](#neu-in-1150--eigenes-wlan-insel-hotspot-und-repeater)
 - [Neu in 1.14.0 – Zertifikat immer prüfen](#neu-in-1140--zertifikat-immer-prüfen)
 - [Neu in 1.13.0 und machsdir-stm32 1.2 – Board-Infos](#neu-in-1130-und-machsdir-stm32-12--board-infos)
@@ -46,7 +47,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.15.0 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.15.1 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -74,6 +75,16 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.15.1 – weniger Speicherbedarf
+
+Klassischer ESP32 mit Funk-Scanner (Bluetooth) stürzte nach dem Verbinden ab – der Arbeitsspeicher war aufgebraucht.
+
+- Für machsdir.io lädt das Gerät nur die zwei Let's-Encrypt-Wurzeln statt aller neun (spart beim Verbindungsaufbau
+  gut 10 KB). Klappt die Prüfung damit nicht, nimmt es ab dann alle eingebauten.
+- Eigenes WLAN (Insel/Repeater) startet nur mit genug freiem Speicher (~60 KB) – sonst Hinweis in der Weboberfläche
+  statt Absturz. Ohne PSRAM (ESP32, C3, C6) höchstens 3 Geräte am Repeater.
+- Board-Infos: freier Arbeitsspeicher und Tiefstwert seit dem Start; machsdir warnt unter 20 KB.
 
 ## Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater
 

@@ -2,7 +2,7 @@
 // Board-Infos: Chip, Takt, Speicher und welche Schnittstellen (WLAN, Bluetooth, USB, LAN, LoRa …) es gibt.
 // Die Firmware zeigt sie in der Weboberfläche und meldet sie beim ersten Bericht und danach alle 6 Stunden an machsdir.
 //   "hw": {"arch":"esp32","chip":"ESP32-S3","rev":"0.2","cores":2,"mhz":240,"flash_kb":8192,"psram_kb":0,"ram_kb":320,
-//          "sdk":"v5.4.2","reset":"power","usb":"otg","if":["wifi","ble","usb"],"on":["wifi","ble"]}
+//          "free_kb":120,"min_kb":80,"sdk":"v5.4.2","reset":"power","usb":"otg","if":["wifi","ble","usb"],"on":["wifi","ble"]}
 // "if" = vorhanden (Chip/Board), "on" = von der Firmware genutzt. Die MAC-Adresse nur lokal (Weboberfläche), nie an machsdir.
 // Nur Werte, die ohne Zusatzbibliothek gelesen werden können – Unbekanntes fehlt einfach.
 // Gemeinsame Datei: tools/firmware/common → tools/dev/sync-firmware.sh kopiert sie in die Sketches.
@@ -68,6 +68,8 @@ static JsonArray fill(JsonObject o, bool local = false) {
   o["flash_kb"] = (uint32_t)(ESP.getFlashChipSize() / 1024);
   o["psram_kb"] = (uint32_t)(ESP.getPsramSize() / 1024);
   o["ram_kb"] = (uint32_t)(ESP.getHeapSize() / 1024);
+  o["free_kb"] = (uint32_t)(ESP.getFreeHeap() / 1024);     // jetzt frei
+  o["min_kb"] = (uint32_t)(ESP.getMinFreeHeap() / 1024);   // Tiefstwert seit dem Start (unter ~20 KB wird es kritisch)
   o["sdk"] = ESP.getSdkVersion();
   o["reset"] = resetReason();
 #if defined(SOC_WIFI_SUPPORTED) && SOC_WIFI_SUPPORTED
@@ -129,6 +131,7 @@ static JsonArray fill(JsonObject o, bool local = false) {
   o["flash_kb"] = (uint32_t)(PICO_FLASH_SIZE_BYTES / 1024);
 #endif
   o["ram_kb"] = (uint32_t)(rp2040.getTotalHeap() / 1024);
+  o["free_kb"] = (uint32_t)(rp2040.getFreeHeap() / 1024);
 #if defined(ARDUINO_RASPBERRY_PI_PICO_W) || defined(ARDUINO_RASPBERRY_PI_PICO_2W)
   add(has, "wifi");  // Funkchip CYW43439
   add(has, "ble");

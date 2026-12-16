@@ -102,7 +102,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.15.0";
+static const char* FW = "machsdir-node/1.15.1";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -472,12 +472,26 @@ static uint32_t netOpenAt = 0;
 // Ohne Prüfung nur, wenn ausdrücklich ausgeschaltet – und nie in offenen WLANs.
 static bool tlsCheck() { return !cTlsOff || netOpen; }
 static String caAll = "";  // eigenes Wurzelzertifikat + eingebaute (nur wenn ein eigenes eingetragen ist)
-static void tlsSetup(WiFiClientSecure& tls) {
+// Speicher sparen (1.15.1): Jede Wurzel kostet beim Verbindungsaufbau RAM. Für machsdir.io reichen die zwei von
+// Let's Encrypt; schlägt die Prüfung damit fehl, ab dann alle eingebauten (tlsFull).
+static bool tlsFull = false, tlsLe = false;
+static String urlHost(const String& url) {
+  int a = url.indexOf("://");
+  a = a < 0 ? 0 : a + 3;
+  int e = a;
+  while (e < (int)url.length() && url[e] != '/' && url[e] != ':') e++;
+  return url.substring(a, e);
+}
+static void tlsSetup(WiFiClientSecure& tls, const String& host) {
+  tlsLe = false;
   if (!tlsCheck()) {
     tls.setInsecure();
   } else if (cCa.length()) {
     if (!caAll.length()) caAll = cCa + "\n" + MD_ROOTS;  // zusätzlich – machsdir.io bleibt erreichbar
     tls.setCACert(caAll.c_str());
+  } else if (!tlsFull && (host == "machsdir.io" || host.endsWith(".machsdir.io"))) {
+    tlsLe = true;
+    tls.setCACert(MD_ROOTS_LE);
   } else {
     tls.setCACert(MD_ROOTS);
   }
@@ -498,7 +512,10 @@ static void tlsNote(WiFiClientSecure& tls, int code) {
 #if defined(ARDUINO_ARCH_ESP32)
   if (code >= 0) { tlsErr = ""; return; }
   char b[96] = {0};
-  if (tls.lastError(b, sizeof b) && b[0]) tlsErr = b;
+  if (tls.lastError(b, sizeof b) && b[0]) {
+    tlsErr = b;
+    if (tlsLe && strstr(b, "X509")) tlsFull = true;  // Zertifikat nicht von Let's Encrypt: ab jetzt alle Wurzeln
+  }
 #else
   (void)tls;
   if (code >= 0) tlsErr = "";
@@ -516,7 +533,7 @@ static int httpPost(const String& body, String& errMsg, String* respOut = nullpt
   WiFiClientSecure tls;
   WiFiClient plain;
   if (url.startsWith("https")) {
-    tlsSetup(tls);  // eigenes WLAN: ohne Zertifikatsprüfung (einfach), offenes WLAN: mit
+    tlsSetup(tls, urlHost(url));
     http.begin(tls, url);
   } else {
     http.begin(plain, url);
@@ -579,7 +596,7 @@ static int claimPost(const char* path, const String& body, String& resp) {
   WiFiClientSecure tls;
   WiFiClient plain;
   if (url.startsWith("https")) {
-    tlsSetup(tls);
+    tlsSetup(tls, urlHost(url));
     http.begin(tls, url);
   } else {
     http.begin(plain, url);
@@ -739,7 +756,7 @@ static void mqttLoop() {
   mqHost = h;
   mqPort = port;
   if (tls) {
-    tlsSetup(mqTls);  // wie beim Bericht
+    tlsSetup(mqTls, h);  // wie beim Bericht
     mq.setClient(mqTls);
   } else {
     mq.setClient(mqPlain);
@@ -784,7 +801,7 @@ static void actPoll() {
   WiFiClientSecure tls;
   WiFiClient plain;
   if (url.startsWith("https")) {
-    tlsSetup(tls);
+    tlsSetup(tls, urlHost(url));
     http.begin(tls, url);
   } else {
     http.begin(plain, url);
@@ -1042,13 +1059,30 @@ static void hsNapt() {
   mdcfg::out.printf("Repeater %s: %s\n", hsName().c_str(), e == ESP_OK ? "Internet wird weitergereicht" : "NAPT fehlgeschlagen");
 #endif
 }
+// Eigenes WLAN braucht ~40 KB Arbeitsspeicher (Funk-Puffer, Weitergabe). Zu wenig frei (klassischer ESP32 mit
+// Funk-Scanner/Bluetooth): nicht starten statt abzustürzen – die Weboberfläche zeigt den Grund.
+static bool hsLowMem = false;
+static uint32_t hsFreeKb() {
+#if defined(ARDUINO_ARCH_ESP32)
+  return ESP.getFreeHeap() / 1024;
+#else
+  return 999;
+#endif
+}
 static void startHs() {
+  if (hsFreeKb() < 60) {
+    if (!hsLowMem) mdcfg::out.printf("Eigenes WLAN: zu wenig Arbeitsspeicher (%u KB frei) – nicht gestartet\n", (unsigned)hsFreeKb());
+    hsLowMem = true;
+    return;
+  }
+  hsLowMem = false;
   if (apOn) stopAp();
   WiFi.mode(WIFI_AP_STA);
   String n = hsName();
 #if defined(ARDUINO_ARCH_ESP32)
   // Kanal des Routers (ESP kann nur einen) – bis 6 Geräte beim Repeater
-  WiFi.softAP(n.c_str(), cHsPass.c_str(), WiFi.status() == WL_CONNECTED ? WiFi.channel() : 1, 0, cHs == 2 ? 6 : 4);
+  // Ohne PSRAM (klassischer ESP32, C3, C6) höchstens 3 Geräte am Repeater
+  WiFi.softAP(n.c_str(), cHsPass.c_str(), WiFi.status() == WL_CONNECTED ? WiFi.channel() : 1, 0, cHs == 2 ? (ESP.getPsramSize() ? 6 : 3) : 4);
 #else
   WiFi.softAP(n.c_str(), cHsPass.c_str());
 #endif
@@ -1066,12 +1100,15 @@ static void hsLoop() {
     if (apHs) stopAp();
     return;
   }
+  static uint32_t tryAt = 0;
   if (cHs == 1) {
-    if (!apHs) startHs();
+    if (!apHs && (!tryAt || millis() - tryAt > 10000)) {
+      tryAt = millis();
+      startHs();
+    }
     return;
   }
   // Repeater nur mit eigener Verbindung; ein offenes Einrichtungs-WLAN läuft erst aus (2 Min.)
-  static uint32_t tryAt = 0;
   bool up = hsUp();
   if (up && !apOn && millis() - tryAt > 10000) {
     tryAt = millis();
@@ -1283,6 +1320,8 @@ static void hState() {
   hs["clients"] = apHs ? WiFi.softAPgetStationNum() : 0;
   hs["ssid"] = hsName();
   hs["via"] = viaNode;
+  hs["lowmem"] = hsLowMem;
+  hs["free_kb"] = hsFreeKb();
   JsonObject ap = d["ap"].to<JsonObject>();
   ap["on"] = apOn && !apHs;
   ap["ssid"] = apSsid;
