@@ -3,6 +3,7 @@ package io.machsdir.scanner
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -131,8 +132,34 @@ class MainActivity : Activity() {
             "Für Dauerbetrieb das Handy am Ladegerät lassen und die Akku-Optimierung ausschalten. Für Bluetooth und WLAN braucht Android den Standort – er wird nicht gesendet.",
             "For continuous use keep the phone on the charger and disable battery optimisation. Android requires location for Bluetooth and Wi-Fi – it is not sent.")))
 
+        col.addView(Button(this).apply {
+            text = t("Open-Source-Lizenzen", "Open source licenses")
+            setOnClickListener { showLicenses() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(24) })
+
         setContentView(ScrollView(this).apply { addView(col) })
         handleLink(intent)
+    }
+
+    /** Lizenztexte aus der APK (assets/licenses): Übersicht, MIT (machsdir) und Apache-2.0 (Kotlin-Standardbibliothek). */
+    private fun showLicenses() {
+        val txt = listOf("OPEN-SOURCE.txt", "MIT-machsdir.txt", "Apache-2.0.txt").joinToString("\n\n────────────\n\n") { f ->
+            try { assets.open("licenses/$f").bufferedReader().use { it.readText() } } catch (e: Exception) { "($f fehlt)" }
+        }
+        val view = ScrollView(this).apply {
+            addView(TextView(this@MainActivity).apply {
+                text = txt
+                typeface = Typeface.MONOSPACE
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                setTextIsSelectable(true)
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle(t("Open-Source-Lizenzen", "Open source licenses"))
+            .setView(view)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {

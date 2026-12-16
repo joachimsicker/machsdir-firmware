@@ -1,0 +1,17 @@
+machsdir Scanner – Open-Source-Lizenzen / open source licenses
+
+machsdir Scanner
+  Copyright (c) 2026 Joachim Sicker – machsdir.io
+  MIT-Lizenz / MIT License (MIT-machsdir.txt)
+  Quellcode / source: https://github.com/joachimsicker/machsdir-firmware (tools/android)
+
+Kotlin-Standardbibliothek / Kotlin standard library
+  Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+  Apache License 2.0 (Apache-2.0.txt)
+  https://github.com/JetBrains/kotlin
+
+Die App nutzt sonst nur Android-Bordmittel (keine weiteren Bibliotheken).
+Otherwise the app only uses the Android platform (no further libraries).
+
+Zum Bauen (nicht in der App enthalten) / for building (not part of the app):
+  Gradle Wrapper – Apache License 2.0 – https://github.com/gradle/gradle

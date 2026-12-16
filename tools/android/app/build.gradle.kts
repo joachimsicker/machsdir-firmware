@@ -11,8 +11,8 @@ android {
         applicationId = "io.machsdir.scanner"
         minSdk = 26
         targetSdk = 34
-        versionCode = 41100
-        versionName = "4.11.0"
+        versionCode = 41101
+        versionName = "4.11.1"
     }
 
     // Release-Signatur aus Umgebungsvariablen (GitHub-Secrets), sonst Debug-Signatur

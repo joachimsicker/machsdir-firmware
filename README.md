@@ -379,9 +379,16 @@ Optionale Boards (Pico, STM32, ESP8266, XIAO, UNO R4, C5/H2, P4 …) brechen den
 wenn ESP32 oder Heltec nicht gebaut werden. Manifeste nicht gebauter Boards fehlen im Artefakt – auf dem Server bleibt
 dann der bisherige Stand.
 
-Verwendete Versionen (im Workflow festgelegt): ESP32-Core 3.2.0 (C5/H2 mit dem neuesten Core ab 3.3), RadioLib 7.7.1,
+Verwendete Versionen (alle im Workflow festgelegt): ESP32-Core 3.2.0 (C5/H2: 3.3.5), arduino-pico 6.5.0, STM32duino 3.1.0,
+ESP8266 3.1.2, Seeed nRF52 1.1.13, Arduino UNO R4 (Renesas) 1.6.0, Arduino AVR 1.8.8 (nur Prüfbau); RadioLib 7.7.1,
 ArduinoJson 7.4.3, OneWire 2.3.8, DallasTemperature 4.0.3, VL53L0X/VL53L1X 1.3.1, PubSubClient 2.8,
-NimBLE-Arduino 2.6.0 (ab Firmware 1.17), TinyGSM 0.12.0, XPowersLib 0.2.9.
+NimBLE-Arduino 2.6.0, TinyGSM 0.12.0, XPowersLib 0.2.9; STM32: STM32Ethernet 1.6.1, LwIP 2.2.1, SSLClient 1.6.11,
+WiFiEspAT 1.5.0, STM32duinoLoRaWAN 0.5.1, STM32duino RTC 2.0.1.
+
+Jedes Firmware-Paket enthält `BUILD-INFO.txt` (Git-Commit und tatsächlich gebaute Versionen – gibt es eine festgelegte
+Version nicht mehr, nimmt der Bau die neueste und warnt) sowie im Ordner `licenses/` die Lizenztexte aller Bibliotheken
+und Cores (vor dem Aufräumen gesichert, `tools/dev/ci-licenses.sh`). Damit lässt sich jede Firmware mit genau diesem
+Stand neu bauen – auch mit geänderten LGPL-Bibliotheken.
 
 ## Selbst bauen mit arduino-cli
 
