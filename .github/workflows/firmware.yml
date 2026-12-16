@@ -23,6 +23,20 @@ env:
   NIMBLE: '2.6.0'            # NimBLE-Arduino: schlanker Bluetooth-Stack (Pflicht ab Firmware 1.17)
   TINYGSM: '0.12.0'          # Mobilfunk (LILYGO T-SIM7080G-S3)
   XPOWERS: '0.2.9'           # PMU AXP2101 (LILYGO T-SIM7080G-S3)
+  # Alle weiteren Cores und Bibliotheken fest – jede Firmware lässt sich so mit genau diesen Versionen neu bauen (LGPL/GPL).
+  # Gibt es eine Version nicht (mehr), nimmt der Schritt die neueste und warnt; BUILD-INFO.txt im Paket zeigt, was gebaut wurde.
+  PICO_CORE: '6.5.0'         # arduino-pico (Earle Philhower)
+  STM32_CORE: '3.1.0'        # STM32duino
+  ESP8266_CORE: '3.1.2'
+  NRF52_CORE: '1.1.13'       # Seeed nRF52 (XIAO nRF52840)
+  RENESAS_CORE: '1.6.0'      # Arduino UNO R4
+  AVR_CORE: '1.8.8'          # Arduino Uno/Nano (nur Prüfbau)
+  STM32ETH: '1.6.1'          # STM32duino STM32Ethernet
+  STM32LWIP: '2.2.1'         # STM32duino LwIP
+  SSLCLIENT: '1.6.11'        # SSLClient (GPL-3.0, Nucleo mit Ethernet)
+  WIFIESPAT: '1.5.0'
+  STM32LORAWAN: '0.5.1'      # STM32duinoLoRaWAN
+  STM32RTC: '2.0.1'          # STM32duino RTC
 
 jobs:
   build:
@@ -103,6 +117,8 @@ jobs:
           mkdir -p keep
           B=$(find ~/.arduino15/packages/esp32/hardware/esp32 -path '*tools/partitions/boot_app0.bin' | head -1)
           [ -n "$B" ] && cp "$B" keep/boot_app0.bin || echo "::warning::boot_app0.bin nicht gefunden"
+          # Lizenztexte des ESP32-Cores 3.2 (ESP-IDF, WLAN-/Bluetooth-Treiber, mbedTLS, lwIP, FreeRTOS …) – wird später ersetzt
+          bash tools/dev/ci-licenses.sh esp32-core ~/.arduino15/packages/esp32
           rm -rf ~/.cache/arduino
           df -h / | tail -1
 
@@ -111,7 +127,8 @@ jobs:
           bash tools/dev/ci-try.sh "Raspberry Pi Pico" <<'EOS'
           URL=https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
           arduino-cli core update-index --additional-urls "$URL"
-          arduino-cli core install rp2040:rp2040 --additional-urls "$URL"
+          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
+          cinst rp2040:rp2040 "$PICO_CORE" "$URL"
           pico() { arduino-cli compile --fqbn "rp2040:rp2040:$2" --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node; }
           pico picow  "rpipicow:flash=2097152_65536"
           pico pico2w "rpipico2w:flash=4194304_65536"
@@ -122,6 +139,7 @@ jobs:
       - name: Aufräumen (Pico)
         if: always()
         run: |
+          bash tools/dev/ci-licenses.sh rp2040-core ~/.arduino15/packages/rp2040   # Lizenztexte vor dem Löschen sichern
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/rp2040
           df -h / | tail -1
 
@@ -130,8 +148,15 @@ jobs:
           bash tools/dev/ci-try.sh "STM32-Core" <<'EOS'
           URL=https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
           arduino-cli core update-index --additional-urls "$URL"
-          arduino-cli core install STMicroelectronics:stm32 --additional-urls "$URL"
-          for l in "STM32duino STM32Ethernet" "STM32duino LwIP" "SSLClient" "WiFiEspAT" "STM32duinoLoRaWAN" "STM32duino RTC"; do arduino-cli lib install "$l" || echo "::warning::Bibliothek $l nicht installiert"; done
+          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
+          cinst STMicroelectronics:stm32 "$STM32_CORE" "$URL"
+          linst() { arduino-cli lib install "$1@$2" || { echo "::warning::$1@$2 nicht gefunden – neueste Version (siehe BUILD-INFO.txt)"; arduino-cli lib install "$1" || echo "::warning::Bibliothek $1 nicht installiert"; }; }
+          linst "STM32duino STM32Ethernet" "$STM32ETH"
+          linst "STM32duino LwIP" "$STM32LWIP"
+          linst "SSLClient" "$SSLCLIENT"
+          linst "WiFiEspAT" "$WIFIESPAT"
+          linst "STM32duinoLoRaWAN" "$STM32LORAWAN"
+          linst "STM32duino RTC" "$STM32RTC"
           EOS
           # Jedes Board einzeln: Scheitert eins, werden die anderen trotzdem gebaut, und die Warnung nennt das Board
           stm() { bash tools/dev/ci-try.sh "STM32 $1" <<EOS
@@ -152,6 +177,7 @@ jobs:
       - name: Aufräumen (STM32)
         if: always()
         run: |
+          bash tools/dev/ci-licenses.sh stmicroelectronics-core ~/.arduino15/packages/STMicroelectronics   # Lizenztexte vor dem Löschen sichern
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/STMicroelectronics
           df -h / | tail -1
 
@@ -179,6 +205,7 @@ jobs:
       - name: Aufräumen (ESP32)
         if: always()
         run: |
+          bash tools/dev/ci-licenses.sh esp32-core-c5-h2 ~/.arduino15/packages/esp32   # Core 3.3 (C5/H2)
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp32
           df -h / | tail -1
 
@@ -187,13 +214,15 @@ jobs:
           bash tools/dev/ci-try.sh "ESP8266" <<'EOS'
           URL=https://arduino.esp8266.com/stable/package_esp8266com_index.json
           arduino-cli core update-index --additional-urls "$URL"
-          arduino-cli core install esp8266:esp8266 --additional-urls "$URL"
+          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
+          cinst esp8266:esp8266 "$ESP8266_CORE" "$URL"
           arduino-cli compile --fqbn esp8266:esp8266:d1_mini --export-binaries --output-dir out/esp8266 tools/firmware/machsdir-stm32
           EOS
 
       - name: Aufräumen (ESP8266)
         if: always()
         run: |
+          bash tools/dev/ci-licenses.sh esp8266-core ~/.arduino15/packages/esp8266   # Lizenztexte vor dem Löschen sichern
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp8266
           df -h / | tail -1
 
@@ -206,7 +235,8 @@ jobs:
           adafruit-nrfutil version
           URL=https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
           arduino-cli core update-index --additional-urls "$URL"
-          arduino-cli core install Seeeduino:nrf52 --additional-urls "$URL"
+          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
+          cinst Seeeduino:nrf52 "$NRF52_CORE" "$URL"
           arduino-cli compile --fqbn Seeeduino:nrf52:xiaonRF52840 --export-binaries --output-dir out/ble-xiao tools/firmware/machsdir-ble
           curl -sSLo uf2conv.py https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2conv.py
           curl -sSLo uf2families.json https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2families.json
@@ -216,13 +246,15 @@ jobs:
       - name: Aufräumen (XIAO)
         if: always()
         run: |
+          bash tools/dev/ci-licenses.sh seeeduino-core ~/.arduino15/packages/Seeeduino   # Lizenztexte vor dem Löschen sichern
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/Seeeduino
           df -h / | tail -1
 
       - name: Arduino UNO R4 (ArduinoCore-renesas)
         run: |
           bash tools/dev/ci-try.sh "Arduino UNO R4" <<'EOS'
-          arduino-cli core install arduino:renesas_uno
+          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
+          cinst arduino:renesas_uno "$RENESAS_CORE"
           r4() { arduino-cli compile --fqbn "arduino:renesas_uno:$2" $3 --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32; }
           r4 uno-r4wifi   unor4wifi
           r4 uno-r4minima minima "--build-property compiler.cpp.extra_flags=-DMD_R4_MINIMA"
@@ -231,13 +263,15 @@ jobs:
       - name: Aufräumen (UNO R4)
         if: always()
         run: |
+          bash tools/dev/ci-licenses.sh renesas-core ~/.arduino15/packages/arduino/hardware/renesas_uno ~/.arduino15/packages/arduino/tools
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/arduino/hardware/renesas_uno
           df -h / | tail -1
 
       - name: Klassischer Arduino Uno / Nano (Prüfbau, Sketch machsdir-mini)
         run: |
           bash tools/dev/ci-try.sh "Arduino Uno/Nano" <<'EOS'
-          arduino-cli core install arduino:avr
+          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
+          cinst arduino:avr "$AVR_CORE"
           arduino-cli compile --fqbn arduino:avr:uno tools/firmware/machsdir-mini
           arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328old tools/firmware/machsdir-mini
           EOS
@@ -278,10 +312,31 @@ jobs:
               [ -f "$f" ] && cp "$f" "fw/licenses/${n}-$(basename "$f" | sed 's/\.[a-z]*$//').txt"
             done
           done
+          # OneWire hat keine eigene LICENSE-Datei – die Lizenz steht im Kopf von OneWire.cpp
+          F=$(find ~/Arduino/libraries -name OneWire.cpp | head -1)
+          [ -n "$F" ] && sed -n '1,/\*\//p' "$F" > fw/licenses/OneWire-LICENSE.txt || echo "::warning::OneWire.cpp nicht gefunden"
+          # Lizenztexte der Cores (vor dem Aufräumen gesichert, siehe tools/dev/ci-licenses.sh)
+          [ -d keep/licenses ] && cp -r keep/licenses/. fw/licenses/ || echo "::warning::keine Core-Lizenzen gesichert"
           ls fw/licenses || true
           # Version aus der Firmware in die Manifeste schreiben – das Installationsfenster zeigt dann sicher, was wirklich gebaut wurde
           VER=$(grep -o 'machsdir-node/[0-9][0-9.]*' tools/firmware/machsdir-node/machsdir-node.ino | head -1 | cut -d/ -f2)
           echo "Firmware-Version: $VER"
+          # Bauangaben: genau dieser Quellstand und diese Versionen gehören zu den Dateien im Paket (LGPL/GPL: neu bauen möglich)
+          {
+            echo "machsdir-Firmware – Bauangaben"
+            echo "machsdir-node: $VER"
+            echo "Gebaut: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Commit: $GITHUB_SHA"
+            echo "Quellcode genau dieses Stands: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+            echo "Bau-Workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/.github/workflows/firmware.yml"
+            echo
+            echo "== Bibliotheken =="
+            arduino-cli lib list 2>/dev/null || true
+            echo
+            [ -f keep/versions.txt ] && cat keep/versions.txt
+            echo "Lizenztexte: Ordner licenses/ (Bibliotheken und Cores), Übersicht: THIRD-PARTY-NOTICES.md"
+          } > fw/BUILD-INFO.txt
+          cat fw/BUILD-INFO.txt
           for m in fw/manifest-node-*.json; do sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$VER\"/" "$m"; done
           cd fw
           shopt -s nullglob
