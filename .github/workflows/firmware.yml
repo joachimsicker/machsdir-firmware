@@ -20,6 +20,7 @@ env:
   VL53L0X: '1.3.1'           # Pololu (Laser-Abstand)
   VL53L1X: '1.3.1'
   PUBSUB: '2.8'              # PubSubClient (MQTT für Aktoren)
+  NIMBLE: '2.6.0'            # NimBLE-Arduino: schlanker Bluetooth-Stack (Pflicht ab Firmware 1.17)
   TINYGSM: '0.12.0'          # Mobilfunk (LILYGO T-SIM7080G-S3)
   XPOWERS: '0.2.9'           # PMU AXP2101 (LILYGO T-SIM7080G-S3)
 
@@ -47,6 +48,7 @@ jobs:
           arduino-cli core install "esp32:esp32@${ESP32_CORE}" --additional-urls "$URL"
           arduino-cli lib install "RadioLib@${RADIOLIB}" "ArduinoJson@${ARDUINOJSON}" "OneWire@${ONEWIRE}" "DallasTemperature@${DALLAS}" "VL53L0X@${VL53L0X}" "VL53L1X@${VL53L1X}" "PubSubClient@${PUBSUB}"
           arduino-cli lib install "TinyGSM@${TINYGSM}" "XPowersLib@${XPOWERS}" || echo "::warning::TinyGSM/XPowersLib nicht installiert (nur T-SIM7080G)"
+          arduino-cli lib install "NimBLE-Arduino@${NIMBLE}"
 
       - name: OneWire für ESP32-C6/H2 anpassen
         # OneWire 2.3.8 kennt nur den C3 als RISC-V-Chip (GPIO-Register mit .val). C6/H2/P4 haben dieselbe Registerform.
