@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.
 
-**Aktuelle Version:** machsdir-node **1.14.0** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.15.0** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater](#neu-in-1150--eigenes-wlan-insel-hotspot-und-repeater)
 - [Neu in 1.14.0 – Zertifikat immer prüfen](#neu-in-1140--zertifikat-immer-prüfen)
 - [Neu in 1.13.0 und machsdir-stm32 1.2 – Board-Infos](#neu-in-1130-und-machsdir-stm32-12--board-infos)
 - [Neu in 1.12.3](#neu-in-1123)
@@ -45,7 +46,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.14.0 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.15.0 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -73,6 +74,23 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater
+
+Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
+
+- **Aus** (Standard).
+- **Insel-Hotspot:** Das Gerät macht dauerhaft ein eigenes WLAN auf (WPA2, Passwort ab 8 Zeichen). Mit dem Handy
+  verbinden – die Weboberfläche mit Werten und Schaltern öffnet sich von selbst, auch ganz ohne Router.
+  Für Gartenhaus, Wohnmobil, Boot oder Baustelle. Alle Boards mit WLAN.
+- **Repeater:** Andere Geräte verbinden sich mit diesem WLAN und kommen über das Gerät ins Internet (NAPT) –
+  bis 6 Geräte, wenige Mbit/s, gedacht für Sensoren. Passwort ab 12 Zeichen. Läuft, solange das Gerät selbst per
+  WLAN oder LAN verbunden ist, auf dem Kanal des Routers; braucht Dauerstrom. Auf den anderen Geräten das
+  Repeater-WLAN als 2. oder 3. WLAN eintragen. Nur ESP32-Familie (ESP-IDF ≥ 5.1 mit NAPT).
+  Hinweis: Geräte im Repeater-WLAN sind im Heimnetz wie im normalen WLAN – Passwort nur für eigene Geräte.
+- Kann ein Board eine Betriebsart nicht, steht sie als „auf diesem Board nicht verfügbar“ in der Auswahl.
+- machsdir zeigt am Repeater, welche Geräte darüber verbunden sind, und am Gerät „Verbunden über Repeater …“
+  (Geräte fragen dazu `http://192.168.4.1/api/hsid` – nur der Gerätename).
 
 ## Neu in 1.14.0 – Zertifikat immer prüfen
 

@@ -18,6 +18,18 @@ Einrichten (WLAN-Boards)
 5. Geräteschlüssel (mdk_…) einfügen, Module anhaken, Pins prüfen, speichern.
 Alternativ alles über USB: Schnittstellen-Seite → „Über USB einrichten“.
 
+Neu in Firmware 1.15.0: Eigenes WLAN (Insel-Hotspot und Repeater)
+-----------------------------------------------------------------
+Weboberfläche → „Eigenes WLAN (Hotspot)“:
+- Insel-Hotspot: Das Gerät macht dauerhaft ein eigenes WLAN auf (Passwort ab 8 Zeichen). Mit dem Handy verbinden –
+  die Weboberfläche mit Werten und Schaltern öffnet sich von selbst, auch ganz ohne Router (Gartenhaus, Wohnmobil, Boot).
+- Repeater (nur ESP32-Familie): Andere Geräte verbinden sich mit diesem WLAN und kommen über das Gerät ins Internet
+  (bis 6 Geräte, Passwort ab 12 Zeichen). Läuft, solange das Gerät selbst per WLAN oder LAN verbunden ist; sendet auf
+  dem Kanal des Routers, braucht Dauerstrom. Auf den anderen Geräten dieses WLAN als 2. oder 3. WLAN eintragen.
+  Achtung: Geräte im Repeater-WLAN sind im Heimnetz wie im normalen WLAN – Passwort nur für eigene Geräte.
+- Boards, die eine Betriebsart nicht können, zeigen sie als „auf diesem Board nicht verfügbar“.
+- machsdir zeigt am Repeater, welche Geräte darüber hängen, und am Gerät „Verbunden über Repeater …“.
+
 Neu in Firmware 1.14.0: Zertifikat immer prüfen
 -----------------------------------------------
 Das Gerät prüft das Zertifikat des Servers jetzt immer, auch im eigenen WLAN (vorher nur in offenen WLANs). So kann

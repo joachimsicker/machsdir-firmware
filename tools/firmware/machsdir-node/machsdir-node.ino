@@ -91,8 +91,15 @@ struct PubSubClient {
 #define HELTEC 0
 #endif
 #include "hwinfo.h"  // Board-Infos: Chip, Speicher, WLAN/Bluetooth/USB/LAN/LoRa
+// Repeater (eigenes WLAN mit Internet-Weitergabe): braucht NAPT im ESP-IDF (ab 5.1, im Arduino-Core 3.x eingeschaltet)
+#if MD_WIFI && defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_LWIP_IPV4_NAPT) && CONFIG_LWIP_IPV4_NAPT && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 1, 0)
+#define MD_NAPT 1
+#include <esp_netif.h>
+#else
+#define MD_NAPT 0
+#endif
 
-static const char* FW = "machsdir-node/1.14.0";
+static const char* FW = "machsdir-node/1.15.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -112,6 +119,9 @@ String cSsid2 = "", cPass2 = "", cSsid3 = "", cPass3 = "";  // weitere WLANs (de
 bool cWopen = false;    // offene WLANs nutzen, wenn kein eigenes erreichbar ist (mit Zertifikatsprüfung)
 int cCfgSeq = 0;        // zuletzt übernommene Änderung aus machsdir (Fernparametrierung)
 int cWiz = 0;           // Einrichtungs-Assistent abgeschlossen (1.11): danach hat das Geräte-WLAN ein Passwort
+int cHs = 0;            // eigenes WLAN: 0 aus, 1 Insel-Hotspot (Weboberfläche ohne Internet), 2 Repeater (Internet weiterreichen)
+String cHsSsid = "";    // Name des eigenen WLANs (leer = machsdir-xxxxxx-net)
+String cHsPass = "";    // Passwort (Insel ab 8, Repeater ab 12 Zeichen)
 bool cTlsOff = false;   // Zertifikat NICHT prüfen (nur ausdrücklich, Weboberfläche/USB – nie aus der Ferne; offene WLANs prüfen immer)
 String cCa = "";        // eigenes Wurzelzertifikat (PEM) für eigenen Server/Broker – zusätzlich zu den eingebauten (roots.h)
 String wizPass = "";    // Vorschlag für das Geräte-WLAN-Passwort (zufällig, nur im Speicher, bis er übernommen ist)
@@ -128,7 +138,8 @@ mdcfg::Field FIELDS[] = {
     {"ssid3", mdcfg::STR, &cSsid3, false},  {"pass3", mdcfg::STR, &cPass3, true},
     {"wopen", mdcfg::BOOL, &cWopen, false}, {"cseq", mdcfg::INT, &cCfgSeq, false},
     {"wiz", mdcfg::INT, &cWiz, false},
-    {"tlsoff", mdcfg::BOOL, &cTlsOff, false}, {"ca", mdcfg::STR, &cCa, false},
+    {"tlsoff", mdcfg::BOOL, &cTlsOff, false},
+    {"hs", mdcfg::INT, &cHs, false}, {"hsssid", mdcfg::STR, &cHsSsid, false}, {"hspass", mdcfg::STR, &cHsPass, true}, {"ca", mdcfg::STR, &cCa, false},
     {"opmode", mdcfg::INT, &scan::cMode, false}, {"scan_wifi", mdcfg::BOOL, &scan::cWifi, false},
     {"probes", mdcfg::BOOL, &scan::cProbes, false}, {"commands", mdcfg::BOOL, &scan::cCommands, false},
 #if HELTEC
@@ -861,6 +872,13 @@ static int report() {
   if (WiFi.status() == WL_CONNECTED) doc["rssi"] = WiFi.RSSI();
   doc["ip"] = netIP().toString();
   if (hwDue()) hwDoc(doc["hw"].to<JsonObject>(), false);
+  if (cHs) {  // eigenes WLAN: Betriebsart, läuft es, wie viele Geräte hängen dran
+    JsonObject h = doc["hs"].to<JsonObject>();
+    h["m"] = cHs;
+    h["on"] = apHs;
+    h["cl"] = apHs ? WiFi.softAPgetStationNum() : 0;
+  }
+  if (viaNode.length()) doc["via"] = viaNode;
   // I²C-Bus beim ersten Bericht und danach alle 6 Stunden melden: machsdir zeigt unbekannte oder ungenutzte Sensoren
   static uint32_t i2cRepAt = 0;
   static bool i2cRepDone = false;
@@ -975,12 +993,106 @@ static void startAp() {
   apOn = true;
   mdcfg::out.printf("Einrichtung: WLAN %s%s, http://192.168.4.1\n", apSsid.c_str(), cApPass.length() >= 8 ? " (mit Passwort)" : " (offen)");
 }
+static bool apHs = false;  // läuft das eigene WLAN (Insel/Repeater) statt des Einrichtungs-WLANs?
 static void stopAp() {
   if (!apOn) return;
   dns.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   apOn = false;
+  apHs = false;
+}
+
+// ---- Eigenes WLAN: Insel-Hotspot oder Repeater ----
+static String hsName() { return cHsSsid.length() ? cHsSsid : apSsid + "-net"; }
+static bool hsOk() {  // Einstellung gültig und auf diesem Board möglich?
+  if (cHs == 1) return cHsPass.length() >= 8;
+  if (cHs == 2) return MD_NAPT && cHsPass.length() >= 12;
+  return false;
+}
+static bool hsUp() {  // Verbindung nach draußen (für den Repeater)
+  if (WiFi.status() == WL_CONNECTED) return true;
+#if MD_ETH
+  if (ethUp()) return true;
+#endif
+  return false;
+}
+// Repeater: Internet über NAPT weiterreichen, DNS des Routers per DHCP an die Geräte geben
+static void hsNapt() {
+#if MD_NAPT
+  esp_netif_t* ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+  if (!ap) return;
+  IPAddress d = WiFi.status() == WL_CONNECTED ? WiFi.dnsIP(0) : IPAddress(9, 9, 9, 9);
+#if MD_ETH
+  if (WiFi.status() != WL_CONNECTED && ethUp()) d = ETH.dnsIP(0);
+#endif
+  esp_netif_dns_info_t di = {};
+  di.ip.type = ESP_IPADDR_TYPE_V4;
+  di.ip.u_addr.ip4.addr = (uint32_t)d;
+  esp_netif_dhcps_stop(ap);
+  esp_netif_set_dns_info(ap, ESP_NETIF_DNS_MAIN, &di);
+  uint8_t offer = 0x02;  // OFFER_DNS: DNS-Server per DHCP mitgeben
+  esp_netif_dhcps_option(ap, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER, &offer, sizeof offer);
+  esp_netif_dhcps_start(ap);
+  esp_err_t e = esp_netif_napt_enable(ap);
+  mdcfg::out.printf("Repeater %s: %s\n", hsName().c_str(), e == ESP_OK ? "Internet wird weitergereicht" : "NAPT fehlgeschlagen");
+#endif
+}
+static void startHs() {
+  if (apOn) stopAp();
+  WiFi.mode(WIFI_AP_STA);
+  String n = hsName();
+#if defined(ARDUINO_ARCH_ESP32)
+  // Kanal des Routers (ESP kann nur einen) – bis 6 Geräte beim Repeater
+  WiFi.softAP(n.c_str(), cHsPass.c_str(), WiFi.status() == WL_CONNECTED ? WiFi.channel() : 1, 0, cHs == 2 ? 6 : 4);
+#else
+  WiFi.softAP(n.c_str(), cHsPass.c_str());
+#endif
+  apOn = true;
+  apHs = true;
+  if (cHs == 1) {
+    dns.start(53, "*", WiFi.softAPIP());  // Insel: Handy öffnet die Weboberfläche von selbst
+    mdcfg::out.printf("Insel-Hotspot: WLAN %s, http://192.168.4.1\n", n.c_str());
+  } else {
+    hsNapt();  // Repeater: echtes DNS, keine Umleitung
+  }
+}
+static void hsLoop() {
+  if (!hsOk()) {
+    if (apHs) stopAp();
+    return;
+  }
+  if (cHs == 1) {
+    if (!apHs) startHs();
+    return;
+  }
+  // Repeater nur mit eigener Verbindung; ein offenes Einrichtungs-WLAN läuft erst aus (2 Min.)
+  static uint32_t tryAt = 0;
+  bool up = hsUp();
+  if (up && !apOn && millis() - tryAt > 10000) {
+    tryAt = millis();
+    startHs();
+  } else if (!up && apHs) {
+    stopAp();
+  }
+}
+
+// Hängt dieses Gerät an einem machsdir-Repeater? Dann dessen Namen merken (für machsdir: „über Repeater …“)
+static String viaNode = "";
+static void viaCheck() {
+  viaNode = "";
+  if (WiFi.gatewayIP() != IPAddress(192, 168, 4, 1)) return;
+  WiFiClient c;
+  HTTPClient h;
+  h.setTimeout(2000);
+  if (h.begin(c, "http://192.168.4.1/api/hsid") && h.GET() == 200) {
+    JsonDocument d;
+    if (!deserializeJson(d, h.getString())) {
+      String n = d["node"] | "";
+      if (n.startsWith("machsdir-") && n.length() <= 40) viaNode = n;
+    }
+  }
+  h.end();
 }
 static bool lora_auto() {
 #if HELTEC
@@ -1053,7 +1165,7 @@ static bool ethLoop() {
     mdnsOn = MDNS.begin(host.c_str());
     if (mdnsOn) MDNS.addService("http", "tcp", 80);
   }
-  if (apOn && millis() - ethOkAt > 120000 && WiFi.softAPgetStationNum() == 0) stopAp();
+  if (apOn && !apHs && millis() - ethOkAt > 120000 && WiFi.softAPgetStationNum() == 0) stopAp();
   return true;
 }
 #endif
@@ -1064,6 +1176,7 @@ static void wifiLoop() {
   if (ethLoop() && !anySaved() && !cWopen) return;
 #endif
   bool ok = WiFi.status() == WL_CONNECTED;
+  if (!ok) viaNode = "";
   if (ok) {
     if (!staOkAt) {
       staOkAt = millis();
@@ -1078,6 +1191,7 @@ static void wifiLoop() {
       if (mdnsOn) MDNS.end();
       mdnsOn = MDNS.begin(host.c_str());
       if (mdnsOn) MDNS.addService("http", "tcp", 80);
+      viaCheck();
 #if defined(ARDUINO_ARCH_ESP32)
       // Erst MIT Verbindung das Stromsparen abschalten (die Weboberfläche antwortet dann zuverlässig im Heimnetz).
       // Neben Bluetooth (Funk-Scanner) muss Modem-Sleep an bleiben.
@@ -1094,7 +1208,7 @@ static void wifiLoop() {
       return;
     }
     // Einrichtungs-WLAN 2 Minuten nach erfolgreicher Verbindung abschalten (wenn niemand mehr dran hängt)
-    if (apOn && millis() - staOkAt > 120000 && WiFi.softAPgetStationNum() == 0) stopAp();
+    if (apOn && !apHs && millis() - staOkAt > 120000 && WiFi.softAPgetStationNum() == 0) stopAp();
   } else {
     staOkAt = 0;
     if (!staLostAt) staLostAt = millis();
@@ -1159,8 +1273,15 @@ static void hState() {
     if (!wizPass.length()) wizPass = genPass();
     d["ap_suggest"] = wizPass;  // offenes Geräte-WLAN: Vorschlag zum Absichern
   }
+  JsonObject hs = d["hs"].to<JsonObject>();
+  hs["island"] = true;
+  hs["rep"] = (bool)MD_NAPT;
+  hs["on"] = apHs;
+  hs["clients"] = apHs ? WiFi.softAPgetStationNum() : 0;
+  hs["ssid"] = hsName();
+  hs["via"] = viaNode;
   JsonObject ap = d["ap"].to<JsonObject>();
-  ap["on"] = apOn;
+  ap["on"] = apOn && !apHs;
   ap["ssid"] = apSsid;
   ap["clients"] = apOn ? WiFi.softAPgetStationNum() : 0;
   ap["locked"] = cApPass.length() >= 8;
@@ -1203,6 +1324,9 @@ static void hState() {
   c["pass3_set"] = cPass3.length() > 0;
   c["wopen"] = cWopen;
   c["tlsoff"] = cTlsOff;
+  c["hs"] = cHs;
+  c["hsssid"] = cHsSsid;
+  c["hspass_set"] = cHsPass.length() > 0;
   c["ca_set"] = cCa.length() > 0;
   d["tls_err"] = tlsErr;
   c["dmode"] = cDmode;
@@ -1369,6 +1493,20 @@ static void hConfig() {
     }
   if (!d["wopen"].isNull()) storeBool("wopen", d["wopen"].as<bool>());
   if (!d["tlsoff"].isNull()) storeBool("tlsoff", d["tlsoff"].as<bool>());
+  if (!d["hs"].isNull() || !d["hsssid"].isNull() || !d["hspass"].isNull()) {
+    int m = d["hs"] | cHs;
+    String ss = d["hsssid"].isNull() ? cHsSsid : d["hsssid"].as<String>();
+    ss.trim();
+    String pw = d["hspass"].isNull() ? String("") : d["hspass"].as<String>();
+    if (!pw.length()) pw = cHsPass;
+    if (m < 0 || m > 2 || (m == 2 && !MD_NAPT) || ss.length() > 32 || pw.length() > 63 || (m && pw.length() < (m == 2 ? 12u : 8u))) {
+      web.send(200, "application/json", "{\"ok\":false,\"error\":\"hs\"}");
+      return;
+    }
+    storeInt("hs", m);
+    store("hsssid", ss);
+    store("hspass", pw);
+  }
   if (!d["ca"].isNull()) {
     String c = d["ca"].as<String>();
     c.trim();
@@ -1812,6 +1950,8 @@ static void webBegin() {
   web.on("/", HTTP_GET, hRoot);
   web.on("/api/state", HTTP_GET, hState);
   web.on("/api/config", HTTP_POST, hConfig);
+  // Für Geräte am Repeater: wer bin ich (nur der Gerätename, ohne Anmeldung)
+  web.on("/api/hsid", HTTP_GET, []() { web.send(200, "application/json", String("{\"node\":\"") + host + "\"}"); });
   web.on("/api/wifi", HTTP_POST, hWifi);
   web.on("/api/wifi/scan", HTTP_GET, hScan);
   web.on("/api/calib", HTTP_POST, hCalib);
@@ -1852,7 +1992,7 @@ static void showOled() {
   oled.clear();
   oled.text(0, cName.length() ? cName : nodeId, true);
   if (WiFi.status() == WL_CONNECTED) oled.text(1, WiFi.localIP().toString());
-  else if (apOn) oled.text(1, "WLAN " + apSsid);
+  else if (apOn) oled.text(1, "WLAN " + (apHs ? hsName() : apSsid));
   else oled.text(1, "WLAN ...");
   String st = lastCode == 200 ? "OK vor " + String((millis() - lastSend) / 1000) + " s"
               : lastCode == 0 ? (cKey.length() ? "wartet" : "Schluessel fehlt")
@@ -2064,12 +2204,13 @@ static bool buttonDown() {
 void loop() {
   mdcfg::poll();
 #if MD_WIFI
-  if (apOn) dns.processNextRequest();
+  if (apOn && !(apHs && cHs == 2)) dns.processNextRequest();
   web.handleClient();
 #if defined(ARDUINO_ARCH_RP2040)
   MDNS.update();
 #endif
   wifiLoop();
+  hsLoop();
   improv::loop(millis());
   act::loop(millis());
   if (act::failsafe(millis())) mdcfg::out.println("Aktoren: Verbindung verloren – Ausgaenge sicher abgeschaltet");
