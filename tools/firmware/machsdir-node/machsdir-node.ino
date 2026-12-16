@@ -92,11 +92,14 @@ struct PubSubClient {
 #endif
 #include "hwinfo.h"  // Board-Infos: Chip, Speicher, WLAN/Bluetooth/USB/LAN/LoRa
 // Repeater (eigenes WLAN mit Internet-Weitergabe): braucht NAPT im ESP-IDF (ab 5.1, im Arduino-Core 3.x eingeschaltet)
-#if MD_WIFI && defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_LWIP_IPV4_NAPT) && CONFIG_LWIP_IPV4_NAPT && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 1, 0)
+// Verschachtelt: ESP_IDF_VERSION_VAL gibt es nur auf dem ESP32 – in einer Zeile mit && bricht der Präprozessor sonst ab (Pico)
+#define MD_NAPT 0
+#if MD_WIFI && defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_LWIP_IPV4_NAPT)
+#if CONFIG_LWIP_IPV4_NAPT && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 1, 0)
+#undef MD_NAPT
 #define MD_NAPT 1
 #include <esp_netif.h>
-#else
-#define MD_NAPT 0
+#endif
 #endif
 
 static const char* FW = "machsdir-node/1.15.0";
