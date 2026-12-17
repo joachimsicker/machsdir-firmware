@@ -22,7 +22,8 @@ static int cMode = OFF;
 static String cRegion = "";
 static int cDbm = 14;    // gewünschte Leistung am Antennenausgang
 static int cGain = 2;    // Antennengewinn in dBi (Heltec-Stabantenne ≈ 2–3 dBi)
-static int cSf = 9;      // Spreizfaktor 7 (schnell) … 12 (weit)
+static int cSf = 9;      // Spreizfaktor 7 (schnell) … 12 (weit) – muss auf allen Geräten eines Netzes gleich sein
+static const int PAIR_SF = 9;  // Kopplung immer auf SF9 (ab 1.18.1): so finden sich Geräte auch bei unterschiedlichem Spreizfaktor
 static String cNet = ""; // Netzschlüssel: 32 Hex-Zeichen + ':' + 4 Hex-Zeichen Netz (geheim)
 
 SX1262 radio = new Module(board::LORA_NSS, board::LORA_DIO1, board::LORA_RST, board::LORA_BUSY);
@@ -327,9 +328,28 @@ static void hello() {
 }
 
 // ---------- Kopplung ----------
+// Während der Kopplung funken beide Seiten auf PAIR_SF; danach wieder auf dem eigenen Spreizfaktor.
+// Das beitretende Gerät übernimmt den Spreizfaktor des Netzes (kommt in der Antwort mit).
+static int curSf = 0;
+static void useSf(int sf) {
+  sf = constrain(sf, 7, 12);
+  if (!ok || sf == curSf) return;
+  radio.standby();
+  if (radio.setSpreadingFactor(sf) == RADIOLIB_ERR_NONE) curSf = sf;
+  radio.startReceive();
+}
+static void storeSf(int sf) {
+  Preferences p;
+  p.begin("mdcfg", false);
+  p.putInt("lsf", sf);
+  p.end();
+  cSf = sf;
+}
+static int netSf = 0;  // Spreizfaktor, den das Netz beim Beitreten gemeldet hat (Anzeige)
 // Netz öffnen (2 Minuten): andere Geräte im Kopplungsmodus bekommen den Netzschlüssel
 static void pairOpen() {
   if (!keys.ok) newNet();
+  useSf(PAIR_SF);
   pairMode = 1;
   pairUntil = millis() + 120000;
   pairCode = -1;
@@ -339,16 +359,23 @@ static void pairOpen() {
 static uint32_t pairReqAt = 0;
 static void pairJoin() {
   p2p::x25519Keypair(pPriv, pPub);
+  useSf(PAIR_SF);
+  netSf = 0;
   pairMode = 2;
   pairUntil = millis() + 120000;
   pairReqAt = 0;
   pairCode = -1;
   pairPeer = "";
 }
+static void pairStop() {
+  pairMode = 0;
+  useSf(cSf);
+}
 static void pairLoop() {
   if (!pairMode) return;
   if ((int32_t)(millis() - pairUntil) > 0) {
     pairMode = 0;
+    useSf(cSf);  // Kopplung vorbei: zurück auf den Spreizfaktor des Netzes
     return;
   }
   if (pairMode == 2 && ok && millis() - pairReqAt > 5000) {
@@ -389,8 +416,9 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
     p2p::pairKeys(sh, jp, oPub, pk, code);
     uint8_t out[p2p::MAXFRAME];
     String me = myName ? myName() : "";
-    size_t l = p2p::pairResponse(pk, myId, h.src, netKey, keys.net, me.c_str(), oPub, out);
+    size_t l = p2p::pairResponse(pk, myId, h.src, netKey, keys.net, me.c_str(), oPub, out, (uint8_t)constrain(cSf, 7, 12));
     if (l && txRaw(out, l) == 0) {
+      pairUntil = millis() + 3000;  // gleich zurück auf den Spreizfaktor des Netzes (weitere Geräte: Netz erneut öffnen)
       pairCode = code;
       pairPeer = nm;
       pairShownUntil = millis() + 120000;
@@ -407,14 +435,20 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
     uint8_t nk[16];
     uint16_t net, code;
     char nm[25];
-    if (!p2p::readPairResponse(f, n, pPriv, pPub, nk, net, nm, code)) return;
+    uint8_t sf = 0;
+    if (!p2p::readPairResponse(f, n, pPriv, pPub, nk, net, nm, code, &sf)) return;
     storeNet(netString(nk, net));
     parseNet(cNet);
     pairMode = 0;
+    if (sf >= 7 && sf <= 12) {  // Spreizfaktor des Netzes übernehmen (sonst hört man sich danach nicht)
+      netSf = sf;
+      if (sf != cSf) storeSf(sf);
+    }
+    useSf(cSf);
     pairCode = code;
     pairPeer = nm;
     pairShownUntil = millis() + 120000;
-    hello();
+    lastHello = millis() - (15UL * 60000 - 6000);  // HELLO in 6 s – bis dahin ist der Inhaber zurück auf seinem Spreizfaktor
     return;
   }
   if (!keys.ok || h.net != keys.net) return;
@@ -567,6 +601,7 @@ static bool begin(uint32_t id) {
   dbm = p2p::allowedDbm(*reg, cDbm, cGain, boardMax);
   int sf = constrain(cSf, 7, 12);
   int st = radio.begin(reg->khz / 1000.0f, reg->bw, sf, 5, RADIOLIB_SX126X_SYNC_WORD_PRIVATE, board::radioDbm(dbm), 12, board::LORA_TCXO, false);
+  curSf = sf;
   if (st == RADIOLIB_ERR_NONE) st = radio.setDio2AsRfSwitch(true);
   if (st == RADIOLIB_ERR_NONE) st = radio.setCRC(2);
   ok = st == RADIOLIB_ERR_NONE;
@@ -635,6 +670,8 @@ static void state(JsonObject o) {
   o["want_dbm"] = cDbm;
   o["gain"] = cGain;
   o["sf"] = cSf;
+  o["sf_now"] = curSf;  // während der Kopplung PAIR_SF
+  if (netSf) o["sf_net"] = netSf;
   if (reg) {
     o["mhz"] = reg->khz / 1000.0;
     o["bw"] = reg->bw;

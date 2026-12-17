@@ -103,7 +103,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.0";
+static const char* FW = "machsdir-node/1.18.1";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -331,6 +331,7 @@ static void baseDoc(JsonDocument& doc) {
   c["ldbm"] = lora::cDbm;
   c["lmode"] = lora::cMode;
   c["lregion"] = lora::cRegion;
+  c["lsf"] = lora::cSf;   // Spreizfaktor (ab 1.18.1): machsdir warnt, wenn Geräte einer Funkstrecke unterschiedliche haben
 #endif
 #if MD_WIFI
   c["wopen"] = cWopen;
@@ -2114,7 +2115,7 @@ static void hLoraPair() {
   String a = d["action"] | "";
   if (a == "open") lora::pairOpen();
   else if (a == "join") lora::pairJoin();
-  else if (a == "stop") lora::pairMode = 0;
+  else if (a == "stop") lora::pairStop();
   else if (a == "forget") {
     store("lnet", "");
     web.send(200, "application/json", "{\"ok\":true,\"restart\":true}");

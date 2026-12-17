@@ -263,9 +263,10 @@ inline bool readPairRequest(const uint8_t* in, size_t n, Head& h, uint8_t pub[32
 }
 
 // Antwort des Netz-Inhabers: Länge oder 0
+// sf (ab Firmware 1.18.1): Spreizfaktor des Netzes als 1 Byte hinter dem Namen – ältere Geräte lesen es nicht und ignorieren es
 inline size_t pairResponse(const Keys& pk, uint32_t src, uint32_t dst, const uint8_t netKey[16], uint16_t net, const char* name,
-                           const uint8_t pubOwner[32], uint8_t* out) {
-  uint8_t plain[16 + 2 + 1 + 24];
+                           const uint8_t pubOwner[32], uint8_t* out, uint8_t sf = 0) {
+  uint8_t plain[16 + 2 + 1 + 24 + 1];
   memcpy(plain, netKey, 16);
   plain[16] = net >> 8;
   plain[17] = (uint8_t)net;
@@ -277,7 +278,9 @@ inline size_t pairResponse(const Keys& pk, uint32_t src, uint32_t dst, const uin
   h.type = PAIR_RESP;
   h.src = src;
   h.dst = dst;
-  size_t l = seal(pk, h, plain, 19 + nl, out, MAXFRAME - 32);
+  size_t pl = 19 + nl;
+  if (sf >= 7 && sf <= 12) plain[pl++] = sf;
+  size_t l = seal(pk, h, plain, pl, out, MAXFRAME - 32);
   if (!l) return 0;
   memcpy(out + l, pubOwner, 32);
   return l + 32;
@@ -285,7 +288,7 @@ inline size_t pairResponse(const Keys& pk, uint32_t src, uint32_t dst, const uin
 
 // Antwort lesen (neues Gerät): true = Netzschlüssel übernommen
 inline bool readPairResponse(const uint8_t* in, size_t n, const uint8_t myPriv[32], const uint8_t myPub[32], uint8_t netKey[16], uint16_t& net,
-                             char name[25], uint16_t& code) {
+                             char name[25], uint16_t& code, uint8_t* sf = nullptr) {
   if (n < OVERHEAD + 32 + 19) return false;
   const uint8_t* pubOwner = in + n - 32;
   uint8_t shared[32];
@@ -302,6 +305,7 @@ inline bool readPairResponse(const uint8_t* in, size_t n, const uint8_t myPriv[3
   net = (uint16_t)(plain[16] << 8 | plain[17]);
   memcpy(name, plain + 19, nl);
   name[nl] = 0;
+  if (sf) *sf = (size_t)pl > 19 + nl ? plain[19 + nl] : 0;  // 0 = Netz von älterer Firmware (ohne Angabe)
   return true;
 }
 
