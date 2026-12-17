@@ -56,7 +56,6 @@
 #include "webui.h"
 #include "roots.h"  // Zertifikate für offene WLANs
 #include "improv.h"  // „Im Browser installieren“ erkennt das Gerät → Update statt Neuinstallation
-#include "ha.h"      // Home Assistant: MQTT Discovery (1.18)
 // MQTT (Aktoren schalten sofort). Fehlt die Bibliothek PubSubClient, baut die Firmware trotzdem –
 // Ausgänge holen ihre Befehle dann nur per HTTP (alle 10 s).
 #if __has_include(<PubSubClient.h>)
@@ -91,6 +90,7 @@ struct PubSubClient {
 #else
 #define HELTEC 0
 #endif
+#include "ha.h"      // Home Assistant: MQTT Discovery (1.18) – außerhalb von MD_WIFI, Einstellungen gibt es auf jedem Board (Pico ohne W: ungenutzt)
 #include "hwinfo.h"  // Board-Infos: Chip, Speicher, WLAN/Bluetooth/USB/LAN/LoRa
 // Repeater (eigenes WLAN mit Internet-Weitergabe): braucht NAPT im ESP-IDF (ab 5.1, im Arduino-Core 3.x eingeschaltet)
 // Verschachtelt: ESP_IDF_VERSION_VAL gibt es nur auf dem ESP32 – in einer Zeile mit && bricht der Präprozessor sonst ab (Pico)
@@ -2511,7 +2511,9 @@ void loop() {
   // Bewegung/Tür sofort melden (höchstens alle 3 s)
   if (scan::sensors() && sens::changed() && millis() - lastEvent > 3000) {
     lastEvent = millis();
+#if MD_WIFI
     haNow = true;  // Home Assistant: gleich mit den neuen Werten
+#endif
 #if HELTEC
     if (viaLora) {
       readLive();
