@@ -56,6 +56,7 @@
 #include "webui.h"
 #include "roots.h"  // Zertifikate für offene WLANs
 #include "improv.h"  // „Im Browser installieren“ erkennt das Gerät → Update statt Neuinstallation
+#include "ha.h"      // Home Assistant: MQTT Discovery (1.18)
 // MQTT (Aktoren schalten sofort). Fehlt die Bibliothek PubSubClient, baut die Firmware trotzdem –
 // Ausgänge holen ihre Befehle dann nur per HTTP (alle 10 s).
 #if __has_include(<PubSubClient.h>)
@@ -102,7 +103,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.17.0";
+static const char* FW = "machsdir-node/1.18.0";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -116,6 +117,7 @@ String cApPass = "";  // Passwort für das eigene WLAN machsdir-XXXX (leer = off
 String cMods = "";
 String cActs = "";      // Aktoren, z. B. "relais1:relay:26:1;tor:pulse:27:0:500;luefter:pwm:25" (siehe act.h)
 String cMqtt = "auto";  // auto = Broker von machsdir, off = nur HTTP, oder host[:port]
+String cMqUser = "", cMqPass = "";  // Anmeldung am EIGENEN Broker (leer = Schlüssel von machsdir bzw. ohne Anmeldung)
 int cDmode = 0;         // Display (Heltec): 0 immer an, 1 aus nach cDsec Sekunden, 2 nur bei Ereignis
 int cDsec = 30;
 String cSsid2 = "", cPass2 = "", cSsid3 = "", cPass3 = "";  // weitere WLANs (der Reihe nach)
@@ -136,6 +138,8 @@ mdcfg::Field FIELDS[] = {
     {"uipass", mdcfg::STR, &cUiPass, true},  {"mods", mdcfg::STR, &cMods, false},
     {"appass", mdcfg::STR, &cApPass, true},
     {"acts", mdcfg::STR, &cActs, false},   {"mqtt", mdcfg::STR, &cMqtt, false},
+    {"mquser", mdcfg::STR, &cMqUser, false}, {"mqpass", mdcfg::STR, &cMqPass, true},
+    {"ha", mdcfg::BOOL, &ha::cOn, false},   {"hapre", mdcfg::STR, &ha::cPre, false},
     {"dmode", mdcfg::INT, &cDmode, false},  {"dsec", mdcfg::INT, &cDsec, false},
     {"ssid2", mdcfg::STR, &cSsid2, false},  {"pass2", mdcfg::STR, &cPass2, true},
     {"ssid3", mdcfg::STR, &cSsid3, false},  {"pass3", mdcfg::STR, &cPass3, true},
@@ -340,6 +344,8 @@ static void baseDoc(JsonDocument& doc) {
   c["wnow"] = WiFi.status() == WL_CONNECTED ? netIdx : -1;  // gerade genutztes (lässt sich aus der Ferne nicht ändern)
   c["acts"] = cActs;
   c["mqtt"] = cMqtt;
+  c["ha"] = ha::cOn;                     // Home Assistant (MQTT Discovery, ab 1.18)
+  c["hapre"] = ha::cPre;
   if (MD_SCAN) c["opmode"] = scan::cMode;
 #endif
   JsonObject caps = doc["caps"].to<JsonObject>();
@@ -353,6 +359,7 @@ static void baseDoc(JsonDocument& doc) {
   caps["wset"] = (bool)MD_WIFI;   // weitere WLANs (2/3) aus der Ferne
   caps["blex"] = true;            // Firmware kennt Bluetooth-Einstellungen (1.17)
   caps["ble"] = (bool)MD_BLE;     // … und dieses Board kann sie
+  caps["ha"] = (bool)(MD_WIFI && MD_MQTT);  // Home Assistant (MQTT Discovery, 1.18)
   if (act::n) {
     JsonObject o = doc["actuators"].to<JsonObject>();
     for (int i = 0; i < act::n; i++) {
@@ -464,6 +471,16 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
   if (!viaLora && s["mqtt"].is<const char*>()) {
     String m = s["mqtt"].as<String>();
     if (m.length() <= 100 && m.indexOf(' ') < 0) { store("mqtt", m.length() ? m : String("auto")); restart = true; n++; }
+  }
+  // Home Assistant (ab 1.18): Discovery an/aus und Präfix – gilt nur mit eigenem Broker
+  if (!viaLora && !s["ha"].isNull() && s["ha"].as<bool>() != ha::cOn) {
+    storeBool("ha", s["ha"].as<bool>());
+    restart = true;
+    n++;
+  }
+  if (!viaLora && s["hapre"].is<const char*>()) {
+    String v = ha::id(s["hapre"].as<String>());
+    if (v.length() && v != ha::cPre) { store("hapre", v); restart = true; n++; }
   }
   if (!viaLora && MD_SCAN && s["opmode"].is<int>()) {
     int v = s["opmode"].as<int>();
@@ -757,9 +774,11 @@ static void actResponse(const String& resp) {
   }
 }
 
+static bool mqOwn() { return cMqtt.length() && cMqtt != "auto" && cMqtt != "off"; }
+static bool haOn() { return MD_MQTT && ha::cOn && mqOwn(); }  // Home Assistant nur mit eigenem Broker
 static String mqBase() {
   String token, secret;
-  keyParts(token, secret);
+  if (!keyParts(token, secret)) token = "local";  // eigener Broker ohne machsdir-Schlüssel
   return "md/" + token + "/" + nodeId;
 }
 
@@ -783,27 +802,72 @@ static bool mqTarget(String& h, int& port, bool& tls) {
 static void mqMessage(char* topic, byte* payload, unsigned int len) {
   char key[25];
   String base = mqBase();
+  int hv = 0;
+  if (haOn() && ha::command(topic, base, payload, len, key, sizeof key, hv)) {  // aus Home Assistant
+    if (act::local(key, hv, millis())) mdcfg::out.printf("Aktor %s: %d (Home Assistant)\n", key, hv);
+    return;
+  }
   if (!act::keyFromTopic(topic, base.c_str(), key, sizeof key)) return;
   JsonDocument d;
   if (deserializeJson(d, payload, len)) return;
   actCommand(key, d.as<JsonVariantConst>(), 0);
 }
 
+static bool haOn();
 static void mqPublishStates() {
   if (!mq.connected()) return;
   String base = mqBase();
   char b[64];
   for (int i = 0; i < act::n; i++) {
     const act::Act& a = act::list[i];
+    if (haOn()) {  // Home Assistant: einfacher Zustand, auch direkt nach dem Start
+      if (a.type == act::PWM) snprintf(b, sizeof b, "%d", a.val);
+      else snprintf(b, sizeof b, "%s", a.on ? "ON" : "OFF");
+      if (a.type != act::PULSE) mq.publish((base + "/" + a.key + "/ha_state").c_str(), b, true);
+    }
     if (a.fresh) continue;  // Ruhezustand nach dem Start nicht als Zustand melden
     act::stateJson(a, b, sizeof b);
     mq.publish((base + "/" + a.key + "/state").c_str(), b, true);
   }
 }
 
+// ---- Home Assistant (MQTT Discovery) ----
+static bool haPub(const String& t, const String& p, bool retain) { return mq.publish(t.c_str(), p.c_str(), retain); }
+static ha::Dev haDev() {
+  ha::Dev v;
+  v.node = nodeId;
+  v.name = cName;
+  v.model = boardName;
+  v.fw = FW;
+  if (WiFi.status() == WL_CONNECTED) v.url = "http://" + WiFi.localIP().toString();
+  v.base = mqBase();
+  return v;
+}
+static uint32_t haAt = 0;
+static String haLast = "";
+static bool haNow = false;  // Bewegung/Tür: sofort senden
+static void haAnnounce(bool force) {
+  ha::Dev v = haDev();
+  ha::Out o[act::MAX];
+  for (int i = 0; i < act::n; i++) o[i] = {act::list[i].key, act::typeName(act::list[i].type)};
+  ha::outputs(haPub, v, o, act::n, force);
+  ha::sensors(haPub, v, liveJson, force);
+}
+// Messwerte an <basis>/values: bei Änderung höchstens alle 10 s, sonst jede Minute (und sofort bei Ereignissen)
+static void haLoop() {
+  if (!haOn() || !mq.connected()) return;
+  uint32_t now = millis();
+  bool changed = liveJson != haLast;
+  if (!(haNow || (changed && now - haAt >= 10000) || now - haAt >= 60000)) return;
+  haNow = false;
+  haAt = now;
+  ha::sensors(haPub, haDev(), liveJson, false);  // neue Sensoren nachmelden
+  if (mq.publish((mqBase() + "/values").c_str(), liveJson.c_str(), true)) haLast = liveJson;
+}
+
 static void mqttLoop() {
   if (!MD_MQTT) return;  // ohne PubSubClient gebaut: nur HTTP
-  bool want = act::n > 0 && netUp();
+  bool want = (act::n > 0 || haOn()) && netUp();
   if (!want) {
     if (mq.connected()) mq.disconnect();
     return;
@@ -811,12 +875,21 @@ static void mqttLoop() {
   if (mq.connected()) {
     mq.loop();
     act::contact(millis());  // Verbindung zum Broker steht
+    haLoop();
     return;
   }
   String h, token, secret;
   int port = 0;
   bool tls = true;
-  if (!mqTarget(h, port, tls) || !keyParts(token, secret)) return;
+  if (!mqTarget(h, port, tls)) return;
+  // Anmeldung: eigener Broker mit Benutzer/Passwort, sonst Schlüssel von machsdir; eigener Broker notfalls ohne
+  bool key = keyParts(token, secret);
+  if (mqOwn() && cMqUser.length()) {
+    token = cMqUser;
+    secret = cMqPass;
+    key = true;
+  }
+  if (!key && !mqOwn()) return;
   if (mqTryAt && millis() - mqTryAt < mqWait) return;
   if (tls && tlsWait()) return;
   mqTryAt = millis();
@@ -829,13 +902,13 @@ static void mqttLoop() {
     mq.setClient(mqPlain);
   }
   mq.setServer(mqHost.c_str(), mqPort);
-  mq.setBufferSize(512);
+  mq.setBufferSize(haOn() ? 2048 : 512);  // Discovery und alle Messwerte in einer Nachricht
   mq.setKeepAlive(30);
   mq.setSocketTimeout(4);
   mq.setCallback(mqMessage);
   String base = mqBase();
   String will = base + "/status";
-  if (!mq.connect(nodeId.c_str(), token.c_str(), secret.c_str(), will.c_str(), 1, true, "offline")) {
+  if (!mq.connect(nodeId.c_str(), key ? token.c_str() : nullptr, key ? secret.c_str() : nullptr, will.c_str(), 1, true, "offline")) {
     mqErr = mq.state();
     mqWait = mqWait < 300000 ? mqWait * 2 : 300000;  // 5 s, 10 s, … höchstens 5 Min.
     mdcfg::out.printf("MQTT %s:%d: Fehler %d\n", mqHost.c_str(), mqPort, mqErr);
@@ -845,6 +918,12 @@ static void mqttLoop() {
   mqWait = 5000;
   mq.publish(will.c_str(), "online", true);
   mq.subscribe((base + "/+/set").c_str(), 1);
+  if (haOn()) {
+    mq.subscribe((base + "/+/ha").c_str(), 1);
+    haAnnounce(true);
+    haAt = 0;
+    haNow = true;
+  }
   mqPublishStates();
   mdcfg::out.printf("MQTT verbunden: %s:%d\n", mqHost.c_str(), mqPort);
 }
@@ -852,7 +931,6 @@ static void mqttLoop() {
 // Ohne MQTT von machsdir: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…).
 // Auch mit EIGENEM Broker (Einstellung „mqtt“ = host:port): machsdir kann dort nichts hineinschicken – sonst kämen
 // Befehle aus machsdir (Regeln, Dashboard) erst mit dem nächsten Bericht an.
-static bool mqOwn() { return cMqtt.length() && cMqtt != "auto" && cMqtt != "off"; }
 static void actPoll() {
   // Mit dem Broker von machsdir trotzdem jede Minute nachfragen: erreicht machsdir den Broker gerade nicht,
   // schickt es Befehle nur per HTTP – das Gerät bekäme sie sonst erst mit dem nächsten Bericht.
@@ -1444,6 +1522,10 @@ static void hState() {
   c["bth"] = ble::cBth;
   c["bleimp"] = ble::cImprov;
   c["ca_set"] = cCa.length() > 0;
+  c["mquser"] = cMqUser;
+  c["mqpass_set"] = cMqPass.length() > 0;
+  c["ha"] = ha::cOn;
+  c["hapre"] = ha::cPre;
   d["tls_err"] = tlsErr;
   c["dmode"] = cDmode;
   c["dsec"] = cDsec;
@@ -1472,6 +1554,10 @@ static void hState() {
   bool mt = true;
   if (mqTarget(mh, mp, mt)) ao["mqtt_host"] = mh + ":" + mp;
   ao["mqtt_err"] = mqErr;
+  JsonObject hao = d["ha"].to<JsonObject>();  // Home Assistant (1.18)
+  hao["avail"] = (bool)MD_MQTT;
+  hao["own"] = mqOwn();
+  hao["live"] = haOn() && mq.connected();
   JsonArray al = ao["list"].to<JsonArray>();
   for (int i = 0; i < act::n; i++) {
     const act::Act& a = act::list[i];
@@ -1590,6 +1676,25 @@ static void hConfig() {
       return;
     }
     store("acts", a);
+  }
+  if (!d["mquser"].isNull()) store("mquser", d["mquser"].as<String>().substring(0, 64));
+  if (!d["mqpass"].isNull()) {
+    String p = d["mqpass"].as<String>();
+    store("mqpass", p == "-" ? String("") : p.substring(0, 64));
+  }
+  if (!d["hapre"].isNull()) {
+    String v = ha::id(d["hapre"].as<String>());
+    store("hapre", v.length() ? v : String("homeassistant"));
+  }
+  if (!d["ha"].isNull()) {
+    bool on = d["ha"].as<bool>();
+    if (!on && ha::cOn && mq.connected()) {  // ausgeschaltet: Geräte in Home Assistant wieder abmelden
+      ha::sigSens = "";
+      ha::sigAct = "";
+      haAnnounce(true);  // Themen merken …
+      ha::clear(haPub);  // … und leer überschreiben
+    }
+    storeBool("ha", on);
   }
   if (!d["mqtt"].isNull()) {
     String m = d["mqtt"].as<String>();
@@ -2405,6 +2510,7 @@ void loop() {
   // Bewegung/Tür sofort melden (höchstens alle 3 s)
   if (scan::sensors() && sens::changed() && millis() - lastEvent > 3000) {
     lastEvent = millis();
+    haNow = true;  // Home Assistant: gleich mit den neuen Werten
 #if HELTEC
     if (viaLora) {
       readLive();

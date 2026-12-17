@@ -19,6 +19,7 @@ cp "$C/improv.h" tools/firmware/machsdir-node/improv.h    # Improv Serial (Updat
 cp "$C/mdp.h" tools/firmware/machsdir-node/mdp.h          # LoRaWAN-Datenformat (Heltec)
 cp "$C/hwinfo.h" tools/firmware/machsdir-node/hwinfo.h    # Board-Infos (Chip, Schnittstellen)
 cp "$C/ble.h" tools/firmware/machsdir-node/ble.h          # Bluetooth (NimBLE): Einrichtung per Handy, BTHome
+cp "$C/ha.h" tools/firmware/machsdir-node/ha.h            # Home Assistant: MQTT Discovery (1.18)
 [ -d tools/firmware/machsdir-stm32 ] && cp "$C/hwinfo.h" tools/firmware/machsdir-stm32/hwinfo.h
 [ -d tools/firmware/machsdir-stm32 ] && cp "$C/roots.h" tools/firmware/machsdir-stm32/roots.h  # ESP8266: Zertifikatsprüfung
 [ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h

@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.
 
-**Aktuelle Version:** machsdir-node **1.17.0** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.0** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.0 – Weboberfläche mit Reitern und Home Assistant](#neu-in-1180--weboberfläche-mit-reitern-und-home-assistant)
 - [Neu in 1.17.0 – Bluetooth mit NimBLE: Einrichtung per Handy und BTHome](#neu-in-1170--bluetooth-mit-nimble-einrichtung-per-handy-und-bthome)
 - [Neu in 1.16.0 – WLAN und eigenes WLAN aus machsdir](#neu-in-1160--wlan-und-eigenes-wlan-aus-machsdir)
 - [Neu in 1.15.1 – weniger Speicherbedarf](#neu-in-1151--weniger-speicherbedarf)
@@ -49,7 +50,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.17.0 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.0 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -77,6 +78,21 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.0 – Weboberfläche mit Reitern und Home Assistant
+
+- **Aufgeräumte Weboberfläche:** fünf Reiter statt einer langen Seite – *Übersicht* (Messwerte, Schalten),
+  *Sensoren & Ausgänge*, *Verbindungen* (WLAN, eigenes WLAN, Bluetooth, LoRa, LoRaWAN – aufklappbar, mit Status),
+  *machsdir & Smart Home* (machsdir, MQTT & Home Assistant, Funk-Scanner) und *Gerät* (Display, Passwörter,
+  HTTPS-Prüfung, Board-Infos). Speichern-Leiste immer unten; auf dem Handy lassen sich die Reiter wischen.
+- **„Was dieses Board kann“:** In der Übersicht eine Kachel je Funktion – *genutzt*, *verfügbar, aus* oder
+  *auf diesem Board nicht verfügbar* (z. B. LoRa auf einem ESP32-C3). Ein Tipp auf die Kachel öffnet die Einstellung.
+- **Home Assistant (MQTT Discovery):** Mit eigenem Broker (Reiter *machsdir & Smart Home* → MQTT-Broker `host:port`,
+  z. B. Mosquitto in Home Assistant) und „Bei Home Assistant anmelden“ erscheint das Gerät von selbst in Home Assistant:
+  Messwerte als Sensoren mit Einheit (Temperatur, Feuchte, CO₂, Strom …), Bewegung/Tür als Binärsensor, Relais als
+  Schalter, Impuls als Taster, Dimmer als Schieberegler (0–100 %). Benutzer und Passwort für den Broker lassen sich
+  eintragen (das Passwort bleibt auf dem Gerät). Ausschalten meldet die Einträge wieder ab. Auch in machsdir einstellbar.
+  Themen: `md/<token|local>/<gerät>/values`, `…/<ausgang>/ha` (Befehle), `…/<ausgang>/ha_state`, `…/status`.
 
 ## Neu in 1.17.0 – Bluetooth mit NimBLE: Einrichtung per Handy und BTHome
 
