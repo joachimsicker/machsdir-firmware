@@ -80,6 +80,9 @@ struct PubSubClient {
 };
 #endif
 #endif
+#ifndef MD_MQTT
+#define MD_MQTT 0  // ohne WLAN (Pico ohne W): kein MQTT
+#endif
 #if defined(MD_HELTEC)
 #include "heltec.h"
 #include "oled.h"
