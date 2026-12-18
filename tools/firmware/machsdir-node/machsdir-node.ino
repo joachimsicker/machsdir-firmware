@@ -106,7 +106,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.2";
+static const char* FW = "machsdir-node/1.18.3";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -177,6 +177,24 @@ uint32_t staLostAt = 0, staOkAt = 0, wifiTryAt = 0, lastSend = 0, lastEvent = 0,
 int lastCode = 0;
 String lastMsg = "";
 String lastPath = "";  // Weg des letzten Berichts: "wifi" oder "lora" (Anzeige in der Weboberfläche)
+// ---------- Schaltbefehle sofort: MQTT in eigener Aufgabe (ESP32, ab 1.18.3) ----------
+// Die Hauptschleife hält gLock, solange sie läuft, und gibt sie nur bei langen Wartezeiten frei (HTTPS-Bericht, Abfrage,
+// WLAN-Suche, Messpausen). Genau dann bedient die MQTT-Aufgabe den Broker und schaltet – ohne auf die Schleife zu warten.
+// Wer gLock hält, darf alles anfassen; in freigegebenen Abschnitten nur eigene, lokale Daten.
+#if MD_MQTT && defined(ARDUINO_ARCH_ESP32)
+#define MQ_TASK 1
+static SemaphoreHandle_t gLock = nullptr;
+static inline void gTake() { if (gLock) xSemaphoreTake(gLock, portMAX_DELAY); }
+static inline void gGive() { if (gLock) xSemaphoreGive(gLock); }
+#else
+#define MQ_TASK 0
+static inline void gTake() {}
+static inline void gGive() {}
+#endif
+struct Unlocked {  // Abschnitt ohne Sperre: { Unlocked u; http.POST(…); }
+  Unlocked() { gGive(); }
+  ~Unlocked() { gTake(); }
+};
 String liveJson = "{}";
 int batMv = 0;
 int netFails = 0;              // Berichte in Folge ohne Verbindung zu machsdir
@@ -629,8 +647,13 @@ static int httpPost(const String& body, String& errMsg, String* respOut = nullpt
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Machsdir-Secret", secret.c_str());
   http.setTimeout(8000);  // kürzer: solange gesendet wird, antwortet die Weboberfläche nicht
-  int code = http.POST(body);
-  String resp = http.getString();
+  int code;
+  String resp;
+  {
+    Unlocked u;  // MQTT läuft währenddessen weiter (Schaltbefehle)
+    code = http.POST(body);
+    resp = http.getString();
+  }
   if (url.startsWith("https")) tlsNote(tls, code);
   http.end();
   if (respOut) *respOut = resp;
@@ -691,8 +714,12 @@ static int claimPost(const char* path, const String& body, String& resp) {
   }
   http.addHeader("Content-Type", "application/json");
   http.setTimeout(8000);
-  int code = http.POST(body);
-  resp = http.getString();
+  int code;
+  {
+    Unlocked u;
+    code = http.POST(body);
+    resp = http.getString();
+  }
   http.end();
   return code;
 }
@@ -932,6 +959,27 @@ static void mqttLoop() {
   mdcfg::out.printf("MQTT verbunden: %s:%d\n", mqHost.c_str(), mqPort);
 }
 
+static void actFlush(bool http = true);
+#if MQ_TASK
+static void mqTaskFn(void*) {
+  for (;;) {
+    gTake();
+    if (netUp()) {
+      mqttLoop();
+      act::loop(millis());  // Impulse pünktlich beenden, auch wenn die Hauptschleife gerade sendet
+      actFlush(false);      // neuen Zustand gleich an den Broker
+    }
+    gGive();
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+static void mqTaskStart() {
+  gLock = xSemaphoreCreateMutex();
+  // gleicher Kern wie die Hauptschleife, höhere Priorität: läuft, sobald die Schleife wartet; TLS braucht Stapel
+  xTaskCreatePinnedToCore(mqTaskFn, "mqtt", 12288, nullptr, 2, nullptr, ARDUINO_RUNNING_CORE);
+}
+#endif
+
 // Ohne MQTT von machsdir: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…).
 // Auch mit EIGENEM Broker (Einstellung „mqtt“ = host:port): machsdir kann dort nichts hineinschicken – sonst kämen
 // Befehle aus machsdir (Regeln, Dashboard) erst mit dem nächsten Bericht an.
@@ -957,8 +1005,13 @@ static void actPoll() {
   }
   http.addHeader("X-Machsdir-Secret", secret.c_str());
   http.setTimeout(6000);
-  int code = http.GET();
-  String resp = http.getString();
+  int code;
+  String resp;
+  {
+    Unlocked u;
+    code = http.GET();
+    resp = http.getString();
+  }
   http.end();
   if (code == 200) {
     actResponse(resp);
@@ -971,13 +1024,14 @@ static int report();
 // Zusätzlich per HTTP (Bericht), wenn machsdir den Broker nicht mitliest: ohne MQTT, mit eigenem Broker, oder wenn am Gerät
 // geschaltet wurde (machsdir liest den eigenen Broker nur einmal pro Minute – so ist der Zustand nach ~2 s sichtbar).
 static bool actHttpDue = false;
-static void actFlush() {
+static void actFlush(bool http) {
   if (act::dirty) {
     act::dirty = false;
     if (mq.connected()) mqPublishStates();
     if (!mq.connected() || mqOwn() || act::tell) actHttpDue = true;
     act::tell = false;
   }
+  if (!http) return;  // MQTT-Aufgabe: nur melden, der HTTP-Bericht bleibt Sache der Hauptschleife
   if (actHttpDue && millis() - actRepAt > 2000 && netUp() && cKey.length()) {
     actHttpDue = false;
     actRepAt = millis();
@@ -2331,7 +2385,16 @@ void setup() {
   actSetup();
   // Während Messpausen MQTT bedienen (Schaltbefehle kommen sofort an)
   sens::idle = []() {
+#if MQ_TASK
+    Unlocked u;  // die MQTT-Aufgabe ist dran
+    delay(1);
+#else
     if (MD_MQTT && mq.connected()) mq.loop();
+#endif
+  };
+  scan::blockHook = [](bool begin) {  // WLAN-Suche des Funk-Scanners: Sperre freigeben
+    if (begin) gGive();
+    else gTake();
   };
 #endif
 
@@ -2432,6 +2495,9 @@ void setup() {
   if (scan::active()) mdcfg::out.printf("Betriebsart: %s\n", scan::cMode == 1 ? "Funk-Scanner" : "Sensor + Funk-Scanner");
 #endif
   mdcfg::out.printf("%s %s (%s) bereit\n", FW, nodeId.c_str(), boardName.c_str());
+#if MQ_TASK
+  mqTaskStart();  // ab hier: MQTT in eigener Aufgabe, Hauptschleife hält gLock (siehe loop)
+#endif
 }
 
 static bool buttonDown() {
@@ -2442,7 +2508,13 @@ static bool buttonDown() {
 #endif
 }
 
+static void loopBody();
 void loop() {
+  gTake();
+  loopBody();
+  gGive();
+}
+static void loopBody() {
   mdcfg::poll();
 #if MD_WIFI
   if (apOn && !(apHs && cHs == 2)) dns.processNextRequest();
@@ -2455,7 +2527,9 @@ void loop() {
   improv::loop(millis());
   act::loop(millis());
   if (act::failsafe(millis())) mdcfg::out.println("Aktoren: Verbindung verloren – Ausgaenge sicher abgeschaltet");
+#if !MQ_TASK
   mqttLoop();
+#endif
   actPoll();
   actFlush();
   claimLoop();

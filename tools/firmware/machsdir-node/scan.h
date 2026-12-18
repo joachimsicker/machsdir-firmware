@@ -24,6 +24,7 @@ namespace scan {
 // Betriebsart: 0 = Sensor, 1 = Funk-Scanner, 2 = beides
 static int cMode = 0;
 static bool cWifi = false;     // WLAN-Netze melden
+static void (*blockHook)(bool begin) = nullptr;  // vor/nach langen Wartezeiten (WLAN-Suche) – machsdir-node gibt damit seine Sperre frei
 static bool cProbes = false;   // suchende Handys zählen
 static bool cCommands = true;  // BLE-Befehle der Gerätebrücke
 static int cBleSeconds = 6;
@@ -324,7 +325,9 @@ static void build(JsonDocument& doc, const String& name, const char* fw) {
   if (cWifi) {
     bool was = sniffing;
     sniff(false);
+    if (blockHook) blockHook(true);  // dauert Sekunden: andere Aufgaben (MQTT) dürfen solange arbeiten
     int n = WiFi.scanNetworks(false, true);
+    if (blockHook) blockHook(false);
     JsonArray w = doc["wifi"].to<JsonArray>();
     for (int i = 0; i < n && i < 60; i++) {
       JsonObject o = w.add<JsonObject>();
