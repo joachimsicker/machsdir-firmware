@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.
 
-**Aktuelle Version:** machsdir-node **1.18.1** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.2** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.2 – Helligkeit: unplausible Werte von APDS-9960-Nachbauten verwerfen](#neu-in-1182--helligkeit-unplausible-werte-von-apds-9960-nachbauten-verwerfen)
 - [Neu in 1.18.1 – Funkstrecke: Spreizfaktor beim Koppeln angleichen](#neu-in-1181--funkstrecke-spreizfaktor-beim-koppeln-angleichen)
 - [Neu in 1.18.0 – Weboberfläche mit Reitern und Home Assistant](#neu-in-1180--weboberfläche-mit-reitern-und-home-assistant)
 - [Neu in 1.17.0 – Bluetooth mit NimBLE: Einrichtung per Handy und BTHome](#neu-in-1170--bluetooth-mit-nimble-einrichtung-per-handy-und-bthome)
@@ -51,7 +52,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.1 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.2 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -79,6 +80,14 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.2 – Helligkeit: unplausible Werte von APDS-9960-Nachbauten verwerfen
+
+- APDS-9960: Werte nur noch lesen, wenn der Chip eine fertige Messung meldet (Status-Bit AVALID).
+- Liegt ein Farbkanal über dem physikalisch möglichen Höchstwert (1025 × 37 = 37925 bei 103 ms Messzeit), wird die
+  Messung verworfen statt gemeldet – Nachbauten mit anderer Registerbelegung (z. B. ID 0x93) lieferten sonst
+  gleichbleibend um 20.000 lx. Die Rohwerte stehen als Hinweis in der I²C-Suche und im Bericht an machsdir.
+- Raspberry Pi Pico (ohne WLAN) baut wieder (ha.h außerhalb des WLAN-Blocks, MD_MQTT-Vorgabe).
 
 ## Neu in 1.18.1 – Funkstrecke: Spreizfaktor beim Koppeln angleichen
 

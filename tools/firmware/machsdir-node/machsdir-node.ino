@@ -106,7 +106,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.1";
+static const char* FW = "machsdir-node/1.18.2";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";

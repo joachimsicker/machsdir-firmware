@@ -288,11 +288,21 @@ static bool bhRead(float& lx) {
     return true;
   }
   if (luxChip == 2) {  // APDS-9960: Näherung aus Rot/Grün/Blau (Faktoren wie bei TCS-Sensoren, ±20 %)
-    uint8_t b[8];
+    uint8_t st = 0, b[8];
+    if (!i2cRead(bhAddr, 0x93, &st, 1)) return bhFail();
+    if (!(st & 0x01)) return false;  // AVALID: noch kein fertiger Messwert – nichts melden (kein Fehler)
     if (!i2cRead(bhAddr, 0x94, b, 8)) return bhFail();
     bhFails = 0;
-    float rr = (float)(b[2] | (b[3] << 8)), gg = (float)(b[4] | (b[5] << 8)), bb = (float)(b[6] | (b[7] << 8));
-    float cc = (float)(b[0] | (b[1] << 8));
+    uint16_t c16 = b[0] | (b[1] << 8), r16 = b[2] | (b[3] << 8), g16 = b[4] | (b[5] << 8), b16 = b[6] | (b[7] << 8);
+    // Höchstwert bei 37 Zyklen: 1025 × 37 = 37925. Mehr kann ein echter APDS-9960 nicht liefern – Nachbauten mit
+    // anderer Registerbelegung (z. B. ID 0x93) liefern hier Unsinn (gleichbleibend ~20.000 lx). Dann nichts melden.
+    if (c16 > 37925 || r16 > 37925 || g16 > 37925 || b16 > 37925 || (c16 == 0 && (r16 | g16 | b16))) {
+      snprintf(luxHint, sizeof(luxHint), "unplausibel C%u R%u G%u B%u", c16, r16, g16, b16);
+      return false;
+    }
+    luxHint[0] = 0;
+    float rr = (float)r16, gg = (float)g16, bb = (float)b16;
+    float cc = (float)c16;
     lx = (-0.32466f * rr + 1.57837f * gg - 0.73191f * bb) / 4.0f;
     if (lx <= 0 && cc > 0) lx = cc / 4.0f * 0.25f;  // Formel versagt bei manchem LED-Licht: grob aus dem Klarkanal
     if (lx < 0) lx = 0;
@@ -1570,7 +1580,7 @@ static void info(JsonObject o) {
   if (m.ds) o["ds18b20"] = dsCount;
   if (m.bh) {
     o["bh1750"] = bhAddr ? (const char*)luxInfo : "";
-    if (!bhAddr && luxHint[0]) o["bh1750_hint"] = luxHint;
+    if (luxHint[0]) o["bh1750_hint"] = luxHint;
   }
   if (m.bme) o["bme280"] = bmeAddr ? (bmeHum ? "BME280" : "BMP280") : "";
   if (m.sht) o["sht"] = shtAddr ? (sht4 ? "SHT4x" : "SHT3x") : "";
