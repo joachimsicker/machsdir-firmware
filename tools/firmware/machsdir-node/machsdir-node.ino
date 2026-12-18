@@ -106,7 +106,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.3";
+static const char* FW = "machsdir-node/1.18.4";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -677,6 +677,21 @@ static uint32_t mqTryAt = 0, mqWait = 5000, actPollAt = 0, actRepAt = 0;
 WiFiClientSecure mqTls;
 WiFiClient mqPlain;
 PubSubClient mq;
+// Zweite Verbindung (ab 1.18.4, nur ESP32): Mit eigenem Broker (z. B. Home Assistant) schickt machsdir seine Befehle
+// trotzdem an den Broker von machsdir – ohne diese Verbindung kämen sie erst mit der HTTP-Abfrage (alle 10 s) an.
+#if MD_MQTT && defined(ARDUINO_ARCH_ESP32)
+#define MQ2 1
+WiFiClientSecure mq2Tls;
+WiFiClient mq2Plain;
+PubSubClient mq2;
+static String mq2Host = "";
+static int mq2Err = 0;
+static uint32_t mq2TryAt = 0, mq2Wait = 5000;
+static inline bool mq2Up() { return mq2.connected(); }
+#else
+#define MQ2 0
+static inline bool mq2Up() { return false; }
+#endif
 
 // Einrichtungscode: Ohne Schlüssel holt sich das Gerät bei machsdir einen kurzen Code (z. B. K7Q-4MD), zeigt ihn an
 // (Display, Weboberfläche, USB) und fragt alle 5 s nach. Gibt der Kunde den Code in machsdir ein, bekommt das Gerät
@@ -846,21 +861,75 @@ static void mqMessage(char* topic, byte* payload, unsigned int len) {
 
 static bool haOn();
 static void mqPublishStates() {
-  if (!mq.connected()) return;
+  bool m1 = mq.connected();
+  if (!m1 && !mq2Up()) return;
   String base = mqBase();
   char b[64];
   for (int i = 0; i < act::n; i++) {
     const act::Act& a = act::list[i];
-    if (haOn()) {  // Home Assistant: einfacher Zustand, auch direkt nach dem Start
+    if (m1 && haOn()) {  // Home Assistant: einfacher Zustand, auch direkt nach dem Start
       if (a.type == act::PWM) snprintf(b, sizeof b, "%d", a.val);
       else snprintf(b, sizeof b, "%s", a.on ? "ON" : "OFF");
       if (a.type != act::PULSE) mq.publish((base + "/" + a.key + "/ha_state").c_str(), b, true);
     }
     if (a.fresh) continue;  // Ruhezustand nach dem Start nicht als Zustand melden
     act::stateJson(a, b, sizeof b);
-    mq.publish((base + "/" + a.key + "/state").c_str(), b, true);
+    String t = base + "/" + a.key + "/state";
+    if (m1) mq.publish(t.c_str(), b, true);
+#if MQ2
+    if (mq2.connected()) mq2.publish(t.c_str(), b, true);  // machsdir erkennt daran die Bestätigung
+#endif
   }
 }
+
+#if MQ2
+// Verbindung zum Broker von machsdir zusätzlich zum eigenen – nur Befehle (…/set) und Zustände (…/state)
+static bool mq2Want() {
+  return mqOwn() && act::n > 0 && mqHostRx.length() && !(mqHostRx == mqHost && mqPortRx == mqPort);
+}
+static void mq2Loop() {
+  if (!mq2Want()) {
+    if (mq2.connected()) mq2.disconnect();
+    return;
+  }
+  if (mq2.connected()) {
+    mq2.loop();
+    act::contact(millis());
+    return;
+  }
+  String token, secret;
+  if (!keyParts(token, secret)) return;
+  if (mq2TryAt && millis() - mq2TryAt < mq2Wait) return;
+  if (mqTlsRx && tlsWait()) return;
+  mq2TryAt = millis();
+  mq2Host = mqHostRx;
+  if (mqTlsRx) {
+    tlsSetup(mq2Tls, mq2Host);
+    mq2.setClient(mq2Tls);
+  } else {
+    mq2.setClient(mq2Plain);
+  }
+  mq2.setServer(mq2Host.c_str(), mqPortRx);
+  mq2.setBufferSize(512);
+  mq2.setKeepAlive(30);
+  mq2.setSocketTimeout(4);
+  mq2.setCallback(mqMessage);
+  String base = mqBase();
+  String will = base + "/status";
+  if (!mq2.connect(nodeId.c_str(), token.c_str(), secret.c_str(), will.c_str(), 1, true, "offline")) {
+    mq2Err = mq2.state();
+    mq2Wait = mq2Wait < 300000 ? mq2Wait * 2 : 300000;
+    mdcfg::out.printf("MQTT machsdir %s:%d: Fehler %d\n", mq2Host.c_str(), mqPortRx, mq2Err);
+    return;
+  }
+  mq2Err = 0;
+  mq2Wait = 5000;
+  mq2.publish(will.c_str(), "online", true);
+  mq2.subscribe((base + "/+/set").c_str(), 1);
+  mqPublishStates();
+  mdcfg::out.printf("MQTT machsdir verbunden: %s:%d (Befehle aus machsdir)\n", mq2Host.c_str(), mqPortRx);
+}
+#endif
 
 // ---- Home Assistant (MQTT Discovery) ----
 static bool haPub(const String& t, const String& p, bool retain) { return mq.publish(t.c_str(), p.c_str(), retain); }
@@ -901,8 +970,14 @@ static void mqttLoop() {
   bool want = (act::n > 0 || haOn()) && netUp();
   if (!want) {
     if (mq.connected()) mq.disconnect();
+#if MQ2
+    if (mq2.connected()) mq2.disconnect();
+#endif
     return;
   }
+#if MQ2
+  mq2Loop();
+#endif
   if (mq.connected()) {
     mq.loop();
     act::contact(millis());  // Verbindung zum Broker steht
@@ -986,7 +1061,7 @@ static void mqTaskStart() {
 static void actPoll() {
   // Mit dem Broker von machsdir trotzdem jede Minute nachfragen: erreicht machsdir den Broker gerade nicht,
   // schickt es Befehle nur per HTTP – das Gerät bekäme sie sonst erst mit dem nächsten Bericht.
-  uint32_t every = (mq.connected() && !mqOwn()) ? 60000 : 10000;
+  uint32_t every = ((mq.connected() && !mqOwn()) || mq2Up()) ? 60000 : 10000;
   if (!act::n || !netUp() || millis() - actPollAt < every || tlsWait()) return;
   actPollAt = millis();
   String token, secret;
@@ -1607,6 +1682,7 @@ static void hState() {
   ao["spec"] = cActs;
   ao["mqtt_cfg"] = cMqtt;
   ao["mqtt"] = mq.connected();
+  ao["mqtt_md"] = mq2Up();  // zusätzlich mit dem Broker von machsdir verbunden (eigener Broker + Befehle aus machsdir)
   String mh;
   int mp = 0;
   bool mt = true;
