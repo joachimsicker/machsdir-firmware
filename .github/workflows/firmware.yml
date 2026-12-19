@@ -64,6 +64,7 @@ jobs:
           arduino-cli lib install "RadioLib@${RADIOLIB}" "ArduinoJson@${ARDUINOJSON}" "OneWire@${ONEWIRE}" "DallasTemperature@${DALLAS}" "VL53L0X@${VL53L0X}" "VL53L1X@${VL53L1X}" "PubSubClient@${PUBSUB}"
           arduino-cli lib install "TinyGSM@${TINYGSM}" "XPowersLib@${XPOWERS}" || echo "::warning::TinyGSM/XPowersLib nicht installiert (nur T-SIM7080G)"
           arduino-cli lib install "NimBLE-Arduino@${NIMBLE}"
+                    arduino-cli lib install "SparkFun BMI270 Arduino Library"  # Nesso N1: eingebauter Lagesensor (ab 1.18.9)
 
       - name: OneWire für ESP32-C6/H2 anpassen
         # OneWire 2.3.8 kennt nur den C3 als RISC-V-Chip (GPIO-Register mit .val). C6/H2/P4 haben dieselbe Registerform.
