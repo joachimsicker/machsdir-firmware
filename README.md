@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.5** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.6** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.6 – MQTT stabiler, Selbstdiagnose](#neu-in-1186--mqtt-stabiler-selbstdiagnose)
 - [Neu in 1.18.5 – Name überall „machsdir.io“](#neu-in-1185--name-überall-machsdirio)
 - [Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir.io trotzdem sofort](#neu-in-1184--eigener-broker-befehle-aus-machsdir-trotzdem-sofort)
 - [Neu in 1.18.3 – Schaltbefehle sofort: MQTT in eigener Aufgabe](#neu-in-1183--schaltbefehle-sofort-mqtt-in-eigener-aufgabe)
@@ -55,7 +56,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.5 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.6 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -84,13 +85,18 @@ ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
 
+## Neu in 1.18.6 – MQTT stabiler, Selbstdiagnose
+
+- Die zweite Verbindung zum Broker von machsdir.io (bei eigenem Broker) meldet sich mit eigener Client-ID (`<gerät>-md`) an.
+  Zeigt der „eigene“ Broker in Wahrheit auch auf machsdir.io, werfen sich die beiden Verbindungen nicht mehr gegenseitig hinaus.
+- Reißt MQTT ab, verbindet das Gerät sofort neu und holt Befehle eine Minute lang alle 2 s per HTTP (sonst alle 10 s).
+  Nach fehlgeschlagenen Anmeldungen wartet es mit Ausgängen höchstens 1 Minute bis zum nächsten Versuch (vorher bis 5 Min.).
+- Selbstdiagnose je Verbindung: verbunden seit, Abbrüche, fehlgeschlagene Anmeldungen, letzter Fehler in Klartext –
+  in der Weboberfläche (Aktoren) und auf der Geräteseite in machsdir.io (ab Plattform 4.96.5).
+
 ## Neu in 1.18.5 – Name überall „machsdir.io“
 
-- Weboberfläche, USB-Meldungen und Display nennen die Plattform jetzt „machsdir.io“ (z. B. „Code in machsdir.io:“,
-  Reiter „machsdir.io & Smart Home“, Titel „machsdir.io Firmware (…)“).
-- Nur Texte – keine Änderung an Funk, MQTT, Einstellungen oder Speicher. Technische Namen bleiben gleich:
-  Geräte-WLAN/Hostname `machsdir-XXXX`, Ordner `machsdir-node`, Header `x-machsdir-secret`, Home-Assistant-Kennungen.
-- Web-Installer: Manifeste heißen „machsdir.io Firmware (…)“.
+- Weboberfläche, USB-Meldungen und Display nennen die Plattform jetzt „machsdir.io“. Nur Texte.
 
 ## Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir.io trotzdem sofort
 

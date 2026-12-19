@@ -106,7 +106,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.5";
+static const char* FW = "machsdir-node/1.18.6";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -692,6 +692,46 @@ static inline bool mq2Up() { return mq2.connected(); }
 #define MQ2 0
 static inline bool mq2Up() { return false; }
 #endif
+// MQTT-Selbstdiagnose (1.18.6): seit wann verbunden, Abbrüche seit dem Start, letzter Fehler (PubSubClient-Status) und wann.
+// Geht mit jedem Bericht an machsdir.io („mqd“) und in die Weboberfläche – damit sieht man, warum Befehle mal per HTTP kamen.
+struct MqDiag {
+  uint32_t since = 0;   // millis() beim Verbinden (0 = getrennt)
+  uint16_t drops = 0;   // Abbrüche einer bestehenden Verbindung
+  uint16_t fails = 0;   // fehlgeschlagene Anmeldungen
+  int err = 0;          // letzter Fehler (-4 Zeitüberschreitung, -3 getrennt, -2 nicht erreichbar, 4/5 Anmeldung abgelehnt …)
+  uint32_t errAt = 0;   // millis() des letzten Fehlers
+  bool was = false;
+};
+static MqDiag mqD, mq2D;
+static uint32_t actFastUntil = 0;  // nach einem Abbruch: Befehle 60 s lang alle 2 s per HTTP abholen
+// Zustand prüfen; true = Verbindung ist gerade abgebrochen
+static bool mqDiagTick(MqDiag& d, bool up, int state) {
+  bool drop = false;
+  if (up && !d.was) d.since = millis();
+  if (!up && d.was) {
+    d.since = 0;
+    d.drops++;
+    d.err = state;
+    d.errAt = millis();
+    actFastUntil = millis() + 60000;
+    drop = true;
+  }
+  d.was = up;
+  return drop;
+}
+static void mqDiagFail(MqDiag& d, int state) {
+  d.fails++;
+  d.err = state;
+  d.errAt = millis();
+  if (!actFastUntil || (int32_t)(millis() - actFastUntil) > 0) actFastUntil = millis() + 60000;
+}
+static void mqDiagJson(JsonObject o, const MqDiag& d) {
+  o["up"] = d.since ? (millis() - d.since) / 1000 : 0;
+  o["dr"] = d.drops;
+  o["fa"] = d.fails;
+  o["e"] = d.err;
+  if (d.errAt) o["ea"] = (millis() - d.errAt) / 1000;
+}
 
 // Einrichtungscode: Ohne Schlüssel holt sich das Gerät bei machsdir.io einen kurzen Code (z. B. K7Q-4MD), zeigt ihn an
 // (Display, Weboberfläche, USB) und fragt alle 5 s nach. Gibt der Kunde den Code in machsdir.io ein, bekommt das Gerät
@@ -890,13 +930,20 @@ static bool mq2Want() {
 static void mq2Loop() {
   if (!mq2Want()) {
     if (mq2.connected()) mq2.disconnect();
+    mq2D.was = false;  // gewollt getrennt – kein Abbruch
+    mq2D.since = 0;
     return;
   }
   if (mq2.connected()) {
     mq2.loop();
     act::contact(millis());
-    return;
   }
+  if (mqDiagTick(mq2D, mq2.connected(), mq2.state())) {
+    mq2TryAt = 0;  // abgebrochen: sofort neu verbinden
+    mq2Wait = 5000;
+    mdcfg::out.printf("MQTT machsdir.io getrennt (Status %d) – verbinde neu\n", mq2D.err);
+  }
+  if (mq2.connected()) return;
   String token, secret;
   if (!keyParts(token, secret)) return;
   if (mq2TryAt && millis() - mq2TryAt < mq2Wait) return;
@@ -916,9 +963,13 @@ static void mq2Loop() {
   mq2.setCallback(mqMessage);
   String base = mqBase();
   String will = base + "/status";
-  if (!mq2.connect(nodeId.c_str(), token.c_str(), secret.c_str(), will.c_str(), 1, true, "offline")) {
+  // eigene Client-ID: Läuft der „eigene“ Broker doch über machsdir.io (andere Schreibweise/Port), würden sich zwei
+  // Verbindungen mit gleicher ID gegenseitig hinauswerfen – Befehle kämen dann nur noch per HTTP
+  String cid = nodeId + "-md";
+  if (!mq2.connect(cid.c_str(), token.c_str(), secret.c_str(), will.c_str(), 1, true, "offline")) {
     mq2Err = mq2.state();
-    mq2Wait = mq2Wait < 300000 ? mq2Wait * 2 : 300000;
+    mqDiagFail(mq2D, mq2Err);
+    mq2Wait = mq2Wait < 60000 ? mq2Wait * 2 : 60000;  // 5 s, 10 s, … höchstens 1 Min. (Befehle sollen schnell wieder ankommen)
     mdcfg::out.printf("MQTT machsdir.io %s:%d: Fehler %d\n", mq2Host.c_str(), mqPortRx, mq2Err);
     return;
   }
@@ -970,8 +1021,12 @@ static void mqttLoop() {
   bool want = (act::n > 0 || haOn()) && netUp();
   if (!want) {
     if (mq.connected()) mq.disconnect();
+    mqD.was = false;
+    mqD.since = 0;
 #if MQ2
     if (mq2.connected()) mq2.disconnect();
+    mq2D.was = false;
+    mq2D.since = 0;
 #endif
     return;
   }
@@ -982,8 +1037,13 @@ static void mqttLoop() {
     mq.loop();
     act::contact(millis());  // Verbindung zum Broker steht
     haLoop();
-    return;
   }
+  if (mqDiagTick(mqD, mq.connected(), mq.state())) {
+    mqTryAt = 0;  // abgebrochen: sofort neu verbinden statt erst nach der Wartezeit
+    mqWait = 5000;
+    mdcfg::out.printf("MQTT getrennt (Status %d) – verbinde neu\n", mqD.err);
+  }
+  if (mq.connected()) return;
   String h, token, secret;
   int port = 0;
   bool tls = true;
@@ -1016,7 +1076,10 @@ static void mqttLoop() {
   String will = base + "/status";
   if (!mq.connect(nodeId.c_str(), key ? token.c_str() : nullptr, key ? secret.c_str() : nullptr, will.c_str(), 1, true, "offline")) {
     mqErr = mq.state();
-    mqWait = mqWait < 300000 ? mqWait * 2 : 300000;  // 5 s, 10 s, … höchstens 5 Min.
+    mqDiagFail(mqD, mqErr);
+    // 5 s, 10 s, … – mit Ausgängen höchstens 1 Min. (Befehle sollen schnell wieder ankommen), sonst 5 Min.
+    uint32_t cap = act::n > 0 ? 60000 : 300000;
+    mqWait = mqWait < cap ? mqWait * 2 : cap;
     mdcfg::out.printf("MQTT %s:%d: Fehler %d\n", mqHost.c_str(), mqPort, mqErr);
     return;
   }
@@ -1061,7 +1124,10 @@ static void mqTaskStart() {
 static void actPoll() {
   // Mit dem Broker von machsdir.io trotzdem jede Minute nachfragen: erreicht machsdir.io den Broker gerade nicht,
   // schickt es Befehle nur per HTTP – das Gerät bekäme sie sonst erst mit dem nächsten Bericht.
-  uint32_t every = ((mq.connected() && !mqOwn()) || mq2Up()) ? 60000 : 10000;
+  bool live = (mq.connected() && !mqOwn()) || mq2Up();
+  uint32_t every = live ? 60000 : 10000;
+  // Gerade abgebrochen bzw. Anmeldung fehlgeschlagen: eine Minute lang alle 2 s nachfragen, bis MQTT wieder steht
+  if (!live && actFastUntil && (int32_t)(millis() - actFastUntil) < 0) every = 2000;
   if (!act::n || !netUp() || millis() - actPollAt < every || tlsWait()) return;
   actPollAt = millis();
   String token, secret;
@@ -1172,6 +1238,14 @@ static int report() {
   if (WiFi.status() == WL_CONNECTED) doc["rssi"] = WiFi.RSSI();
   doc["ip"] = netIP().toString();
   if (hwDue()) hwDoc(doc["hw"].to<JsonObject>(), false);
+  if (MD_MQTT && (act::n > 0 || haOn())) {  // MQTT-Selbstdiagnose (1.18.6)
+    JsonObject q = doc["mqd"].to<JsonObject>();
+    q["own"] = mqOwn();
+    mqDiagJson(q["m"].to<JsonObject>(), mqD);
+#if MQ2
+    if (mq2Want()) mqDiagJson(q["md"].to<JsonObject>(), mq2D);
+#endif
+  }
   if (cHs) {  // eigenes WLAN: Betriebsart, läuft es, wie viele Geräte hängen dran
     JsonObject h = doc["hs"].to<JsonObject>();
     h["m"] = cHs;
@@ -1688,6 +1762,10 @@ static void hState() {
   bool mt = true;
   if (mqTarget(mh, mp, mt)) ao["mqtt_host"] = mh + ":" + mp;
   ao["mqtt_err"] = mqErr;
+  mqDiagJson(ao["mqd"].to<JsonObject>(), mqD);
+#if MQ2
+  if (mq2Want()) mqDiagJson(ao["mqd2"].to<JsonObject>(), mq2D);
+#endif
   JsonObject hao = d["ha"].to<JsonObject>();  // Home Assistant (1.18)
   hao["avail"] = (bool)MD_MQTT;
   hao["own"] = mqOwn();
