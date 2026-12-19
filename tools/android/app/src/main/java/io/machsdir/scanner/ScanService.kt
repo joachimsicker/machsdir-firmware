@@ -37,7 +37,7 @@ import java.util.concurrent.Executors
  * Vordergrunddienst: sucht laufend nach Bluetooth-LE-Werbepaketen, liest die WLAN-Netze in Reichweite
  * und schickt alle [Prefs.interval] Sekunden einen Bericht an die Schnittstelle „Funk-Scanner“.
  * Format wie beim ESP32: { scanner, fw, ble: [{mac, rssi, adv}], wifi: [{bssid, ssid, rssi, ch}] }
- * Entschlüsselt (BTHome, RuuviTag, Xiaomi, iBeacon) wird in machsdir.
+ * Entschlüsselt (BTHome, RuuviTag, Xiaomi, iBeacon) wird in machsdir.io.
  */
 class ScanService : Service() {
 

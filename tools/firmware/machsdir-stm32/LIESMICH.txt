@@ -1,9 +1,9 @@
-machsdir Sensor für STM32 (STM32duino) und Arduino UNO R4
+machsdir.io Sensor für STM32 (STM32duino) und Arduino UNO R4
 ==========================================================
 
 Boards und Verbindung (automatisch je Board):
   Nucleo-F429ZI, Nucleo-F767ZI  Ethernet (LAN-Buchse, DHCP), HTTPS mit Let's-Encrypt-Vertrauensankern (trust_anchors.h)
-  Nucleo-WL55JC                 LoRaWAN (OTAA, EU868), Port 10, Cayenne LPP – machsdir entschlüsselt selbst
+  Nucleo-WL55JC                 LoRaWAN (OTAA, EU868), Port 10, Cayenne LPP – machsdir.io entschlüsselt selbst
   Black Pill F411/F401          WLAN über ESP32/ESP-01 mit AT-Firmware an PA2 (TX → RX des ESP) / PA3 (RX ← TX), 3V3, GND
   Blue Pill F103C8              nur USB – braucht 128 KB Flash (viele C8 haben das; 64-KB-Exemplare laufen nicht)
   Arduino UNO R4 WiFi           WLAN über das eingebaute ESP32-S3-Modul (WiFiS3), HTTPS – das Modul prüft das Zertifikat
@@ -12,7 +12,7 @@ Boards und Verbindung (automatisch je Board):
   LILYGO T-SIM7080G-S3          Mobilfunk LTE-M / NB-IoT über SIM7080G (TinyGSM); PMU AXP2101 schaltet das Modem ein
 Jede Messung geht zusätzlich als Zeile „MDREP {…}“ über USB – `machsdir sensor --serial …` leitet sie weiter.
 
-Einrichtung: machsdir → Schnittstelle → „Über USB einrichten“ (Chrome/Edge). Dort Geräteschlüssel, APN (Mobilfunk) bzw.
+Einrichtung: machsdir.io → Schnittstelle → „Über USB einrichten“ (Chrome/Edge). Dort Geräteschlüssel, APN (Mobilfunk) bzw.
 LoRaWAN-Schlüssel (DevEUI, JoinEUI, AppKey), WLAN des ESP-Moduls und Module mit Pins einstellen.
 
 Aufspielen:
@@ -51,10 +51,10 @@ Prüfung noch aus. LAN-Boards (SSLClient) und UNO R4 WiFi prüfen schon immer.
 Neu in 1.2: Board-Infos
 -----------------------
 Mit dem ersten Bericht und alle 6 Stunden meldet das Gerät Chip, Takt und Schnittstellen (LAN, WLAN, LTE-M, LoRa, USB)
-an machsdir (Feld "hw"). Nicht auf der Blue Pill – dort ist der Flash voll.
+an machsdir.io (Feld "hw"). Nicht auf der Blue Pill – dort ist der Flash voll.
 
 Einrichtungscode (ab 1.1, alle Varianten mit Internet: LAN, WLAN, ESP8266, UNO R4 WiFi, Mobilfunk)
 --------------------------------------------------------------------------------------------------
 Ohne Geräteschlüssel holt sich das Gerät einen kurzen Code und gibt ihn über USB aus (serieller Monitor,
-115200 Baud: „Einrichtungscode: K7Q-4MD“). In machsdir unter Geräte → Gerät hinzufügen eingeben – das Gerät
+115200 Baud: „Einrichtungscode: K7Q-4MD“). In machsdir.io unter Geräte → Gerät hinzufügen eingeben – das Gerät
 speichert den Schlüssel und startet neu.

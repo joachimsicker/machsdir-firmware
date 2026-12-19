@@ -33,7 +33,7 @@ class Prefs(ctx: Context) {
         get() = sp.getString("status", "") ?: ""
         set(v) = sp.edit().putString("status", v).apply()
 
-    /** Name in machsdir: eigener Name oder Gerätemodell. */
+    /** Name in machsdir.io: eigener Name oder Gerätemodell. */
     fun scannerName(): String = name.ifBlank { ("android-" + Build.MODEL).replace(Regex("[^\\p{L}\\p{N} ._-]"), "").take(60) }
 
     companion object {

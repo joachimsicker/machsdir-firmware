@@ -1,5 +1,5 @@
 {
-  "name": "machsdir Firmware (ESP32-C3)",
+  "name": "machsdir.io Firmware (ESP32-C3)",
   "version": "1.4",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,

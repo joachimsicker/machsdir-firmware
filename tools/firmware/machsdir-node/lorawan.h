@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // LoRaWAN für Heltec WiFi LoRa 32 V3/V4 (RadioLib LoRaWANNode, LoRaWAN 1.0.4, OTAA).
 // Betriebsarten (cMode):  0 = aus · 1 = nur LoRaWAN (WLAN nur zur Einrichtung) · 2 = WLAN bevorzugt, LoRaWAN als Ersatzweg
-//   Daten im machsdir-Format (mdp.h, Port 11), Status auf Port 12, Befehle per Downlink auf Port 13.
+//   Daten im machsdir.io-Format (mdp.h, Port 11), Status auf Port 12, Befehle per Downlink auf Port 13.
 //   Die Sitzung wird gesichert (Zähler im Flash, bei Tiefschlaf im RTC-Speicher) – kein neues Anmelden nach jedem Neustart.
 //   Fair Use: Sendezeit je Nachricht wird gemessen; das Intervall wird so verlängert, dass höchstens LW_AIRTIME_DAY ms pro Tag
 //   gesendet werden (TTN: 30 s). Die gesetzliche Sendezeit (z. B. 1 % in EU868) hält RadioLib zusätzlich ein.
-// Die machsdir-Funkstrecke (lora.h) ist dabei aus – beide teilen sich das Funkmodul.
+// Die machsdir.io-Funkstrecke (lora.h) ist dabei aus – beide teilen sich das Funkmodul.
 #pragma once
 #include <RadioLib.h>
 #include <Preferences.h>
@@ -86,7 +86,7 @@ static String u64hex(uint64_t v) {
   snprintf(b, sizeof b, "%08lX%08lX", (unsigned long)(v >> 32), (unsigned long)(v & 0xFFFFFFFFUL));
   return String(b);
 }
-// DevEUI aus der Chipnummer (MAC): EUI-64 = MAC[0..2] FF FE MAC[3..5] – machsdir erkennt daran das Gerät (machsdir-xxxxxx)
+// DevEUI aus der Chipnummer (MAC): EUI-64 = MAC[0..2] FF FE MAC[3..5] – machsdir.io erkennt daran das Gerät (machsdir-xxxxxx)
 static uint64_t eui64(uint64_t mac) {
   uint8_t m[6];
   for (int i = 0; i < 6; i++) m[i] = (uint8_t)(mac >> (8 * i));

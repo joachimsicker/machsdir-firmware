@@ -1,6 +1,6 @@
-# machsdir Scanner – Android-App
+# machsdir.io Scanner – Android-App
 
-Macht ein Android-Handy (ab Android 8) zum Funk-Scanner für machsdir. Die App sucht im
+Macht ein Android-Handy (ab Android 8) zum Funk-Scanner für machsdir.io. Die App sucht im
 Hintergrund nach **WLAN-Netzen** und **Bluetooth-LE-Geräten** und schickt die Liste regelmäßig
 an die Eingangsadresse einer Scanner-Schnittstelle (`…/in/{TOKEN}`) – im selben Format wie
 ESP32-Sketch und `machsdir scan`. BTHome-, Ruuvi-, ATC/pvvx- und iBeacon-Daten wertet der Server aus.
@@ -8,7 +8,7 @@ ESP32-Sketch und `machsdir scan`. BTHome-, Ruuvi-, ATC/pvvx- und iBeacon-Daten w
 ## Einrichten
 
 1. APK installieren („Unbekannte Apps installieren“ erlauben).
-2. In machsdir: Schnittstelle **Funk-Scanner** → Einrichtung → **Android-Handy**.
+2. In machsdir.io: Schnittstelle **Funk-Scanner** → Einrichtung → **Android-Handy**.
    QR-Code mit der Kamera scannen oder auf dem Handy **In der App öffnen** tippen.
    Alternativ die Eingangsadresse in die App kopieren.
 3. **Start** tippen, Standort, Bluetooth und Benachrichtigungen erlauben.
@@ -34,8 +34,8 @@ Ohne Angaben wird mit dem Debug-Schlüssel signiert (reicht zum Installieren, ab
 müssen dann immer vom selben Rechner kommen). Für einen festen Schlüssel:
 
 ```sh
-keytool -genkeypair -v -keystore machsdir.jks -alias machsdir -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 machsdir.jks   # → Secret ANDROID_KEYSTORE_BASE64
+keytool -genkeypair -v -keystore machsdir.io.jks -alias machsdir.io -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 machsdir.io.jks   # → Secret ANDROID_KEYSTORE_BASE64
 ```
 
 GitHub-Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,

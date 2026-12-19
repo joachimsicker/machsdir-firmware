@@ -1,5 +1,5 @@
 {
-  "name": "machsdir Firmware (Heltec WiFi LoRa 32 V3/V4)",
+  "name": "machsdir.io Firmware (Heltec WiFi LoRa 32 V3/V4)",
   "version": "1.4",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,

@@ -1,22 +1,22 @@
-// machsdir – Einstellungen: Verbindung, Benachrichtigungen, Kontextmenü-Ziele, Gerätebrücke
+// machsdir.io – Einstellungen: Verbindung, Benachrichtigungen, Kontextmenü-Ziele, Gerätebrücke
 import { api, cfg, save, L } from './api.js';
 
 const T = {
-  title: L('machsdir für Chrome', 'machsdir for Chrome'),
+  title: L('machsdir.io für Chrome', 'machsdir.io for Chrome'),
   lead: L('Deine Bausteine im Browser, markierten Text speichern, Benachrichtigungen und eine Gerätebrücke im Hintergrund.',
     'Your blocks in the browser, save selected text, notifications and a background device bridge.'),
   conn: L('Verbindung', 'Connection'),
   key: L('API-Schlüssel', 'API key'),
-  key_hint: L('In machsdir unter Zugriff & KI → API-Benutzer anlegen. Lesen reicht für Popup und Benachrichtigungen; für Eintragen, Kontextmenü und Gerätebrücke braucht er Schreibrecht (Gerätebrücke: auf alle Bausteine).',
-    'Create one in machsdir under Access & AI → API users. Read is enough for the popup and notifications; writing, the context menu and the device bridge need write access (device bridge: all blocks).'),
+  key_hint: L('In machsdir.io unter Zugriff & KI → API-Benutzer anlegen. Lesen reicht für Popup und Benachrichtigungen; für Eintragen, Kontextmenü und Gerätebrücke braucht er Schreibrecht (Gerätebrücke: auf alle Bausteine).',
+    'Create one in machsdir.io under Access & AI → API users. Read is enough for the popup and notifications; writing, the context menu and the device bridge need write access (device bridge: all blocks).'),
   url: L('API-Adresse', 'API address'),
   save: L('Speichern', 'Save'),
   test: L('Verbindung testen', 'Test connection'),
   notif_h: L('Benachrichtigungen', 'Notifications'),
-  notif: L('Hinweise aus machsdir als Chrome-Benachrichtigung', 'Show machsdir notices as Chrome notifications'),
+  notif: L('Hinweise aus machsdir.io als Chrome-Benachrichtigung', 'Show machsdir.io notices as Chrome notifications'),
   notif_hint: L('Monitor ausgefallen, Automation, Credits knapp … – geprüft wird jede Minute, die Zahl am Symbol zeigt Ungelesenes. Kostenlos.',
     'Monitor down, automation, low credits … – checked every minute, the badge shows unread ones. Free.'),
-  menu_h: L('Rechtsklick „An machsdir senden“', 'Right-click “Send to machsdir”'),
+  menu_h: L('Rechtsklick „An machsdir.io senden“', 'Right-click “Send to machsdir.io”'),
   menu_hint: L('Markierten Text, Link oder Seitenadresse an einen Baustein schicken, z. B. eine Notiz- oder Listenbaustein. Bis zu 8 Ziele.',
     'Send selected text, a link or the page address to a block, e.g. a note or list block. Up to 8 targets.'),
   add: L('+ Ziel hinzufügen', '+ Add target'),

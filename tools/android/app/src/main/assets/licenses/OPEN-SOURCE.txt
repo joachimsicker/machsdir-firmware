@@ -1,6 +1,6 @@
-machsdir Scanner – Open-Source-Lizenzen / open source licenses
+machsdir.io Scanner – Open-Source-Lizenzen / open source licenses
 
-machsdir Scanner
+machsdir.io Scanner
   Copyright (c) 2026 Joachim Sicker – machsdir.io
   MIT-Lizenz / MIT License (MIT-machsdir.txt)
   Quellcode / source: https://github.com/joachimsicker/machsdir-firmware (tools/android)

@@ -1,4 +1,4 @@
-// machsdir – Popup: eigene Bausteine, Werte ansehen, schnell etwas eintragen oder auslösen
+// machsdir.io – Popup: eigene Bausteine, Werte ansehen, schnell etwas eintragen oder auslösen
 import { api, cfg, save, webBase, summarize, L } from './api.js';
 
 const $ = (s) => document.querySelector(s);
@@ -19,7 +19,7 @@ $('#tab-all').textContent = L('Alle', 'All');
 $('#bell').title = L('Benachrichtigungen', 'Notifications');
 $('#opts').title = L('Einstellungen', 'Options');
 $('#hint').textContent = L('Lesen/Eintragen zählt wie ein API-Aufruf', 'Reading/writing counts as an API call');
-$('#open').textContent = L('machsdir öffnen', 'Open machsdir');
+$('#open').textContent = L('machsdir.io öffnen', 'Open machsdir.io');
 $('#opts').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 function message(text, cls = 'muted') {
@@ -75,7 +75,7 @@ async function open(i) {
   const acts = el('div', { className: 'acts' });
   const form = el('div');
   const status = el('div', { className: 'small status' });
-  const link = el('a', { href: webBase(C.url) + '/i/' + i.uuid, target: '_blank', textContent: L('In machsdir öffnen', 'Open in machsdir') });
+  const link = el('a', { href: webBase(C.url) + '/i/' + i.uuid, target: '_blank', textContent: L('In machsdir.io öffnen', 'Open in machsdir.io') });
   d.replaceChildren(el('div', { className: 'small muted' }, (i.title || i.uuid) + ' · ' + i.module + ' · ', link), valBox, raw, acts, form, status);
 
   const read = async () => {
@@ -145,7 +145,7 @@ async function init() {
     $('#who').textContent = L('nicht verbunden', 'not connected');
     const b = el('button', { className: 'btn btn-p', textContent: L('API-Schlüssel eintragen', 'Enter API key') });
     b.addEventListener('click', () => chrome.runtime.openOptionsPage());
-    $('#list').replaceChildren(el('div', { className: 'empty' }, el('p', { textContent: L('Verbinde die Erweiterung mit deinem machsdir-Konto.', 'Connect the extension to your machsdir account.') }), b));
+    $('#list').replaceChildren(el('div', { className: 'empty' }, el('p', { textContent: L('Verbinde die Erweiterung mit deinem machsdir.io-Konto.', 'Connect the extension to your machsdir.io account.') }), b));
     return;
   }
   message(L('Lade …', 'Loading …'));

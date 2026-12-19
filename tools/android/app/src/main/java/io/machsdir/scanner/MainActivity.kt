@@ -66,15 +66,15 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        title = "machsdir Scanner"
+        title = "machsdir.io Scanner"
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(32))
         }
-        col.addView(label(t("Funk-Scanner für machsdir", "Radio scanner for machsdir"), 22f, true))
+        col.addView(label(t("Funk-Scanner für machsdir.io", "Radio scanner for machsdir.io"), 22f, true))
         col.addView(note(t(
-            "Dieses Handy meldet Bluetooth-Sensoren (z. B. Shelly BLU, RuuviTag, Xiaomi mit ATC/pvvx) und WLAN-Netze an deine Schnittstelle „Funk-Scanner“. Fremde Geräte zählt machsdir nur anonym.",
+            "Dieses Handy meldet Bluetooth-Sensoren (z. B. Shelly BLU, RuuviTag, Xiaomi mit ATC/pvvx) und WLAN-Netze an deine Schnittstelle „Funk-Scanner“. Fremde Geräte zählt machsdir.io nur anonym.",
             "This phone reports Bluetooth sensors (e.g. Shelly BLU, RuuviTag, Xiaomi with ATC/pvvx) and Wi-Fi networks to your “radio scanner” integration. Other devices are only counted anonymously.")))
 
         col.addView(label(t("Eingangsadresse", "Inbound address"), bold = true))
@@ -94,10 +94,10 @@ class MainActivity : Activity() {
             }
         })
         col.addView(note(t(
-            "In machsdir: Schnittstellen → Funk-Scanner → Einrichtung „Android“. Dort den QR-Code mit der Kamera scannen – dann wird die Adresse automatisch übernommen.",
-            "In machsdir: Integrations → radio scanner → setup “Android”. Scan the QR code with your camera and the address is filled in automatically.")))
+            "In machsdir.io: Schnittstellen → Funk-Scanner → Einrichtung „Android“. Dort den QR-Code mit der Kamera scannen – dann wird die Adresse automatisch übernommen.",
+            "In machsdir.io: Integrations → radio scanner → setup “Android”. Scan the QR code with your camera and the address is filled in automatically.")))
 
-        col.addView(label(t("Name in machsdir", "Name in machsdir"), bold = true))
+        col.addView(label(t("Name in machsdir.io", "Name in machsdir.io"), bold = true))
         name = EditText(this).apply { hint = prefs.scannerName(); setText(prefs.name); setSingleLine() }
         col.addView(name)
 
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
         handleLink(intent)
     }
 
-    /** Lizenztexte aus der APK (assets/licenses): Übersicht, MIT (machsdir) und Apache-2.0 (Kotlin-Standardbibliothek). */
+    /** Lizenztexte aus der APK (assets/licenses): Übersicht, MIT (machsdir.io) und Apache-2.0 (Kotlin-Standardbibliothek). */
     private fun showLicenses() {
         val txt = listOf("OPEN-SOURCE.txt", "MIT-machsdir.txt", "Apache-2.0.txt").joinToString("\n\n────────────\n\n") { f ->
             try { assets.open("licenses/$f").bufferedReader().use { it.readText() } } catch (e: Exception) { "($f fehlt)" }
@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         handleLink(intent)
     }
 
-    /** QR-Code aus machsdir: machsdir://scanner?url=…&name=…&secret=… */
+    /** QR-Code aus machsdir.io: machsdir://scanner?url=…&name=…&secret=… */
     private fun handleLink(i: Intent?) {
         val data: Uri = i?.data ?: return
         if (data.scheme != "machsdir" || data.host != "scanner") return
@@ -202,7 +202,7 @@ class MainActivity : Activity() {
     private fun save(): Boolean {
         val u = url.text.toString().trim()
         if (!Prefs.validUrl(u)) {
-            Toast.makeText(this, t("Bitte die Eingangsadresse aus machsdir eintragen (…/v1/in/…).", "Please enter the inbound address from machsdir (…/v1/in/…)."), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("Bitte die Eingangsadresse aus machsdir.io eintragen (…/v1/in/…).", "Please enter the inbound address from machsdir.io (…/v1/in/…)."), Toast.LENGTH_LONG).show()
             return false
         }
         if (!ble.isChecked && !wifi.isChecked) {

@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Funkstrecke für Heltec WiFi LoRa 32 V3/V4: zwei oder mehr Boards verbinden sich direkt per LoRa (ohne LoRaWAN-Netz).
 //   Sender     misst und funkt seine Werte (braucht kein WLAN)
-//   Empfänger  nimmt die Werte an und gibt sie per WLAN an machsdir weiter (jedes Gerät erscheint dort mit eigenem Namen)
+//   Empfänger  nimmt die Werte an und gibt sie per WLAN an machsdir.io weiter (jedes Gerät erscheint dort mit eigenem Namen)
 //   Repeater   wiederholt Rahmen fremder Geräte (höchstens 3 Sprünge) und überbrückt so Entfernungen
 //   Automatisch  mit WLAN wie ein Empfänger (gibt Werte anderer weiter), ohne WLAN wie ein Sender – so sucht sich
 //              jedes Gerät selbst einen Weg ins Internet über ein anderes Gerät der Funkstrecke
-// Einstellungen aus machsdir für Sender gehen als CFG-Rahmen über den Empfänger (nur kleine Felder, siehe .ino).
+// Einstellungen aus machsdir.io für Sender gehen als CFG-Rahmen über den Empfänger (nur kleine Felder, siehe .ino).
 // Alle Geräte können Kurznachrichten schicken und Werte anfordern – im Browser des Geräts (auch am Handy über das WLAN „machsdir-XXXX“).
 // Funkrecht: Frequenz, Bandbreite, höchste Leistung und Sendezeit kommen aus der gewählten Region (p2p.h). Ohne Region bleibt der Sender aus.
 #pragma once
@@ -53,7 +53,7 @@ struct Peer {
   String node;      // Gerätekennung des Senders (Automatisch), sonst leer → lora-xxxxxxxx
   String cfg;       // zuletzt per HELLO gemeldete Einstellungen
   String fw;        // Firmware-Version des Senders aus HELLO („1.12.1“), leer = älter als 1.12.1
-  String cfgOut;    // Einstellungen aus machsdir, die der Sender noch nicht bestätigt hat (CFG-Rahmen)
+  String cfgOut;    // Einstellungen aus machsdir.io, die der Sender noch nicht bestätigt hat (CFG-Rahmen)
   uint32_t cfgS = 0, cfgAt = 0;
   uint8_t cfgTries = 0;
   uint32_t cs = 0;  // Zähler der übernommenen Einstellungen
@@ -79,13 +79,13 @@ static bool seenBefore(uint32_t src, uint32_t sq) {
   return false;
 }
 
-// Weiterleiten an machsdir (Empfänger): wird von der .ino gesetzt
+// Weiterleiten an machsdir.io (Empfänger): wird von der .ino gesetzt
 static void (*forward)(const String& json) = nullptr;
-// Kurznachricht an machsdir weitergeben (gesendet oder empfangen): von, an, Text, eigene?, RSSI, SNR, Zähler
+// Kurznachricht an machsdir.io weitergeben (gesendet oder empfangen): von, an, Text, eigene?, RSSI, SNR, Zähler
 static void (*onMsg)(uint32_t from, uint32_t to, const String& text, bool mine, int rssi, float snr, uint32_t seq) = nullptr;
 static String (*myValues)() = nullptr;    // aktuelle eigene Messwerte als JSON-Objekt
 static String (*myName)() = nullptr;
-static const char* (*myFw)() = nullptr;  // „machsdir-node/1.12.1“ – Version geht im HELLO mit, damit machsdir Updates anzeigen kann
+static const char* (*myFw)() = nullptr;  // „machsdir-node/1.12.1“ – Version geht im HELLO mit, damit machsdir.io Updates anzeigen kann
 static int (*myBattery)() = nullptr;
 static bool (*online)() = nullptr;        // Automatisch: hat dieses Gerät gerade selbst Internet?
 static void (*onData)(int res) = nullptr;  // nach dem Funken der eigenen Werte (Statuszeile der Weboberfläche)
@@ -93,7 +93,7 @@ static bool autoSend = false;             // Automatisch: kein Internet → eige
 static String (*myNode)() = nullptr;      // Gerätekennung (machsdir-xxxxxx), damit Werte über Funk beim selben Gerät landen
 static String (*myCfg)() = nullptr;       // kleine Einstellungen für HELLO: {"i":…,"d":…,"ds":…,"p":…,"w":…,"s":…}
 static uint32_t (*myCfgSeq)() = nullptr;
-static void (*onCfg)(const JsonDocument& d) = nullptr;  // Einstellungen aus machsdir angekommen
+static void (*onCfg)(const JsonDocument& d) = nullptr;  // Einstellungen aus machsdir.io angekommen
 // Sind wir gerade Empfänger (geben Werte anderer ins WLAN)?
 static bool gateway() { return cMode == RECEIVER || (cMode == AUTO && online && online()); }
 // Funken wir gerade eigene Werte?
@@ -247,7 +247,7 @@ static int sendMsg(uint32_t to, String text) {
 
 static int sendReq(uint32_t to) { return tx(p2p::REQ, to, "{}"); }
 
-// Einstellungen aus machsdir an einen Sender funken (Empfänger nach der Serverantwort)
+// Einstellungen aus machsdir.io an einen Sender funken (Empfänger nach der Serverantwort)
 static int sendCfg(uint32_t to, const String& json) { return tx(p2p::CFG, to, json); }
 static Peer& peer(uint32_t id);
 // Einstellungen für einen Sender merken und senden. Bis er sie bestätigt (Zähler „cs“ im HELLO/Bericht), geht der Rahmen
@@ -263,7 +263,7 @@ static int queueCfg(uint32_t to, const String& json, uint32_t s) {
   return sendCfg(to, json);
 }
 
-// Funk-Kennung zu einer Gerätekennung aus machsdir („lora-xxxxxxxx“ oder „machsdir-xxxxxx“ eines Automatik-Geräts); 0 = unbekannt
+// Funk-Kennung zu einer Gerätekennung aus machsdir.io („lora-xxxxxxxx“ oder „machsdir-xxxxxx“ eines Automatik-Geräts); 0 = unbekannt
 static uint32_t idOfNode(const String& node) {
   for (const Peer& p : peers)
     if (p.id && (p.node == node || "lora-" + idHex(p.id) == node)) return p.id;
@@ -526,7 +526,7 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
         r["lora"]["snr"] = roundf(snr * 10) / 10;
         r["lora"]["hops"] = h.hops;
         r["lora"]["id"] = idHex(h.src);
-        // Einstellungen des Senders (aus HELLO) für machsdir: kurze Namen auf die Feldnamen der Fernparametrierung
+        // Einstellungen des Senders (aus HELLO) für machsdir.io: kurze Namen auf die Feldnamen der Fernparametrierung
         r["cfg_seq"] = p.cs;
         if (p.cfg.length()) {
           JsonDocument c;

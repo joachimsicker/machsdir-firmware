@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // Board-Infos: Chip, Takt, Speicher und welche Schnittstellen (WLAN, Bluetooth, USB, LAN, LoRa …) es gibt.
-// Die Firmware zeigt sie in der Weboberfläche und meldet sie beim ersten Bericht und danach alle 6 Stunden an machsdir.
+// Die Firmware zeigt sie in der Weboberfläche und meldet sie beim ersten Bericht und danach alle 6 Stunden an machsdir.io.
 //   "hw": {"arch":"esp32","chip":"ESP32-S3","rev":"0.2","cores":2,"mhz":240,"flash_kb":8192,"psram_kb":0,"ram_kb":320,
 //          "free_kb":120,"min_kb":80,"sdk":"v5.4.2","reset":"power","usb":"otg","if":["wifi","ble","usb"],"on":["wifi","ble"]}
-// "if" = vorhanden (Chip/Board), "on" = von der Firmware genutzt. Die MAC-Adresse nur lokal (Weboberfläche), nie an machsdir.
+// "if" = vorhanden (Chip/Board), "on" = von der Firmware genutzt. Die MAC-Adresse nur lokal (Weboberfläche), nie an machsdir.io.
 // Nur Werte, die ohne Zusatzbibliothek gelesen werden können – Unbekanntes fehlt einfach.
 // Gemeinsame Datei: tools/firmware/common → tools/dev/sync-firmware.sh kopiert sie in die Sketches.
 #pragma once

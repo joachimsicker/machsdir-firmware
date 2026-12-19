@@ -1,6 +1,6 @@
-# Software Dritter in machsdir
+# Software Dritter in machsdir.io
 
-Firmware und Programme von machsdir stehen unter der MIT-Lizenz (siehe `LICENSE` in den Ordnern unter `tools/`). Die ausgelieferten Programmdateien und die Weboberfläche enthalten bzw. nutzen folgende Bestandteile anderer Projekte; es gelten deren Lizenzen. Angaben laut den jeweiligen Projekten.
+Firmware und Programme von machsdir.io stehen unter der MIT-Lizenz (siehe `LICENSE` in den Ordnern unter `tools/`). Die ausgelieferten Programmdateien und die Weboberfläche enthalten bzw. nutzen folgende Bestandteile anderer Projekte; es gelten deren Lizenzen. Angaben laut den jeweiligen Projekten.
 
 | Name | Lizenz | Verwendet in | Projekt |
 |---|---|---|---|
@@ -48,7 +48,7 @@ Jedes Firmware-Paket enthält diese Datei, `LICENSE.txt` (MIT), `BUILD-INFO.txt`
 `BUILD-INFO.txt` nennt den Git-Commit, aus dem die Dateien gebaut wurden, und die Versionen aller Cores und Bibliotheken. Alle Versionen sind im Bau-Workflow festgeschrieben – jede Firmware lässt sich so mit genau diesem Stand (und auf Wunsch mit geänderten LGPL-Bibliotheken) neu bauen. Auf machsdir.io stehen die Lizenztexte der ausgelieferten Firmware unter „Open Source“ als ZIP bereit.
 
 
-- **GPL-3.0:** Die Dateien für Nucleo-F429ZI und Nucleo-F767ZI (Ethernet mit HTTPS) binden SSLClient (GPL-3.0) ein und werden deshalb als Gesamtwerk unter der GPL-3.0 weitergegeben. Der vollständige Quellcode steht im Repository; der Quellcode von machsdir selbst bleibt MIT.
+- **GPL-3.0:** Die Dateien für Nucleo-F429ZI und Nucleo-F767ZI (Ethernet mit HTTPS) binden SSLClient (GPL-3.0) ein und werden deshalb als Gesamtwerk unter der GPL-3.0 weitergegeben. Der vollständige Quellcode steht im Repository; der Quellcode von machsdir.io selbst bleibt MIT.
 - **LGPL:** Für die LGPL-Bestandteile (Arduino-Cores, TinyGSM, WiFiEspAT) ist der vollständige Quellcode samt Bau-Workflow öffentlich; jede Firmware lässt sich mit geänderten Bibliotheken neu bauen.
 - **Herstellertreiber:** Die WLAN-/Bluetooth-Treiber von Espressif stehen laut Projekt unter Apache-2.0. Die nRF52-Dateien enthalten das SoftDevice von Nordic, das nur für Nordic-Chips weitergegeben werden darf. Die Android-App zeigt ihre Lizenzen unter „Open-Source-Lizenzen“.
 - **Apache-2.0 (NimBLE-Arduino):** Lizenztext und NOTICE-Datei der Bibliothek liegen jeder Firmware im Ordner `licenses/` bei.

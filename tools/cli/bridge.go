@@ -242,7 +242,7 @@ func short(s string, n int) string {
 	return s
 }
 
-// stationToken bleibt je Rechner gleich, damit machsdir die Brücke wiedererkennt.
+// stationToken bleibt je Rechner gleich, damit machsdir.io die Brücke wiedererkennt.
 func stationToken() string {
 	dir := os.Getenv("MACHSDIR_STATE_DIR") // Dienst: /var/lib/machsdir
 	if dir == "" {

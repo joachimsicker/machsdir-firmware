@@ -199,7 +199,7 @@ func TestWebAPI(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	if w := req("GET", "/", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "machsdir Sensor") {
+	if w := req("GET", "/", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "machsdir.io Sensor") {
 		t.Fatal("Startseite", w.Code)
 	}
 	w := req("GET", "/api/state", "", "")

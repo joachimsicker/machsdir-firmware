@@ -8,15 +8,15 @@
 //   relais1:relay:26:1      Relais an GPIO 26, aktiv bei LOW (viele Relaisplatinen)
 //   tor:pulse:27:0:500      Impuls 500 ms an GPIO 27
 //   luefter:pwm:25          Dimmer/PWM an GPIO 25
-//   heizung:relay:26:0:0:30 Relais, schaltet nach 30 Minuten ohne Kontakt zu machsdir aus (ab 1.10)
+//   heizung:relay:26:0:0:30 Relais, schaltet nach 30 Minuten ohne Kontakt zu machsdir.io aus (ab 1.10)
 //
 // Abschalten bei Verbindungsverlust (ab 1.10, je Ausgang, 0 = aus, höchstens 1440 Minuten):
-//   Hat das Gerät so lange keinen Kontakt zu machsdir (Bericht, Abfrage oder MQTT) und wurde der Ausgang auch nicht
+//   Hat das Gerät so lange keinen Kontakt zu machsdir.io (Bericht, Abfrage oder MQTT) und wurde der Ausgang auch nicht
 //   am Gerät selbst geschaltet, geht Relais/Dimmer in den sicheren Zustand „aus“ bzw. 0 %. Er bleibt aus, bis ein
 //   neuer Befehl kommt – auch wenn die Verbindung zurückkehrt. Impulse sind ohnehin nach Millisekunden vorbei.
 // Name: a–z, 0–9, _ (höchstens 24 Zeichen). Höchstens 8 Ausgänge.
 //
-// Befehle von machsdir (MQTT …/<name>/set oder HTTP-Antwort "act"): {"v":true|false|0..100,"seq":n[,"ms":500][,"age":s]}
+// Befehle von machsdir.io (MQTT …/<name>/set oder HTTP-Antwort "act"): {"v":true|false|0..100,"seq":n[,"ms":500][,"age":s]}
 //   - nur übernommen, wenn seq größer ist als der zuletzt übernommene (alte/doppelte Befehle werden ignoriert);
 //     nach einem Neustart stellt der erste Befehl mit gleichem Zähler Relais/Dimmer wieder her (Zähler bleibt im Flash)
 //   - Impulse nur, wenn sie höchstens 60 s alt sind (kein Tor-Öffnen nach Stromausfall)
@@ -41,7 +41,7 @@ struct Act {
   int ms;       // Impulsdauer (Vorgabe)
   bool on;      // Relais/Impuls
   int val;      // PWM 0..100
-  uint32_t seq; // zuletzt übernommener Befehl von machsdir
+  uint32_t seq; // zuletzt übernommener Befehl von machsdir.io
   uint32_t pulseEnd;
   bool fresh;   // seit dem Start noch kein Befehl: gleicher Zähler stellt Relais/Dimmer wieder her (nicht Impulse)
   int fs;       // Abschalten nach so vielen Minuten ohne Kontakt (0 = aus)
@@ -56,8 +56,8 @@ static int n = 0;
 static void (*out)(const Act&) = nullptr;
 static void (*saveSeq)(const Act&) = nullptr;
 static bool dirty = false;  // Zustand geändert → melden (MQTT state bzw. Bericht)
-static bool tell = false;   // am Gerät geändert (Weboberfläche, Taste, Abschaltung) → machsdir auch per HTTP sofort melden
-static uint32_t lastContact = 0;  // millis() des letzten Kontakts zu machsdir (0 = seit dem Start keiner)
+static bool tell = false;   // am Gerät geändert (Weboberfläche, Taste, Abschaltung) → machsdir.io auch per HTTP sofort melden
+static uint32_t lastContact = 0;  // millis() des letzten Kontakts zu machsdir.io (0 = seit dem Start keiner)
 
 static const char* typeName(Type t) { return t == PULSE ? "pulse" : t == PWM ? "pwm" : "relay"; }
 
@@ -160,7 +160,7 @@ static void spec(char* buf, size_t size) {
   }
 }
 
-// Start: alle Ausgänge aus (Relais/Impuls) bzw. 0 % – den letzten Sollwert liefert machsdir gleich nach
+// Start: alle Ausgänge aus (Relais/Impuls) bzw. 0 % – den letzten Sollwert liefert machsdir.io gleich nach
 static void begin() {
   for (int i = 0; i < n; i++) {
     list[i].on = false;
@@ -208,7 +208,7 @@ static void setVal(Act& a, int v) {
 enum Result { IGNORED = 0, APPLIED = 1, OLD = 2, EXPIRED = 3, UNKNOWN = 4 };
 
 /**
- * Befehl von machsdir übernehmen.
+ * Befehl von machsdir.io übernehmen.
  * isNum: Wert ist eine Zahl (num), sonst Wahrheitswert (b). age: Alter in Sekunden (MQTT: 0).
  */
 static Result apply(const char* key, bool isNum, int num, bool b, uint32_t seq, uint32_t age, int ms, uint32_t now) {
@@ -228,11 +228,11 @@ static Result apply(const char* key, bool isNum, int num, bool b, uint32_t seq, 
   } else {
     setOn(*a, isNum ? num != 0 : b, now, ms);
   }
-  dirty = true;  // auch ohne Änderung bestätigen (machsdir wartet auf seq)
+  dirty = true;  // auch ohne Änderung bestätigen (machsdir.io wartet auf seq)
   return APPLIED;
 }
 
-// Am Gerät geschaltet (Weboberfläche): Zähler bleibt, machsdir übernimmt den Zustand aus dem Bericht
+// Am Gerät geschaltet (Weboberfläche): Zähler bleibt, machsdir.io übernimmt den Zustand aus dem Bericht
 static bool local(const char* key, int v, uint32_t now) {
   Act* a = find(key);
   if (!a) return false;
@@ -259,12 +259,12 @@ static void loop(uint32_t now) {
   }
 }
 
-// Kontakt zu machsdir (Bericht mit HTTP 200, Abfrage mit HTTP 200, MQTT verbunden)
+// Kontakt zu machsdir.io (Bericht mit HTTP 200, Abfrage mit HTTP 200, MQTT verbunden)
 static void contact(uint32_t now) { lastContact = now ? now : 1; }
 
 /**
  * Regelmäßig aufrufen: schaltet Relais/Dimmer mit eingestellter Frist in den sicheren Zustand, wenn so lange weder
- * Kontakt zu machsdir bestand noch am Gerät geschaltet wurde. Gibt die Anzahl abgeschalteter Ausgänge zurück.
+ * Kontakt zu machsdir.io bestand noch am Gerät geschaltet wurde. Gibt die Anzahl abgeschalteter Ausgänge zurück.
  */
 static int failsafe(uint32_t now) {
   int c = 0;
@@ -283,7 +283,7 @@ static int failsafe(uint32_t now) {
   return c;
 }
 
-// Zähler für den Bericht: direkt nach dem Start 0 – sonst übernähme machsdir den Ruhezustand „aus“ in den Baustein,
+// Zähler für den Bericht: direkt nach dem Start 0 – sonst übernähme machsdir.io den Ruhezustand „aus“ in den Baustein,
 // bevor das Gerät den letzten Sollwert wiederhergestellt hat
 static uint32_t reportSeq(const Act& a) { return a.fresh ? 0 : a.seq; }
 

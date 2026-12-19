@@ -1,4 +1,4 @@
-machsdir Firmware – Sensor und Funk-Scanner (ESP32-Familie, Heltec V3/V4, Arduino Nano ESP32 / Nesso N1, Raspberry Pi Pico W / Pico 2 W / Pico)
+machsdir.io Firmware – Sensor und Funk-Scanner (ESP32-Familie, Heltec V3/V4, Arduino Nano ESP32 / Nesso N1, Raspberry Pi Pico W / Pico 2 W / Pico)
 ===============================================================================================================================================
 
 Eine Firmware für alles. Die Betriebsart auf der Weboberfläche legt fest, was das Gerät tut:
@@ -8,7 +8,7 @@ Bauanleitungen und Anschlusspläne für jedes Board: https://machsdir.io/build
 
 Einrichten (WLAN-Boards)
 ------------------------
-1. In machsdir unter Schnittstellen eine Schnittstelle „Eigenes Gerät“ anlegen.
+1. In machsdir.io unter Schnittstellen eine Schnittstelle „Eigenes Gerät“ anlegen.
 2. ESP32: „Firmware im Browser installieren“ (Chrome/Edge, USB-Datenkabel), Board wählen.
    Pico W / Pico 2 W: .uf2-Datei laden, BOOTSEL halten, anstecken, Datei auf das Laufwerk ziehen.
 3. Das Gerät öffnet das WLAN „machsdir-XXXX“. Verbinden – die Einrichtungsseite öffnet sich
@@ -24,14 +24,14 @@ Neu in Firmware 1.17.0: Bluetooth mit NimBLE – Einrichtung per Handy und BTHom
   50 KB mehr freier Arbeitsspeicher). Selbst bauen: in der Arduino IDE die Bibliothek „NimBLE-Arduino“ (2.x) installieren.
 - Einrichtung per Handy (Improv über Bluetooth): WLAN-Daten in Chrome (improv-wifi.com) oder Home Assistant eingeben.
   Offen 5 Minuten nach dem Start, solange kein WLAN eingetragen ist – sonst 2 Minuten nach Druck auf die Taste.
-- Messwerte als BTHome senden (aus / offen / verschlüsselt): Home Assistant, Shelly-Gateways und machsdir-Geräte mit
-  Funk-Scanner empfangen sie ohne WLAN. Den Schlüssel zeigt die Weboberfläche (Bereich Bluetooth); nie an machsdir.
+- Messwerte als BTHome senden (aus / offen / verschlüsselt): Home Assistant, Shelly-Gateways und machsdir.io-Geräte mit
+  Funk-Scanner empfangen sie ohne WLAN. Den Schlüssel zeigt die Weboberfläche (Bereich Bluetooth); nie an machsdir.io.
 - Braucht nichts Bluetooth (kein Scanner, kein BTHome, Einrichtung vorbei), schaltet das Gerät es ganz ab.
-- Beides auch in machsdir einstellbar (Geräte & Einstellungen → Bluetooth).
+- Beides auch in machsdir.io einstellbar (Geräte & Einstellungen → Bluetooth).
 
-Neu in Firmware 1.16.0: WLAN und eigenes WLAN aus machsdir einstellen
+Neu in Firmware 1.16.0: WLAN und eigenes WLAN aus machsdir.io einstellen
 --------------------------------------------------------------------
-In machsdir (Schnittstellen → Geräte & Einstellungen) lassen sich jetzt auch einstellen: eigenes WLAN (aus, Insel,
+In machsdir.io (Schnittstellen → Geräte & Einstellungen) lassen sich jetzt auch einstellen: eigenes WLAN (aus, Insel,
 Repeater), dessen Name und Passwort sowie das 2. und 3. WLAN mit Passwort. Passwörter gehen nur verschlüsselt (HTTPS mit
 Zertifikatsprüfung) ans Gerät, werden nie zurückgemeldet und auf dem Server gelöscht, sobald das Gerät sie übernommen hat.
 Das gerade genutzte WLAN lässt sich aus der Ferne nicht ändern (sonst könnte das Gerät die Verbindung verlieren).
@@ -44,7 +44,7 @@ Neu in Firmware 1.15.1: weniger Speicherbedarf
   beim Verbindungsaufbau gut 10 KB); klappt die Prüfung damit nicht, nimmt es ab dann alle eingebauten.
 - Eigenes WLAN startet nur mit genug freiem Speicher (~60 KB) – sonst Hinweis in der Weboberfläche statt Absturz
   (klassischer ESP32 mit Funk-Scanner). Ohne PSRAM (ESP32, C3, C6) höchstens 3 Geräte am Repeater.
-- Board-Infos: freier Arbeitsspeicher und Tiefstwert seit dem Start (machsdir warnt unter 20 KB).
+- Board-Infos: freier Arbeitsspeicher und Tiefstwert seit dem Start (machsdir.io warnt unter 20 KB).
 
 Neu in Firmware 1.15.0: Eigenes WLAN (Insel-Hotspot und Repeater)
 -----------------------------------------------------------------
@@ -56,14 +56,14 @@ Weboberfläche → „Eigenes WLAN (Hotspot)“:
   dem Kanal des Routers, braucht Dauerstrom. Auf den anderen Geräten dieses WLAN als 2. oder 3. WLAN eintragen.
   Achtung: Geräte im Repeater-WLAN sind im Heimnetz wie im normalen WLAN – Passwort nur für eigene Geräte.
 - Boards, die eine Betriebsart nicht können, zeigen sie als „auf diesem Board nicht verfügbar“.
-- machsdir zeigt am Repeater, welche Geräte darüber hängen, und am Gerät „Verbunden über Repeater …“.
+- machsdir.io zeigt am Repeater, welche Geräte darüber hängen, und am Gerät „Verbunden über Repeater …“.
 
 Neu in Firmware 1.14.0: Zertifikat immer prüfen
 -----------------------------------------------
 Das Gerät prüft das Zertifikat des Servers jetzt immer, auch im eigenen WLAN (vorher nur in offenen WLANs). So kann
 niemand im Netz den Geräteschlüssel mitlesen oder mit gefälschten Antworten Aktoren schalten. Eingebaut sind die
 Wurzeln von Let's Encrypt, DigiCert, Google, Sectigo und Amazon (machsdir.io und die meisten Server/Broker).
-Eigener Server oder MQTT-Broker mit anderem Zertifikat: Weboberfläche → machsdir → Sicherheit (HTTPS) → eigenes
+Eigener Server oder MQTT-Broker mit anderem Zertifikat: Weboberfläche → machsdir.io → Sicherheit (HTTPS) → eigenes
 Wurzelzertifikat (PEM) eintragen. Ausschalten geht nur dort oder über USB ({"tlsoff":true}), nie aus der Ferne.
 Nach dem Verbinden wartet das Gerät bis zu 60 s auf die Uhrzeit (NTP) und puffert so lange die Messungen.
 Fehler zeigt die Weboberfläche („TLS: …“). Board-Infos: Neustart über USB wird als solcher angezeigt.
@@ -72,22 +72,22 @@ Neu in Firmware 1.13.0
 ----------------------
 Board-Infos: Die Weboberfläche zeigt im Abschnitt „Board“ Chip, Takt, Speicher, den Grund des letzten Neustarts und
 welche Schnittstellen es gibt (WLAN, Bluetooth, Thread/Zigbee, USB, LAN, LoRa) – grün = genutzt, grau = vorhanden.
-machsdir bekommt sie beim ersten Bericht und alle 6 Stunden (ohne MAC-Adresse).
+machsdir.io bekommt sie beim ersten Bericht und alle 6 Stunden (ohne MAC-Adresse).
 
 Neu in Firmware 1.12.3
 ----------------------
-Einstellungen aus machsdir für Funk-Sender: Der Empfänger wiederholt sie nach jedem Rahmen des Senders, bis dieser sie
+Einstellungen aus machsdir.io für Funk-Sender: Der Empfänger wiederholt sie nach jedem Rahmen des Senders, bis dieser sie
 bestätigt (Empfänger UND Sender aktualisieren).
 
 Neu in Firmware 1.12.2
 ----------------------
-Am Gerät geschaltet: Zustand geht auch mit MQTT sofort an machsdir (~2 s). Mit dem Broker von machsdir fragt das Gerät
-zusätzlich jede Minute per HTTP nach – Befehle kommen auch an, wenn machsdir den Broker gerade nicht erreicht.
+Am Gerät geschaltet: Zustand geht auch mit MQTT sofort an machsdir.io (~2 s). Mit dem Broker von machsdir.io fragt das Gerät
+zusätzlich jede Minute per HTTP nach – Befehle kommen auch an, wenn machsdir.io den Broker gerade nicht erreicht.
 
 Neu in Firmware 1.12.1
 ----------------------
 Schaltbefehle per MQTT kommen auch während langsamer Messungen sofort an. Mit eigenem MQTT-Broker holt das Gerät
-Befehle aus machsdir weiterhin alle 10 s ab. Funk-Sender melden ihre Firmware-Version (Update-Hinweis in machsdir).
+Befehle aus machsdir.io weiterhin alle 10 s ab. Funk-Sender melden ihre Firmware-Version (Update-Hinweis in machsdir.io).
 Raspberry Pi Pico baut wieder.
 
 Neu in Firmware 1.12.0: LoRaWAN (Heltec V3/V4)
@@ -96,13 +96,13 @@ Weboberfläche → „LoRaWAN“. Betriebsart „Nur LoRaWAN“ (WLAN nur zur Ei
 oder „WLAN mit Ersatzweg“ (Messwerte über LoRaWAN, wenn das WLAN ausfällt). Region wählen, AppKey erzeugen,
 DevEUI/JoinEUI/AppKey in TTN oder ChirpStack eintragen (LoRaWAN 1.0.4, OTAA), „Jetzt anmelden“.
 Ports: 11 Messwerte, 12 Status, 13 Befehle (Intervall, Ausgänge, Status, Senden, Neustart).
-Ohne machsdir: Formatter public/downloads/fw/lorawan-formatter.js in TTN/ChirpStack einfügen.
-Mit machsdir: TTN- bzw. ChirpStack-Schnittstelle anlegen – die Werte landen beim selben Gerät wie über WLAN.
+Ohne machsdir.io: Formatter public/downloads/fw/lorawan-formatter.js in TTN/ChirpStack einfügen.
+Mit machsdir.io: TTN- bzw. ChirpStack-Schnittstelle anlegen – die Werte landen beim selben Gerät wie über WLAN.
 Die LoRa-Funkstrecke ist bei eingeschaltetem LoRaWAN aus (ein Funkmodul). Sendezeit-Grenze (30 s/Tag) wird eingehalten.
 
 Neu in Firmware 1.11.5
 ----------------------
-- Update-Hinweis in der Weboberfläche: „Firmware x.y.z ist verfügbar“ mit Knopf „In machsdir aktualisieren“
+- Update-Hinweis in der Weboberfläche: „Firmware x.y.z ist verfügbar“ mit Knopf „In machsdir.io aktualisieren“
   (öffnet die Installationsseite mit vorausgewähltem Board und Betriebsart; Aktualisieren per USB, Einstellungen bleiben).
 
 Neu in Firmware 1.11.4
@@ -112,8 +112,8 @@ Neu in Firmware 1.11.4
   unbekannte IDs werden angezeigt. Die Weboberfläche nennt Chip, Adresse und ID-Bytes.
 - I²C-Suche bewertet jede Adresse (aktiv, Modul aus → Knopf „einschalten“, Chip nicht erkannt, unbekannter Sensor)
   und sucht auf Wunsch auch ohne eingeschaltetes I²C-Modul.
-- Meldet den I²C-Bus beim ersten Bericht und alle 6 Stunden an machsdir (nur WLAN, nur mit I²C-Modul):
-  machsdir zeigt unter Schnittstellen → Gerät unbekannte und ungenutzte Sensoren.
+- Meldet den I²C-Bus beim ersten Bericht und alle 6 Stunden an machsdir.io (nur WLAN, nur mit I²C-Modul):
+  machsdir.io zeigt unter Schnittstellen → Gerät unbekannte und ungenutzte Sensoren.
 
 Neu in Firmware 1.11.3
 ----------------------
@@ -128,12 +128,12 @@ Neu in Firmware 1.11.2
 
 Neu in Firmware 1.11.1
 ----------------------
-- Funk-Region lässt sich auch in machsdir unter Schnittstellen → Gerät einstellen (nur über WLAN).
+- Funk-Region lässt sich auch in machsdir.io unter Schnittstellen → Gerät einstellen (nur über WLAN).
 - Hinweis zum offenen Geräte-WLAN klarer; Region ohne zusätzliches Bestätigungs-Häkchen (Hinweis bleibt).
 
 Neu in Firmware 1.11.0
 ----------------------
-- Einrichtungs-Assistent beim ersten Aufruf der Weboberfläche: Geräte-WLAN absichern, WLAN, machsdir, Module und Funk.
+- Einrichtungs-Assistent beim ersten Aufruf der Weboberfläche: Geräte-WLAN absichern, WLAN, machsdir.io, Module und Funk.
   Das Geräte-WLAN machsdir-XXXX bekommt dabei automatisch ein Passwort (Vorschlag oder eigenes, auch bei „Überspringen“).
   Bitte notieren – vergessen: Werkseinstellungen (Taste 6 s halten). Bestehende Geräte mit offenem Geräte-WLAN sehen
   einen Hinweis mit „Mit Passwort absichern“.
@@ -150,7 +150,7 @@ Ausgänge sicher betreiben (ab Firmware 1.10.0)
 ---------------------------------------------
 Steuern ist experimentell und nicht für sicherheitskritische Anwendungen gedacht (siehe HINWEISE.txt).
 Neu: Abschalten bei Verbindungsverlust. In der Weboberfläche unter „Ausgänge einrichten“ je Relais/Dimmer eine
-Minutenzahl eintragen. Hat das Gerät so lange keinen Kontakt zu machsdir und wurde auch nicht am Gerät geschaltet,
+Minutenzahl eintragen. Hat das Gerät so lange keinen Kontakt zu machsdir.io und wurde auch nicht am Gerät geschaltet,
 geht der Ausgang aus – und bleibt aus, bis ein neuer Befehl kommt. In der Einstellung „acts“: name:art:pin:umgekehrt:0:Minuten.
 Schalten geht auch ohne Cloud: Weboberfläche im eigenen Netz oder eigener MQTT-Broker (host:port).
 
@@ -158,7 +158,7 @@ Noch einfacher: mit Einrichtungscode (ab Firmware 1.9.0)
 ---------------------------------------------------------
 Statt den Schlüssel einzutragen: Ein Gerät ohne Schlüssel holt sich, sobald es im Internet ist, einen kurzen Code
 (z. B. K7Q-4MD) und zeigt ihn an – Heltec auf dem Display, alle anderen auf ihrer Weboberfläche und im seriellen
-Monitor. Den Code in machsdir unter Geräte → Gerät hinzufügen → „Gerät mit Code übernehmen“ eingeben, Schnittstelle
+Monitor. Den Code in machsdir.io unter Geräte → Gerät hinzufügen → „Gerät mit Code übernehmen“ eingeben, Schnittstelle
 wählen (oder neu anlegen lassen). Das Gerät holt sich den Schlüssel selbst und startet neu.
 Der Code gilt 15 Minuten und nur einmal; danach zeigt das Gerät automatisch einen neuen.
 Praktisch für LAN-Boards (Olimex ESP32-POE-ISO, WT32-ETH01): Kabel rein, Code ablesen, fertig.
@@ -181,7 +181,7 @@ ESP32-C5, Olimex ESP32-POE-ISO, GPS (Heltec V4)
 - WT32-ETH01 (Build mit -DMD_WT32): Ethernet wie beim POE-ISO, Takt vom Oszillator an GPIO 0 – GPIO 0 nie beschalten.
 - GPS-Empfänger (Modul „GPS“): NMEA mit 9600 Baud an RX/TX. Heltec V4 mit GNSS-Modul (L76K) an der Buchse:
   Pins und Strom stellt die Firmware selbst ein (GPIO 34 Strom, 39/38 Daten); I²C wandert dann auf GPIO 47/48.
-  machsdir legt beim ersten Fix eine „Geräte-Ortung“ an – sie erscheint auf der Karte.
+  machsdir.io legt beim ersten Fix eine „Geräte-Ortung“ an – sie erscheint auf der Karte.
 
 Pico ohne W
 -----------
@@ -191,7 +191,7 @@ Module über „Über USB einrichten“ einstellen.
 
 Weboberfläche im Heimnetz nicht erreichbar?
 -------------------------------------------
-- Adresse: Die IP steht oben auf dem Display (Heltec), in der USB-Ausgabe („WLAN verbunden: http://…“), in machsdir beim
+- Adresse: Die IP steht oben auf dem Display (Heltec), in der USB-Ausgabe („WLAN verbunden: http://…“), in machsdir.io beim
   Gerät (Konto → Geräte → Sensoren & Verbindungen) und in der Geräteliste des Routers. Die IP ist sicherer als „machsdir-xxxx.local“ –
   Android und manche Windows-Rechner kennen .local-Namen nicht.
 - Handy/PC muss im SELBEN WLAN sein, nicht im Gäste-WLAN (dort trennt der Router die Geräte voneinander, „Client-Isolation“).
@@ -200,7 +200,7 @@ Weboberfläche im Heimnetz nicht erreichbar?
 LoRa-Funkstrecke (nur Heltec V3/V4)
 -----------------------------------
 Zwei oder mehr Heltec-Boards verbinden sich direkt per LoRa – ohne LoRaWAN-Netz. Anleitung: https://machsdir.io/build/lora
-- Rollen: Sender (misst, funkt), Empfänger (gibt die Werte per WLAN an machsdir), Repeater (wiederholt, bis 3 Sprünge).
+- Rollen: Sender (misst, funkt), Empfänger (gibt die Werte per WLAN an machsdir.io), Repeater (wiederholt, bis 3 Sprünge).
 - Weboberfläche → „Funkstrecke (LoRa)“ → Einstellungen Funk: Rolle und REGION wählen. Ohne Region sendet das Board nicht.
   Frequenz, Bandbreite, Höchstleistung (abhängig vom Antennengewinn) und Sendezeit pro Stunde hält die Firmware je Region ein
   (EU868/UK868: 869,525 MHz, max. 500 mW ERP, 10 %; US915/CA915/AU915: 500 kHz; IN865).
@@ -228,8 +228,8 @@ HC-SR04 an 5 V: 1 kΩ in ECHO, 2 kΩ von ECHO-Pin nach GND.
 Ausgänge (Aktoren, ab 1.5)
 --------------------------
 Geräteseite → „Ausgänge einrichten“: Relais (an/aus), Impuls (z. B. Garagentor) oder Dimmer/PWM (0–100 %), je mit Pin.
-„umgekehrt“ für Relaisplatinen, die bei LOW schalten. In machsdir erscheint je Ausgang ein Baustein zum Schalten.
-Befehle kommen per MQTT sofort (Broker von machsdir, Einstellung „mqtt“: auto / off / host:port) oder per HTTP alle 10 s.
+„umgekehrt“ für Relaisplatinen, die bei LOW schalten. In machsdir.io erscheint je Ausgang ein Baustein zum Schalten.
+Befehle kommen per MQTT sofort (Broker von machsdir.io, Einstellung „mqtt“: auto / off / host:port) oder per HTTP alle 10 s.
 Achtung bei Netzspannung: nur fertige, zugelassene Relaismodule verwenden; Arbeiten an 230 V nur durch Elektrofachkräfte.
 
 Update ohne neu einzurichten (ab 1.7)
@@ -239,7 +239,7 @@ Ab 1.7 meldet sich die Firmware per Improv Serial; das Installationsfenster biet
 Neu einrichten: im Fenster „Gerät löschen“ anhaken (oder PRG/BOOT 6 s halten = Werkseinstellungen).
 Bluetooth-Scanner: Haken „Bluetooth-Geräte in der Nähe melden“ (ersetzt die frühere „Betriebsart“).
 
-Einstellungen aus machsdir (ab 1.6)
+Einstellungen aus machsdir.io (ab 1.6)
 -----------------------------------
 Schnittstellen → Selbstbau → „Geräte & Einstellungen“: Name, Sendeintervall, Display, Funk-Rolle und -Leistung,
 offene WLANs, Ausgänge, MQTT. Das Gerät übernimmt Änderungen mit dem nächsten Bericht (bei Bedarf mit Neustart).
@@ -253,7 +253,7 @@ Weg ins Internet (ab 1.6)
 1. Bis zu drei WLANs (Geräteseite → WLAN → „Weitere WLANs & Ausweichwege“), der Reihe nach.
 2. Offene WLANs (z. B. Freifunk), wenn erlaubt – dort mit Zertifikatsprüfung (common/roots.h, Let's Encrypt).
 3. Heltec mit Funk-Rolle „Automatisch“: mit WLAN gibt das Gerät Funkwerte anderer weiter, ohne WLAN funkt es seine
-   eigenen Werte an ein gekoppeltes Gerät mit Internet. Die Werte landen in machsdir beim selben Gerät.
+   eigenen Werte an ein gekoppeltes Gerät mit Internet. Die Werte landen in machsdir.io beim selben Gerät.
 4. Klappt nichts: bis zu 48 Messungen puffern und später mit Zeitstempel nachsenden (Uhrzeit per NTP).
 
 Selbst kompilieren

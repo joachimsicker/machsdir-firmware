@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 // „Sucht sich selbst einen Weg ins Internet“ – Logik ohne Arduino-Abhängigkeit (Test auf dem PC: tests/firmware/net_test.cpp):
 //   route  Reihenfolge der WLANs: gespeicherte (bis zu 3) → offenes WLAN (wenn erlaubt) → wieder von vorn;
-//          offene Netze, über die machsdir nicht erreichbar war (Anmeldeseite, kein Internet), eine Stunde meiden
+//          offene Netze, über die machsdir.io nicht erreichbar war (Anmeldeseite, kein Internet), eine Stunde meiden
 //   buf    Messungen puffern, solange kein Weg da ist, und später mit Zeitstempel nachsenden (höchstens 48)
 //   disp   Display-Modus: immer an / aus nach x Sekunden / nur bei Ereignis
 // Gemeinsame Datei: tools/firmware/common → mit tools/dev/sync-firmware.sh in die Sketches kopieren.

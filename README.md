@@ -1,11 +1,11 @@
-# machsdir Firmware
+# machsdir.io Firmware
 
 Offene Firmware für selbst gebaute Geräte, die Messwerte an [machsdir.io](https://machsdir.io) senden und Ausgänge schalten –
 ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Board-Familie, eingerichtet über eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
-(TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.
+(TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.4** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.5** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,13 +17,14 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
-- [Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir trotzdem sofort](#neu-in-1184--eigener-broker-befehle-aus-machsdir-trotzdem-sofort)
+- [Neu in 1.18.5 – Name überall „machsdir.io“](#neu-in-1185--name-überall-machsdirio)
+- [Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir.io trotzdem sofort](#neu-in-1184--eigener-broker-befehle-aus-machsdir-trotzdem-sofort)
 - [Neu in 1.18.3 – Schaltbefehle sofort: MQTT in eigener Aufgabe](#neu-in-1183--schaltbefehle-sofort-mqtt-in-eigener-aufgabe)
 - [Neu in 1.18.2 – Helligkeit: unplausible Werte von APDS-9960-Nachbauten verwerfen](#neu-in-1182--helligkeit-unplausible-werte-von-apds-9960-nachbauten-verwerfen)
 - [Neu in 1.18.1 – Funkstrecke: Spreizfaktor beim Koppeln angleichen](#neu-in-1181--funkstrecke-spreizfaktor-beim-koppeln-angleichen)
 - [Neu in 1.18.0 – Weboberfläche mit Reitern und Home Assistant](#neu-in-1180--weboberfläche-mit-reitern-und-home-assistant)
 - [Neu in 1.17.0 – Bluetooth mit NimBLE: Einrichtung per Handy und BTHome](#neu-in-1170--bluetooth-mit-nimble-einrichtung-per-handy-und-bthome)
-- [Neu in 1.16.0 – WLAN und eigenes WLAN aus machsdir](#neu-in-1160--wlan-und-eigenes-wlan-aus-machsdir)
+- [Neu in 1.16.0 – WLAN und eigenes WLAN aus machsdir.io](#neu-in-1160--wlan-und-eigenes-wlan-aus-machsdir)
 - [Neu in 1.15.1 – weniger Speicherbedarf](#neu-in-1151--weniger-speicherbedarf)
 - [Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater](#neu-in-1150--eigenes-wlan-insel-hotspot-und-repeater)
 - [Neu in 1.14.0 – Zertifikat immer prüfen](#neu-in-1140--zertifikat-immer-prüfen)
@@ -54,7 +55,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.4 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.5 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -67,13 +68,13 @@ Details je Board stehen in der `LIESMICH.txt` des jeweiligen Sketch-Ordners.
 
 ## Schnell starten
 
-1. In machsdir unter **Schnittstellen** eine Schnittstelle „Eigenes Gerät“ anlegen.
+1. In machsdir.io unter **Schnittstellen** eine Schnittstelle „Eigenes Gerät“ anlegen.
 2. Firmware installieren:
    - **ESP32:** auf [machsdir.io/build](https://machsdir.io/build) „Im Browser installieren“ (Chrome/Edge, USB-Datenkabel).
    - **Pico W / Pico 2 W:** `.uf2`-Datei laden, BOOTSEL halten, anstecken, Datei auf das Laufwerk ziehen.
 3. Das Gerät öffnet das WLAN **`machsdir-XXXX`** – verbinden, Heim-WLAN wählen (sonst `http://192.168.4.1`).
 4. Das Gerät zeigt einen **Einrichtungscode** (z. B. `K7Q-4MD`) auf dem Display, der Weboberfläche oder im seriellen
-   Monitor (115200 Baud). In machsdir unter **Geräte → Gerät hinzufügen → „Gerät mit Code übernehmen“** eingeben.
+   Monitor (115200 Baud). In machsdir.io unter **Geräte → Gerät hinzufügen → „Gerät mit Code übernehmen“** eingeben.
    Alternativ den Geräteschlüssel (`mdk_…`) in der Weboberfläche eintragen.
 5. In der Weboberfläche (`http://machsdir-xxxx.local` oder IP-Adresse) Module anhaken, Pins prüfen, speichern.
 
@@ -83,20 +84,28 @@ ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
 
-## Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir trotzdem sofort
+## Neu in 1.18.5 – Name überall „machsdir.io“
 
-- Wer einen **eigenen Broker** eingetragen hat (z. B. für Home Assistant), bekam Befehle aus machsdir (Dashboard,
-  Regeln, Baustein) bisher nur über die HTTP-Abfrage alle 10 s – machsdir schickt seine Befehle an den eigenen Broker
-  von machsdir, nicht an deinen. Jetzt hält das Gerät (ESP32) zusätzlich eine Verbindung zum Broker von machsdir,
-  nur für Befehle (`…/set`) und Zustände (`…/state`). Ergebnis: Schalten aus machsdir in Bruchteilen einer Sekunde,
-  machsdir sieht die Bestätigung sofort; Home Assistant läuft unverändert über deinen Broker.
-- Weboberfläche (Aktoren): „· Befehle aus machsdir sofort (Broker von machsdir)“, wenn die zweite Verbindung steht.
-- Ist der eigene Broker derselbe wie der von machsdir, bleibt es bei einer Verbindung. ESP8266/Pico: unverändert.
+- Weboberfläche, USB-Meldungen und Display nennen die Plattform jetzt „machsdir.io“ (z. B. „Code in machsdir.io:“,
+  Reiter „machsdir.io & Smart Home“, Titel „machsdir.io Firmware (…)“).
+- Nur Texte – keine Änderung an Funk, MQTT, Einstellungen oder Speicher. Technische Namen bleiben gleich:
+  Geräte-WLAN/Hostname `machsdir-XXXX`, Ordner `machsdir-node`, Header `x-machsdir-secret`, Home-Assistant-Kennungen.
+- Web-Installer: Manifeste heißen „machsdir.io Firmware (…)“.
+
+## Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir.io trotzdem sofort
+
+- Wer einen **eigenen Broker** eingetragen hat (z. B. für Home Assistant), bekam Befehle aus machsdir.io (Dashboard,
+  Regeln, Baustein) bisher nur über die HTTP-Abfrage alle 10 s – machsdir.io schickt seine Befehle an den eigenen Broker
+  von machsdir.io, nicht an deinen. Jetzt hält das Gerät (ESP32) zusätzlich eine Verbindung zum Broker von machsdir.io,
+  nur für Befehle (`…/set`) und Zustände (`…/state`). Ergebnis: Schalten aus machsdir.io in Bruchteilen einer Sekunde,
+  machsdir.io sieht die Bestätigung sofort; Home Assistant läuft unverändert über deinen Broker.
+- Weboberfläche (Aktoren): „· Befehle aus machsdir.io sofort (Broker von machsdir.io)“, wenn die zweite Verbindung steht.
+- Ist der eigene Broker derselbe wie der von machsdir.io, bleibt es bei einer Verbindung. ESP8266/Pico: unverändert.
 
 ## Neu in 1.18.3 – Schaltbefehle sofort: MQTT in eigener Aufgabe
 
 - **ESP32 (alle Varianten):** MQTT läuft in einer eigenen Aufgabe. Bisher wurde der Broker nur in der Hauptschleife
-  bedient – während eines HTTPS-Berichts an machsdir (TLS-Aufbau 1–3 s, Zeitgrenze 8 s), der WLAN-Suche des
+  bedient – während eines HTTPS-Berichts an machsdir.io (TLS-Aufbau 1–3 s, Zeitgrenze 8 s), der WLAN-Suche des
   Funk-Scanners oder Messpausen kamen Schaltbefehle erst danach an (bis zu ~8 s). Jetzt schaltet das Gerät in der
   Regel innerhalb von ~100 ms, auch mit eigenem Broker und Home Assistant.
 - Umsetzung: Die Hauptschleife hält eine Sperre und gibt sie nur bei langen Wartezeiten frei (HTTP-Bericht,
@@ -109,7 +118,7 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - APDS-9960: Werte nur noch lesen, wenn der Chip eine fertige Messung meldet (Status-Bit AVALID).
 - Liegt ein Farbkanal über dem physikalisch möglichen Höchstwert (1025 × 37 = 37925 bei 103 ms Messzeit), wird die
   Messung verworfen statt gemeldet – Nachbauten mit anderer Registerbelegung (z. B. ID 0x93) lieferten sonst
-  gleichbleibend um 20.000 lx. Die Rohwerte stehen als Hinweis in der I²C-Suche und im Bericht an machsdir.
+  gleichbleibend um 20.000 lx. Die Rohwerte stehen als Hinweis in der I²C-Suche und im Bericht an machsdir.io.
 - Raspberry Pi Pico (ohne WLAN) baut wieder (ha.h außerhalb des WLAN-Blocks, MD_MQTT-Vorgabe).
 
 ## Neu in 1.18.1 – Funkstrecke: Spreizfaktor beim Koppeln angleichen
@@ -119,23 +128,23 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
   auf SF9; das beitretende Gerät übernimmt dabei den Spreizfaktor des Netzes und speichert ihn. Danach funken beide
   wieder auf dem Spreizfaktor des Netzes. Die Region muss weiter auf allen Geräten gleich eingestellt sein (Funkrecht).
 - **Hinweis in der Weboberfläche** neben „Reichweite (Spreizfaktor)“ und im Einrichtungs-Assistenten.
-- **machsdir warnt:** Das Gerät meldet seinen Spreizfaktor (`cfg.lsf`); haben Geräte einer Schnittstelle unterschiedliche
-  Spreizfaktoren oder Regionen, zeigt machsdir das auf der Geräteseite an.
+- **machsdir.io warnt:** Das Gerät meldet seinen Spreizfaktor (`cfg.lsf`); haben Geräte einer Schnittstelle unterschiedliche
+  Spreizfaktoren oder Regionen, zeigt machsdir.io das auf der Geräteseite an.
 - Kompatibel: Die Antwort der Kopplung trägt den Spreizfaktor als zusätzliches Byte – ältere Geräte ignorieren es.
 
 ## Neu in 1.18.0 – Weboberfläche mit Reitern und Home Assistant
 
 - **Aufgeräumte Weboberfläche:** fünf Reiter statt einer langen Seite – *Übersicht* (Messwerte, Schalten),
   *Sensoren & Ausgänge*, *Verbindungen* (WLAN, eigenes WLAN, Bluetooth, LoRa, LoRaWAN – aufklappbar, mit Status),
-  *machsdir & Smart Home* (machsdir, MQTT & Home Assistant, Funk-Scanner) und *Gerät* (Display, Passwörter,
+  *machsdir.io & Smart Home* (machsdir.io, MQTT & Home Assistant, Funk-Scanner) und *Gerät* (Display, Passwörter,
   HTTPS-Prüfung, Board-Infos). Speichern-Leiste immer unten; auf dem Handy lassen sich die Reiter wischen.
 - **„Was dieses Board kann“:** In der Übersicht eine Kachel je Funktion – *genutzt*, *verfügbar, aus* oder
   *auf diesem Board nicht verfügbar* (z. B. LoRa auf einem ESP32-C3). Ein Tipp auf die Kachel öffnet die Einstellung.
-- **Home Assistant (MQTT Discovery):** Mit eigenem Broker (Reiter *machsdir & Smart Home* → MQTT-Broker `host:port`,
+- **Home Assistant (MQTT Discovery):** Mit eigenem Broker (Reiter *machsdir.io & Smart Home* → MQTT-Broker `host:port`,
   z. B. Mosquitto in Home Assistant) und „Bei Home Assistant anmelden“ erscheint das Gerät von selbst in Home Assistant:
   Messwerte als Sensoren mit Einheit (Temperatur, Feuchte, CO₂, Strom …), Bewegung/Tür als Binärsensor, Relais als
   Schalter, Impuls als Taster, Dimmer als Schieberegler (0–100 %). Benutzer und Passwort für den Broker lassen sich
-  eintragen (das Passwort bleibt auf dem Gerät). Ausschalten meldet die Einträge wieder ab. Auch in machsdir einstellbar.
+  eintragen (das Passwort bleibt auf dem Gerät). Ausschalten meldet die Einträge wieder ab. Auch in machsdir.io einstellbar.
   Themen: `md/<token|local>/<gerät>/values`, `…/<ausgang>/ha` (Befehle), `…/<ausgang>/ha_state`, `…/status`.
 
 ## Neu in 1.17.0 – Bluetooth mit NimBLE: Einrichtung per Handy und BTHome
@@ -147,24 +156,24 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
   oder in Home Assistant eingeben. Offen 5 Minuten nach dem Start, solange kein WLAN eingetragen ist, sonst 2 Minuten
   nach Druck auf die Taste – niemand in Reichweite kann das Gerät heimlich umkonfigurieren.
 - **Messwerte als BTHome v2** (aus / offen / verschlüsselt mit AES-CCM): Home Assistant, Shelly-Gateways und
-  machsdir-Geräte mit Funk-Scanner empfangen Temperatur, Feuchte, Druck, Licht, CO₂, Bewegung, Kontakt … ohne WLAN und
+  machsdir.io-Geräte mit Funk-Scanner empfangen Temperatur, Feuchte, Druck, Licht, CO₂, Bewegung, Kontakt … ohne WLAN und
   ohne Kopplung. Den Schlüssel erzeugt das Gerät; er steht nur in der Weboberfläche (Bereich „Bluetooth“).
 - **Bluetooth aus, wenn unbenutzt:** kein Scanner, kein BTHome, Einrichtung vorbei → Stack wird freigegeben.
-- Beides auch in machsdir einstellbar (Geräte & Einstellungen → Bluetooth); Boards ohne Bluetooth zeigen
+- Beides auch in machsdir.io einstellbar (Geräte & Einstellungen → Bluetooth); Boards ohne Bluetooth zeigen
   „nicht verfügbar“. Funk-Scanner nutzt ebenfalls NimBLE.
 
-## Neu in 1.16.0 – WLAN und eigenes WLAN aus machsdir
+## Neu in 1.16.0 – WLAN und eigenes WLAN aus machsdir.io
 
-In machsdir (Schnittstellen → Geräte & Einstellungen) lassen sich jetzt auch einstellen:
+In machsdir.io (Schnittstellen → Geräte & Einstellungen) lassen sich jetzt auch einstellen:
 
 - **Eigenes WLAN:** Betriebsart (aus, Insel-Hotspot, Repeater), Name und Passwort. Kann das Board keinen Repeater,
   ist die Option gesperrt („auf diesem Board nicht verfügbar“).
 - **2. und 3. WLAN** mit Passwort. Das gerade genutzte WLAN lässt sich aus der Ferne nicht ändern – sonst könnte das
   Gerät die Verbindung verlieren. Feld leeren = WLAN entfernen.
 - **Passwörter nur schreiben:** Sie gehen nur über HTTPS mit Zertifikatsprüfung ans Gerät, werden nie zurückgemeldet
-  und von machsdir gelöscht, sobald das Gerät sie übernommen hat. Nie über die LoRa-Funkstrecke.
+  und von machsdir.io gelöscht, sobald das Gerät sie übernommen hat. Nie über die LoRa-Funkstrecke.
 - **Nur am Gerät:** Geräteschlüssel, Server, Haupt-WLAN, Zertifikatsprüfung und die Passwörter von Weboberfläche und
-  Einrichtungs-WLAN – damit niemand über ein fremdes machsdir-Konto das Gerät übernehmen kann.
+  Einrichtungs-WLAN – damit niemand über ein fremdes machsdir.io-Konto das Gerät übernehmen kann.
 
 ## Neu in 1.15.1 – weniger Speicherbedarf
 
@@ -174,7 +183,7 @@ Klassischer ESP32 mit Funk-Scanner (Bluetooth) stürzte nach dem Verbinden ab �
   gut 10 KB). Klappt die Prüfung damit nicht, nimmt es ab dann alle eingebauten.
 - Eigenes WLAN (Insel/Repeater) startet nur mit genug freiem Speicher (~60 KB) – sonst Hinweis in der Weboberfläche
   statt Absturz. Ohne PSRAM (ESP32, C3, C6) höchstens 3 Geräte am Repeater.
-- Board-Infos: freier Arbeitsspeicher und Tiefstwert seit dem Start; machsdir warnt unter 20 KB.
+- Board-Infos: freier Arbeitsspeicher und Tiefstwert seit dem Start; machsdir.io warnt unter 20 KB.
 
 ## Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater
 
@@ -190,7 +199,7 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
   Repeater-WLAN als 2. oder 3. WLAN eintragen. Nur ESP32-Familie (ESP-IDF ≥ 5.1 mit NAPT).
   Hinweis: Geräte im Repeater-WLAN sind im Heimnetz wie im normalen WLAN – Passwort nur für eigene Geräte.
 - Kann ein Board eine Betriebsart nicht, steht sie als „auf diesem Board nicht verfügbar“ in der Auswahl.
-- machsdir zeigt am Repeater, welche Geräte darüber verbunden sind, und am Gerät „Verbunden über Repeater …“
+- machsdir.io zeigt am Repeater, welche Geräte darüber verbunden sind, und am Gerät „Verbunden über Repeater …“
   (Geräte fragen dazu `http://192.168.4.1/api/hsid` – nur der Gerätename).
 
 ## Neu in 1.14.0 – Zertifikat immer prüfen
@@ -200,12 +209,12 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
   schalten. Gilt für Berichte, Aktoren-Abfrage, Einrichtungscode und MQTT.
 - **Eingebaute Wurzelzertifikate** (`common/roots.h`): Let's Encrypt ISRG X1/X2, DigiCert G2/G3, Google Trust Services
   R1/R4, Sectigo USERTrust RSA/ECC, Amazon Root CA 1 – passt für machsdir.io und die meisten eigenen Server und Broker.
-- **Eigener Server/Broker mit anderem Zertifikat** (z. B. selbst signiert): Weboberfläche → machsdir → Sicherheit (HTTPS)
+- **Eigener Server/Broker mit anderem Zertifikat** (z. B. selbst signiert): Weboberfläche → machsdir.io → Sicherheit (HTTPS)
   → eigenes Wurzelzertifikat (PEM) eintragen; gilt zusätzlich zu den eingebauten. Prüfung ausschalten geht nur dort oder
   über USB (`{"tlsoff":true}`), **nie aus der Ferne**; in offenen WLANs wird immer geprüft.
 - **Uhrzeit:** Nach dem Verbinden wartet das Gerät bis zu 60 s auf NTP und puffert so lange die Messungen.
 - **Fehler sichtbar:** Die Weboberfläche zeigt den TLS-Fehler (z. B. `TLS: X509 - Certificate verification failed`).
-  machsdir zeigt in den Board-Infos, ob geprüft wird, und warnt bei „aus“.
+  machsdir.io zeigt in den Board-Infos, ob geprüft wird, und warnt bei „aus“.
 - **machsdir-esp8266 1.3:** prüft mit Let's Encrypt (wenig Speicher) und holt die Uhrzeit per NTP.
   Mobilfunk (T-SIM7080G): TLS läuft im Modem, dort noch ohne Prüfung. LAN-Boards und UNO R4 WiFi prüften schon.
 - Board-Infos: Neustart über USB (z. B. nach dem Flashen) wird als solcher angezeigt.
@@ -218,15 +227,15 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
 - **Schnittstellen:** WLAN 2,4 GHz, WLAN 6, WLAN 5 GHz (C5), Bluetooth LE, Bluetooth Classic (ESP32), Thread/Zigbee
   (802.15.4: C6, H2, C5, nRF52840), USB (direkt am Chip oder über Wandler-Chip), LAN, LoRa/LoRaWAN, LTE-M/NB-IoT.
   Grün = nutzt die Firmware, grau = vorhanden, aber nicht genutzt.
-- **An machsdir:** beim ersten Bericht nach dem Start und danach alle 6 Stunden (Feld `"hw"`, ohne MAC-Adresse).
-  machsdir zeigt die Infos unter Schnittstellen → Geräte & Einstellungen. Über die LoRa-Funkstrecke wird nichts
+- **An machsdir.io:** beim ersten Bericht nach dem Start und danach alle 6 Stunden (Feld `"hw"`, ohne MAC-Adresse).
+  machsdir.io zeigt die Infos unter Schnittstellen → Geräte & Einstellungen. Über die LoRa-Funkstrecke wird nichts
   zusätzlich gesendet.
 - Gemeinsame Datei `common/hwinfo.h` (ESP32-Familie, ESP8266, RP2040/RP2350, nRF52, Renesas RA4M1, STM32).
   machsdir-stm32: alle Varianten außer der Blue Pill (Flash voll).
 
 ## Neu in 1.12.3
 
-- **Einstellungen für Funk-Sender kommen zuverlässig an:** Der Empfänger merkt sich Änderungen aus machsdir und schickt
+- **Einstellungen für Funk-Sender kommen zuverlässig an:** Der Empfänger merkt sich Änderungen aus machsdir.io und schickt
   sie nach jedem Rahmen des Senders erneut (bis zu 6-mal), bis der Sender sie bestätigt. Vorher ging der Rahmen nur
   einmal je Bericht raus – verpasste ihn der Sender, blieb die Änderung „unterwegs“.
 
@@ -240,19 +249,19 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
 
 ## Neu in 1.12.2
 
-- **Zustand sofort in machsdir, auch mit MQTT:** Wird am Gerät geschaltet (Weboberfläche, Taste) oder schaltet die
-  Sicherheitsabschaltung, meldet das Gerät den neuen Zustand zusätzlich direkt an machsdir – sichtbar nach ~2 s statt
+- **Zustand sofort in machsdir.io, auch mit MQTT:** Wird am Gerät geschaltet (Weboberfläche, Taste) oder schaltet die
+  Sicherheitsabschaltung, meldet das Gerät den neuen Zustand zusätzlich direkt an machsdir.io – sichtbar nach ~2 s statt
   bis zu einer Minute. Mit eigenem Broker gilt das für jede Änderung.
-- **Befehle kommen auch an, wenn machsdir den Broker nicht erreicht:** Mit dem Broker von machsdir fragt das Gerät
+- **Befehle kommen auch an, wenn machsdir.io den Broker nicht erreicht:** Mit dem Broker von machsdir.io fragt das Gerät
   trotzdem jede Minute per HTTP nach (ohne MQTT weiter alle 10 s).
 
 ## Neu in 1.12.1
 
 - **Schneller schalten per MQTT:** Während das Gerät auf Sensoren wartet (DS18B20, DHT, BME680, AHT), nimmt es
   Schaltbefehle trotzdem sofort an – vorher konnten sie bis zu ~2 s liegen bleiben.
-- **Eigener MQTT-Broker:** Befehle aus machsdir (Regeln, Dashboard) kommen jetzt auch dann nach höchstens ~10 s an.
-  Vorher fragte das Gerät mit eigenem Broker nicht mehr bei machsdir nach – Befehle kamen erst mit dem nächsten Bericht.
-- **LoRa-Funkstrecke:** Sender melden ihre Firmware-Version mit (im HELLO alle 15 Min.) – machsdir zeigt dann auch
+- **Eigener MQTT-Broker:** Befehle aus machsdir.io (Regeln, Dashboard) kommen jetzt auch dann nach höchstens ~10 s an.
+  Vorher fragte das Gerät mit eigenem Broker nicht mehr bei machsdir.io nach – Befehle kamen erst mit dem nächsten Bericht.
+- **LoRa-Funkstrecke:** Sender melden ihre Firmware-Version mit (im HELLO alle 15 Min.) – machsdir.io zeigt dann auch
   bei Funk-Geräten an, wenn ein Update vorliegt. Ältere Sender (vor 1.12.1) erscheinen als „machsdir-node/lora“ mit Update-Hinweis.
 - **Raspberry Pi Pico:** baut wieder (WLAN-Suche mit `scanNetworks()` ohne Zusatzparameter).
 
@@ -260,7 +269,7 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
 
 Heltec WiFi LoRa 32 V3/V4 können jetzt auch als **LoRaWAN-Gerät** laufen (The Things Network, ChirpStack oder jedes
 andere LoRaWAN-Netz mit Gateway in Reichweite). Die Firmware lässt sich damit auch **nur für LoRaWAN** nutzen –
-ganz ohne WLAN und ohne machsdir.
+ganz ohne WLAN und ohne machsdir.io.
 
 - **Drei Betriebsarten** (Weboberfläche → „LoRaWAN“): *Aus* · *Nur LoRaWAN* (WLAN nur zur Einrichtung) ·
   *WLAN mit Ersatzweg* (normal über WLAN, bei Ausfall über LoRaWAN). Die LoRa-Funkstrecke ist dabei aus – es gibt nur ein Funkmodul.
@@ -271,11 +280,11 @@ ganz ohne WLAN und ohne machsdir.
 - **Fair Use:** Das Gerät misst die Sendezeit und verlängert das Intervall, damit 30 s pro Tag (TTN) nicht überschritten werden.
   Lange Datensätze werden auf mehrere Nachrichten verteilt.
 - **Downlinks (Port 13):** Intervall setzen, Ausgang (Relais/Dimmer) schalten, Status anfordern, Messwerte senden, Neustart.
-- **Datenformat machsdir v1 (MDP):** Port 11 Messwerte, Port 12 Status. Kompakt, mit Typ- und Feldnummern, ohne festes Schema –
+- **Datenformat machsdir.io v1 (MDP):** Port 11 Messwerte, Port 12 Status. Kompakt, mit Typ- und Feldnummern, ohne festes Schema –
   neue Sensoren brauchen keine neue Firmware auf der Gegenseite.
 - **Formatter für TTN/ChirpStack:** [`public/downloads/fw/lorawan-formatter.js`](public/downloads/fw/lorawan-formatter.js)
   (`decodeUplink`, `encodeDownlink`, `decodeDownlink`). In TTN unter *Payload formatters → Uplink/Downlink → Custom JavaScript* einfügen.
-  Mit machsdir ist kein Formatter nötig – die TTN-/ChirpStack-Schnittstelle entschlüsselt die Daten selbst und ordnet sie
+  Mit machsdir.io ist kein Formatter nötig – die TTN-/ChirpStack-Schnittstelle entschlüsselt die Daten selbst und ordnet sie
   demselben Gerät zu wie über WLAN.
 
 **TTN einrichten:** End device manuell anlegen → Frequency plan passend zur Region (EU: „Europe 863-870 MHz (SF9 for RX2 – recommended)“) →
@@ -296,8 +305,8 @@ Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "re
 
 ## Neu in 1.11.5
 
-- **Update-Hinweis in der Weboberfläche:** Meldet machsdir eine neuere Firmware, zeigt das Gerät „Firmware x.y.z ist verfügbar“
-  mit dem Knopf „In machsdir aktualisieren“ – er öffnet die Installationsseite mit vorausgewähltem Board und Betriebsart.
+- **Update-Hinweis in der Weboberfläche:** Meldet machsdir.io eine neuere Firmware, zeigt das Gerät „Firmware x.y.z ist verfügbar“
+  mit dem Knopf „In machsdir.io aktualisieren“ – er öffnet die Installationsseite mit vorausgewähltem Board und Betriebsart.
   (Das Aktualisieren selbst läuft weiter per USB im Browser; Einstellungen bleiben erhalten.)
 
 ## Neu in 1.11.4
@@ -309,8 +318,8 @@ Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "re
 - Die Weboberfläche zeigt den erkannten Chip mit Adresse und ID-Bytes, z. B. „TSL2561 (0x39, ID 00/50) gefunden“.
 - **I²C-Suche bewertet jede Adresse:** aktiv · „erkannt, Modul aus“ mit Knopf zum Einschalten · „Modul an, Chip nicht erkannt“ ·
   „Unbekannter Sensor“. Ohne eingeschaltetes I²C-Modul lässt sich auf Wunsch trotzdem suchen.
-- Das Gerät meldet den I²C-Bus beim ersten Bericht und alle 6 Stunden an machsdir (Adressen, eingeschaltete I²C-Module,
-  Diagnose; nur über WLAN und nur, wenn ein I²C-Modul an ist). machsdir zeigt daraus unbekannte und ungenutzte Sensoren.
+- Das Gerät meldet den I²C-Bus beim ersten Bericht und alle 6 Stunden an machsdir.io (Adressen, eingeschaltete I²C-Module,
+  Diagnose; nur über WLAN und nur, wenn ein I²C-Modul an ist). machsdir.io zeigt daraus unbekannte und ungenutzte Sensoren.
 
 ## Neu in 1.11.3
 
@@ -325,12 +334,12 @@ Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "re
 
 ## Neu in 1.11.1
 
-- Funk-Region (Funkstandard) lässt sich auch in machsdir unter Schnittstellen → Gerät einstellen (nur über WLAN).
+- Funk-Region (Funkstandard) lässt sich auch in machsdir.io unter Schnittstellen → Gerät einstellen (nur über WLAN).
 - Hinweis zum offenen Geräte-WLAN klarer; Region ohne Bestätigungs-Häkchen, der Hinweis zum Funkrecht bleibt.
 
 ## Neu in 1.11.0
 
-- **Einrichtungs-Assistent** beim ersten Aufruf der Weboberfläche (Geräte-WLAN absichern → WLAN → machsdir → Module/Funk).
+- **Einrichtungs-Assistent** beim ersten Aufruf der Weboberfläche (Geräte-WLAN absichern → WLAN → machsdir.io → Module/Funk).
   Das Geräte-WLAN `machsdir-XXXX` bekommt dabei **automatisch ein Passwort**. Bestehende Geräte mit offenem Geräte-WLAN
   zeigen „Mit Passwort absichern“.
 - **Funkstrecke (Heltec):** „Jetzt senden“ und die Statuszeile nutzen den aktiven Weg (per Funk / über WLAN);
@@ -343,11 +352,11 @@ Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "re
 ## Neu in 1.10.0
 
 - **Abschalten bei Verbindungsverlust (je Ausgang):** Für Relais und Dimmer lässt sich eine Frist in Minuten
-  einstellen (1–1440). Hat das Gerät so lange keinen Kontakt zu machsdir (Bericht, Abfrage oder MQTT) und wurde der
+  einstellen (1–1440). Hat das Gerät so lange keinen Kontakt zu machsdir.io (Bericht, Abfrage oder MQTT) und wurde der
   Ausgang auch nicht am Gerät selbst geschaltet, geht er in den sicheren Zustand „aus“ bzw. 0 % – und bleibt aus,
   bis ein neuer Befehl kommt, auch wenn die Verbindung zurückkehrt.
 - Weboberfläche: neues Feld „Aus nach … Minuten ohne Verbindung“ je Ausgang, Anzeige „aus – Verbindung verloren“.
-- Bericht an machsdir enthält die Frist (`fs`) und den Zustand (`tripped`); machsdir zeigt beides beim Ausgang an.
+- Bericht an machsdir.io enthält die Frist (`fs`) und den Zustand (`tripped`); machsdir.io zeigt beides beim Ausgang an.
 
 ## Ausgänge (Aktoren)
 
@@ -373,7 +382,7 @@ Beispiele:
 licht:relay:26                 Relais an GPIO 26
 tor:pulse:27:0:800             Impuls 800 ms (z. B. Garagentor-Taster)
 luefter:pwm:25                 Dimmer/PWM 0–100 %
-heizung:relay:26:0:0:30        Relais, aus nach 30 Minuten ohne Kontakt zu machsdir
+heizung:relay:26:0:0:30        Relais, aus nach 30 Minuten ohne Kontakt zu machsdir.io
 ```
 
 Was die Firmware selbst für die Sicherheit tut:
@@ -382,17 +391,17 @@ Was die Firmware selbst für die Sicherheit tut:
 - Impulse werden nur ausgeführt, wenn sie höchstens 60 Sekunden alt sind.
 - Ab 1.10: Abschalten bei Verbindungsverlust (siehe oben).
 
-Auf der Server-Seite schaltet machsdir erst, nachdem der Kontoinhaber die Sicherheitshinweise einmalig bestätigt hat,
+Auf der Server-Seite schaltet machsdir.io erst, nachdem der Kontoinhaber die Sicherheitshinweise einmalig bestätigt hat,
 und begrenzt die Befehle auf 30 je Ausgang und Minute.
 
 ## Ohne Cloud steuern
 
 - **Weboberfläche des Geräts** im eigenen Netz (`http://<IP-Adresse>/`): Ausgänge schalten, Werte ansehen,
-  Einstellungen ändern – auch wenn machsdir nicht erreichbar ist. Mit eigenem Passwort schützbar.
+  Einstellungen ändern – auch wenn machsdir.io nicht erreichbar ist. Mit eigenem Passwort schützbar.
 - **Eigener MQTT-Broker:** in der Weboberfläche „MQTT-Broker“ auf `host:port` stellen (z. B. für Home Assistant oder
-  Node-RED im eigenen Netz). `auto` = wie von machsdir vorgegeben, `off` = nur HTTP (neue Befehle alle 10 s).
+  Node-RED im eigenen Netz). `auto` = wie von machsdir.io vorgegeben, `off` = nur HTTP (neue Befehle alle 10 s).
 - **LoRaWAN (ab 1.12.0):** Ausgänge, Intervall, Status und Neustart per Downlink auf Port 13 – aus TTN/ChirpStack
-  (mit `encodeDownlink` aus dem Formatter) oder aus machsdir.
+  (mit `encodeDownlink` aus dem Formatter) oder aus machsdir.io.
 
 ## Aufbau des Repositorys
 
@@ -486,7 +495,7 @@ Weitere Boards und Schalter (`-DMD_POE`, `-DMD_WT32`, `-DMD_NANO_ESP32`, `-DMD_N
 - **Nicht für sicherheitskritische Anwendungen:** kein Personenschutz, kein Brandschutz, keine medizinischen Geräte,
   keine Türen und Tore ohne eigene Sicherung (Lichtschranke, Endschalter, Kraftbegrenzung).
 - **Netzspannung (230 V)** nur durch eine Elektrofachkraft. Für Versuche Kleinspannung (5–24 V) verwenden.
-- **Schutzeinrichtungen** (Überhitzungsschutz, Endschalter, NOT-AUS) müssen unabhängig von machsdir wirken.
+- **Schutzeinrichtungen** (Überhitzungsschutz, Endschalter, NOT-AUS) müssen unabhängig von machsdir.io wirken.
 - Befehle laufen über das Internet und können **verzögert ankommen oder ausbleiben**.
 - machsdir.io ist ein Online-Dienst. Es wird keine Hardware verkauft und es werden keine Geräte gebaut; für Auswahl,
   Aufbau, Anschluss und Betrieb ist der Nutzer verantwortlich.

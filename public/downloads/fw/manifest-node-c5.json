@@ -1,5 +1,5 @@
 {
-  "name": "machsdir Firmware (ESP32-C5)",
+  "name": "machsdir.io Firmware (ESP32-C5)",
   "version": "1.9.0",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,

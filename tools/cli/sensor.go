@@ -1,7 +1,7 @@
 package main
 
 // machsdir sensor – Raspberry Pi als Selbstbau-Sensor (gleiche Weboberfläche und gleiches Berichtsformat wie die
-// ESP32-Firmware „machsdir Sensor“), dazu Weiterleitung für Boards ohne Netz (Pico, STM32), die über USB
+// ESP32-Firmware „machsdir.io Sensor“), dazu Weiterleitung für Boards ohne Netz (Pico, STM32), die über USB
 // Zeilen „MDREP {…}“ schicken.
 //
 // Hardware (nur Linux, sensor_linux.go): DS18B20 über 1-Wire (Kernel-Treiber w1-gpio), BH1750 / BME280 / ADS1115
@@ -121,7 +121,7 @@ type sensorCfg struct {
 	Interval int        `json:"interval"`
 	UIPass   string     `json:"uipass"`
 	Mods     sensorMods `json:"mods"`
-	CfgSeq   int        `json:"cfg_seq"` // zuletzt übernommene Änderung aus machsdir (Fernparametrierung)
+	CfgSeq   int        `json:"cfg_seq"` // zuletzt übernommene Änderung aus machsdir.io (Fernparametrierung)
 }
 
 // Messung, die nicht ankam (kein Netz, Server-Fehler) – wird später mit Zeitstempel nachgesendet
@@ -163,7 +163,7 @@ type sensorApp struct {
 	relays   map[string]time.Time // Weiterleitungen: Knoten → zuletzt gesehen
 	bme      *bmeCal
 	buf      []sensorBuffered // nicht angekommene Messungen
-	relayW   io.Writer        // Rückkanal zum Board an USB (Einstellungen aus machsdir)
+	relayW   io.Writer        // Rückkanal zum Board an USB (Einstellungen aus machsdir.io)
 }
 
 var keyRe = regexp.MustCompile(`^mdk_([a-f0-9]{64})_([A-Za-z0-9]{12,100})$`)
@@ -447,7 +447,7 @@ func (a *sensorApp) post(key string, body map[string]any) (int, string) {
 	return code, msg
 }
 
-// Wie post, liefert zusätzlich die Antwort von machsdir (z. B. offene Einstellungen „cfg“).
+// Wie post, liefert zusätzlich die Antwort von machsdir.io (z. B. offene Einstellungen „cfg“).
 func (a *sensorApp) postRaw(key string, body map[string]any) (int, string, []byte) {
 	m := keyRe.FindStringSubmatch(key)
 	if m == nil {
@@ -486,7 +486,7 @@ func (a *sensorApp) postRaw(key string, body map[string]any) (int, string, []byt
 	return res.StatusCode, msg, raw
 }
 
-// Offene Einstellungen aus der Antwort von machsdir: {"cfg":{"seq":n,"set":{"name":…,"interval":…}}}
+// Offene Einstellungen aus der Antwort von machsdir.io: {"cfg":{"seq":n,"set":{"name":…,"interval":…}}}
 func remoteCfg(raw []byte) (int, map[string]any) {
 	var r struct {
 		Cfg *struct {
@@ -508,7 +508,7 @@ func remoteCfg(raw []byte) (int, map[string]any) {
 	return r.Cfg.Seq, set
 }
 
-// Einstellungen aus machsdir für den Pi selbst übernehmen
+// Einstellungen aus machsdir.io für den Pi selbst übernehmen
 func (a *sensorApp) applyRemote(raw []byte) {
 	seq, set := remoteCfg(raw)
 	a.mu.Lock()
@@ -520,10 +520,10 @@ func (a *sensorApp) applyRemote(raw []byte) {
 	_ = a.applyConfig(set)
 	a.mu.Lock()
 	a.cfg.CfgSeq = seq
-	a.lastSend = time.Time{} // gleich melden, damit machsdir die Übernahme sieht
+	a.lastSend = time.Time{} // gleich melden, damit machsdir.io die Übernahme sieht
 	a.mu.Unlock()
 	_ = a.save()
-	fmt.Printf("Einstellungen aus machsdir übernommen (Nr. %d)\n", seq)
+	fmt.Printf("Einstellungen aus machsdir.io übernommen (Nr. %d)\n", seq)
 }
 
 func (a *sensorApp) report() int {
@@ -545,7 +545,7 @@ func (a *sensorApp) report() int {
 	a.mu.Lock()
 	a.lastCode, a.lastMsg, a.lastSend = code, msg, time.Now()
 	if code <= 0 && code != -1 || code >= 500 {
-		// kein Weg zu machsdir: merken und später mit Zeitstempel nachsenden
+		// kein Weg zu machsdir.io: merken und später mit Zeitstempel nachsenden
 		if len(a.buf) >= sensorBufMax {
 			a.buf = a.buf[1:]
 		}
@@ -561,7 +561,7 @@ func (a *sensorApp) report() int {
 	return code
 }
 
-// Gepufferte Messungen nachsenden (mit „ts“, höchstens 7 Tage alt – sonst nimmt machsdir sie nicht an)
+// Gepufferte Messungen nachsenden (mit „ts“, höchstens 7 Tage alt – sonst nimmt machsdir.io sie nicht an)
 func (a *sensorApp) flushBuffered(key, name string) {
 	for i := 0; i < 10; i++ {
 		a.mu.Lock()
@@ -685,7 +685,7 @@ func (a *sensorApp) relayLine(line string) (int, bool) {
 	if code != 200 {
 		fmt.Fprintf(os.Stderr, "Weiterleitung %s: %d %s\n", node, code, msg)
 	}
-	// Einstellungen aus machsdir für das Board an USB: als MDCFG-Zeile zurückschicken (es speichert und startet neu)
+	// Einstellungen aus machsdir.io für das Board an USB: als MDCFG-Zeile zurückschicken (es speichert und startet neu)
 	if seq, set := remoteCfg(raw); code == 200 && seq > 0 {
 		set["cseq"] = seq
 		b, _ := json.Marshal(set)
@@ -712,7 +712,7 @@ func (a *sensorApp) handler() http.Handler {
 			if pw != "" {
 				u, p, ok := r.BasicAuth()
 				if !ok || u != "admin" || p != pw {
-					w.Header().Set("WWW-Authenticate", `Basic realm="machsdir Sensor"`)
+					w.Header().Set("WWW-Authenticate", `Basic realm="machsdir.io Sensor"`)
 					http.Error(w, "Anmeldung nötig", 401)
 					return
 				}

@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 /*
-  machsdir Mini – Selbstbau-Sensor für den klassischen Arduino Uno (R3) und Arduino Nano (ATmega328P)
+  machsdir.io Mini – Selbstbau-Sensor für den klassischen Arduino Uno (R3) und Arduino Nano (ATmega328P)
   ---------------------------------------------------------------------------------------------------
   Diese Boards haben kein Netz und nur 2 KB Arbeitsspeicher. Der Sketch misst und schreibt jede Messung als Zeile
   „MDREP {…}“ über USB. Ein PC oder Raspberry Pi mit `machsdir sensor --serial /dev/ttyACM0` (Windows: COM3 …)
-  reicht die Werte mit dem Geräteschlüssel an machsdir weiter – der Schlüssel liegt also nicht auf dem Arduino.
+  reicht die Werte mit dem Geräteschlüssel an machsdir.io weiter – der Schlüssel liegt also nicht auf dem Arduino.
 
   Module (unten einschalten, Pins wie in der Bauanleitung auf machsdir.io/build):
     DS18B20 (Temperatur, mehrere am selben Pin), BH1750 (Helligkeit, I²C an A4/A5), PIR (Bewegung),
@@ -18,7 +18,7 @@
 */
 
 // ---------------- Einstellungen ----------------
-#define NAME "arduino-sensor"  // erscheint in machsdir als Gerätename (leer = Kennung)
+#define NAME "arduino-sensor"  // erscheint in machsdir.io als Gerätename (leer = Kennung)
 #define INTERVAL_S 60          // Messabstand in Sekunden (mind. 10)
 
 #define USE_DS18B20 1  // Temperatur

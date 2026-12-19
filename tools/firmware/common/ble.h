@@ -4,7 +4,7 @@
 //      Bluetooth) oder in Home Assistant eingeben. Offen 5 Minuten nach dem Start, solange kein WLAN eingetragen ist,
 //      sonst 2 Minuten nach einem Tastendruck – niemand in Reichweite kann so heimlich umkonfigurieren.
 //   2. Eigene Messwerte als BTHome v2 (https://bthome.io) senden – Home Assistant, Shelly-Gateways oder ein anderes
-//      machsdir-Gerät mit Funk-Scanner empfangen sie ohne WLAN und ohne Kopplung. Optional AES-CCM-verschlüsselt.
+//      machsdir.io-Gerät mit Funk-Scanner empfangen sie ohne WLAN und ohne Kopplung. Optional AES-CCM-verschlüsselt.
 //   3. Gemeinsame Grundlage für den Funk-Scanner (scan.h).
 // Braucht die Bibliothek NimBLE-Arduino (2.x). Mit -DMD_NO_NIMBLE (oder auf Chips ohne Bluetooth) ist MD_BLE 0 – dann der alte Scanner.
 // Gemeinsame Datei: tools/firmware/common → tools/dev/sync-firmware.sh kopiert sie in die Sketches.

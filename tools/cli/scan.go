@@ -1,4 +1,4 @@
-// machsdir scan – Funk-Scanner: meldet LAN-Geräte, WLAN-Netze und (unter Linux) Bluetooth LE an eine machsdir-Schnittstelle.
+// machsdir scan – Funk-Scanner: meldet LAN-Geräte, WLAN-Netze und (unter Linux) Bluetooth LE an eine machsdir.io-Schnittstelle.
 package main
 
 import (
@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const scanHelp = `machsdir scan – Funk-Scanner für machsdir
+const scanHelp = `machsdir scan – Funk-Scanner für machsdir.io
 
 Aufruf: machsdir scan --url <eingangsadresse> [optionen]
 
@@ -39,7 +39,7 @@ Was gemeldet wird
   WLAN   Netze in Reichweite (Linux: nmcli, Windows: netsh)
   BLE    nur Linux, z. B. Raspberry Pi: braucht root oder
          sudo setcap cap_net_raw,cap_net_admin+eip ./machsdir
-Fremde Geräte zählt machsdir nur – gespeichert wird, was du in machsdir als eigenes Gerät übernimmst.
+Fremde Geräte zählt machsdir.io nur – gespeichert wird, was du in machsdir.io als eigenes Gerät übernimmst.
 BLE-Befehle der Gerätebrücke führt nur der ESP32-Scanner aus.
 
 Als Dienst (systemd), z. B. /etc/systemd/system/machsdir-scan.service:

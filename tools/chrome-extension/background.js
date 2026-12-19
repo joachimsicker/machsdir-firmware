@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
-// machsdir – Hintergrund: Benachrichtigungen, Kontextmenü „An machsdir senden“, Gerätebrücke (HTTP-Geräte im LAN)
+// machsdir.io – Hintergrund: Benachrichtigungen, Kontextmenü „An machsdir.io senden“, Gerätebrücke (HTTP-Geräte im LAN)
 import { api, cfg, save, webBase, L } from './api.js';
 
 const NOTIF_MIN = 1;    // Benachrichtigungen jede Minute prüfen
@@ -83,10 +83,10 @@ async function buildMenu(c) {
   if (!c.key) return;
   const targets = (c.targets || []).filter((t) => t && t.uuid && t.action);
   if (!targets.length) {
-    chrome.contextMenus.create({ id: 'setup', title: L('An machsdir senden – Ziel einrichten …', 'Send to machsdir – set up a target …'), contexts: ['selection', 'link'] });
+    chrome.contextMenus.create({ id: 'setup', title: L('An machsdir.io senden – Ziel einrichten …', 'Send to machsdir.io – set up a target …'), contexts: ['selection', 'link'] });
     return;
   }
-  chrome.contextMenus.create({ id: 'root', title: L('An machsdir senden', 'Send to machsdir'), contexts: ['selection', 'link', 'page'] });
+  chrome.contextMenus.create({ id: 'root', title: L('An machsdir.io senden', 'Send to machsdir.io'), contexts: ['selection', 'link', 'page'] });
   targets.slice(0, 8).forEach((t, i) => {
     chrome.contextMenus.create({ id: 't' + i, parentId: 'root', title: t.title + ' → ' + t.action, contexts: ['selection', 'link', 'page'] });
   });

@@ -1,4 +1,4 @@
-// machsdir – gemeinsame Hilfen für Popup, Optionen und Hintergrund (Chrome-Erweiterung, Manifest V3)
+// machsdir.io – gemeinsame Hilfen für Popup, Optionen und Hintergrund (Chrome-Erweiterung, Manifest V3)
 
 export const DEFAULTS = {
   url: 'https://api.machsdir.io/v1',
@@ -43,7 +43,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Aufruf der machsdir-API mit dem gespeicherten Schlüssel. */
+/** Aufruf der machsdir.io-API mit dem gespeicherten Schlüssel. */
 export async function api(method, path, body, c) {
   c = c || (await cfg());
   if (!c.key) throw new ApiError(0, L('Kein API-Schlüssel – bitte in den Einstellungen eintragen.', 'No API key – please set it in the options.'), 'no_key');

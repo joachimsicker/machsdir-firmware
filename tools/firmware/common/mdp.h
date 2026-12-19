@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
-// machsdir-Datenformat für LoRaWAN (MDP, Version 1) – kompakt, nach Sensoren gegliedert, ohne Informationsverlust.
-// Gegenstücke mit derselben Tabelle: app/Integrations/Mdp.php (machsdir entschlüsselt selbst) und
-// public/downloads/fw/lorawan-formatter.js (TTN/ChirpStack, wer die Firmware ohne machsdir nutzt).
+// machsdir.io-Datenformat für LoRaWAN (MDP, Version 1) – kompakt, nach Sensoren gegliedert, ohne Informationsverlust.
+// Gegenstücke mit derselben Tabelle: app/Integrations/Mdp.php (machsdir.io entschlüsselt selbst) und
+// public/downloads/fw/lorawan-formatter.js (TTN/ChirpStack, wer die Firmware ohne machsdir.io nutzt).
 // Gemeinsame Datei: tools/firmware/common → mit tools/dev/sync-firmware.sh in die Sketches kopieren.
 //
 // Ports:  11 = Messwerte · 12 = Gerätestatus (Firmware, Board, Intervall) · 13 = Befehle an das Gerät (Downlink)

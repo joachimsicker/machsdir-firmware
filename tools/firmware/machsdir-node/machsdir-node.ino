@@ -1,19 +1,19 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 /*
-  machsdir Sensor – Selbstbau-Sensoren für ESP32, ESP32-S2/S3/C3/C6/P4, Heltec V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01,
+  machsdir.io Sensor – Selbstbau-Sensoren für ESP32, ESP32-S2/S3/C3/C6/P4, Heltec V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01,
   Raspberry Pi Pico W / Pico 2 W / Pico
   ------------------------------------------------------------------------------------------------------------------------
   WLAN-Boards:
   - Erster Start (oder kein WLAN erreichbar): eigenes WLAN „machsdir-XXXX“ mit Einrichtungsseite (192.168.4.1)
   - Im Heim-WLAN: Weboberfläche unter http://machsdir-xxxx.local bzw. der IP-Adresse (Heltec: steht auf dem Display)
-    → Geräteschlüssel (mdk_…) aus machsdir eintragen, angeschlossene Module einschalten, Pins wählen
-  Pico ohne W: meldet als Zeile „MDREP {…}“ über USB; `machsdir sensor --serial` reicht das an machsdir weiter.
+    → Geräteschlüssel (mdk_…) aus machsdir.io eintragen, angeschlossene Module einschalten, Pins wählen
+  Pico ohne W: meldet als Zeile „MDREP {…}“ über USB; `machsdir sensor --serial` reicht das an machsdir.io weiter.
   - Meldet alle INTERVAL Sekunden; Bewegung und Tür/Fenster sofort
   - Module: DS18B20/DS1820, BH1750, BME280/BMP280, PIR, Reed-Kontakt, Bodenfeuchte, LDR, HC-SR04
-  - Einrichtung auch über USB (MDCFG-Protokoll, z. B. aus machsdir im Browser)
+  - Einrichtung auch über USB (MDCFG-Protokoll, z. B. aus machsdir.io im Browser)
 
   Installieren:
-    a) ESP32: machsdir → Schnittstellen → Selbstbau-Sensor → „Firmware im Browser installieren“ (Chrome/Edge)
+    a) ESP32: machsdir.io → Schnittstellen → Selbstbau-Sensor → „Firmware im Browser installieren“ (Chrome/Edge)
        Pico: .uf2-Datei mit gedrückter BOOTSEL-Taste auf das Laufwerk ziehen
     b) Arduino IDE: Bibliotheken „ArduinoJson“ (7.x), „OneWire“, „DallasTemperature“.
        ESP32: Boardverwalter „esp32“ (Espressif, Core 3.x). Heltec: Board „Heltec WiFi LoRa 32(V3)“ (gilt auch für V4)
@@ -106,7 +106,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.4";
+static const char* FW = "machsdir-node/1.18.5";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -119,13 +119,13 @@ String cUiPass = "";
 String cApPass = "";  // Passwort für das eigene WLAN machsdir-XXXX (leer = offen, sonst mind. 8 Zeichen, WPA2)
 String cMods = "";
 String cActs = "";      // Aktoren, z. B. "relais1:relay:26:1;tor:pulse:27:0:500;luefter:pwm:25" (siehe act.h)
-String cMqtt = "auto";  // auto = Broker von machsdir, off = nur HTTP, oder host[:port]
-String cMqUser = "", cMqPass = "";  // Anmeldung am EIGENEN Broker (leer = Schlüssel von machsdir bzw. ohne Anmeldung)
+String cMqtt = "auto";  // auto = Broker von machsdir.io, off = nur HTTP, oder host[:port]
+String cMqUser = "", cMqPass = "";  // Anmeldung am EIGENEN Broker (leer = Schlüssel von machsdir.io bzw. ohne Anmeldung)
 int cDmode = 0;         // Display (Heltec): 0 immer an, 1 aus nach cDsec Sekunden, 2 nur bei Ereignis
 int cDsec = 30;
 String cSsid2 = "", cPass2 = "", cSsid3 = "", cPass3 = "";  // weitere WLANs (der Reihe nach)
 bool cWopen = false;    // offene WLANs nutzen, wenn kein eigenes erreichbar ist (mit Zertifikatsprüfung)
-int cCfgSeq = 0;        // zuletzt übernommene Änderung aus machsdir (Fernparametrierung)
+int cCfgSeq = 0;        // zuletzt übernommene Änderung aus machsdir.io (Fernparametrierung)
 int cWiz = 0;           // Einrichtungs-Assistent abgeschlossen (1.11): danach hat das Geräte-WLAN ein Passwort
 int cHs = 0;            // eigenes WLAN: 0 aus, 1 Insel-Hotspot (Weboberfläche ohne Internet), 2 Repeater (Internet weiterreichen)
 String cHsSsid = "";    // Name des eigenen WLANs (leer = machsdir-xxxxxx-net)
@@ -171,8 +171,8 @@ static int netIdx = -1;  // genutztes gespeichertes WLAN (0–2), -1 = keins/off
 String nodeId, host, apSsid, boardName;
 bool apOn = false, wifiFail = false;
 bool apHs = false;     // läuft das eigene WLAN (Insel/Repeater) statt des Einrichtungs-WLANs?
-String viaNode = "";   // Name des machsdir-Repeaters, über den dieses Gerät hängt (leer = keiner)
-bool hsRestart = false;  // Einstellungen des eigenen WLANs geändert (aus machsdir): neu starten
+String viaNode = "";   // Name des machsdir.io-Repeaters, über den dieses Gerät hängt (leer = keiner)
+bool hsRestart = false;  // Einstellungen des eigenen WLANs geändert (aus machsdir.io): neu starten
 uint32_t staLostAt = 0, staOkAt = 0, wifiTryAt = 0, lastSend = 0, lastEvent = 0, lastRead = 0, btnAt = 0;
 int lastCode = 0;
 String lastMsg = "";
@@ -197,7 +197,7 @@ struct Unlocked {  // Abschnitt ohne Sperre: { Unlocked u; http.POST(…); }
 };
 String liveJson = "{}";
 int batMv = 0;
-int netFails = 0;              // Berichte in Folge ohne Verbindung zu machsdir
+int netFails = 0;              // Berichte in Folge ohne Verbindung zu machsdir.io
 uint32_t ethOkAt = 0;          // Ethernet mit Adresse seit (0 = nicht verbunden)
 
 // Online über WLAN oder (Olimex ESP32-POE-ISO) Ethernet
@@ -318,7 +318,7 @@ static void hwDoc(JsonObject o, bool local) {
 #endif
   hw::add(on, "usb");  // Einstellungen und Updates über USB gehen immer
 #if MD_WIFI
-  o["tls"] = !cTlsOff ? (cCa.length() ? "own" : "on") : "off";  // Zertifikatsprüfung (machsdir warnt bei „off“)
+  o["tls"] = !cTlsOff ? (cCa.length() ? "own" : "on") : "off";  // Zertifikatsprüfung (machsdir.io warnt bei „off“)
 #endif
 }
 // Board-Infos beim ersten Bericht und danach alle 6 Stunden mitschicken (ändern sich kaum – spart Daten)
@@ -341,7 +341,7 @@ static void baseDoc(JsonDocument& doc) {
   JsonDocument live;
   deserializeJson(live, liveJson);
   doc["sensors"] = live.as<JsonObject>();
-  // Einstellungen für die Fernparametrierung in machsdir (ohne Passwörter/Schlüssel)
+  // Einstellungen für die Fernparametrierung in machsdir.io (ohne Passwörter/Schlüssel)
   doc["cfg_seq"] = cCfgSeq;
   JsonObject c = doc["cfg"].to<JsonObject>();
   c["name"] = cName;
@@ -352,7 +352,7 @@ static void baseDoc(JsonDocument& doc) {
   c["ldbm"] = lora::cDbm;
   c["lmode"] = lora::cMode;
   c["lregion"] = lora::cRegion;
-  c["lsf"] = lora::cSf;   // Spreizfaktor (ab 1.18.1): machsdir warnt, wenn Geräte einer Funkstrecke unterschiedliche haben
+  c["lsf"] = lora::cSf;   // Spreizfaktor (ab 1.18.1): machsdir.io warnt, wenn Geräte einer Funkstrecke unterschiedliche haben
 #endif
 #if MD_WIFI
   c["wopen"] = cWopen;
@@ -440,7 +440,7 @@ static void actCommand(const char* key, JsonVariantConst c, uint32_t age) {
   else if (r == act::EXPIRED) mdcfg::out.printf("Aktor %s: Impuls zu alt, verworfen\n", key);
 }
 
-// ---------------- Einstellungen aus machsdir (Fernparametrierung) ----------------
+// ---------------- Einstellungen aus machsdir.io (Fernparametrierung) ----------------
 // Kommt mit der Antwort auf einen Bericht ({"cfg":{"seq":n,"set":{…}}}) oder – bei LoRa-Sendern – als CFG-Rahmen über den
 // Empfänger. Nur bekannte Felder, geprüft wie auf der Geräteseite; Passwörter, WLAN und Schlüssel nie aus der Ferne.
 static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
@@ -535,7 +535,7 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
       hsRestart = true;
       n++;
     } else {
-      mdcfg::out.println("Eigenes WLAN aus machsdir abgelehnt (Passwort zu kurz oder auf diesem Board nicht möglich)");
+      mdcfg::out.println("Eigenes WLAN aus machsdir.io abgelehnt (Passwort zu kurz oder auf diesem Board nicht möglich)");
     }
   }
   // Weitere WLANs 2 und 3 – nie das gerade genutzte (sonst könnte man sich aussperren); Haupt-WLAN nur am Gerät
@@ -544,7 +544,7 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
     const char* kp = k == 1 ? "pass2" : "pass3";
     if (viaLora || !s[ks].is<const char*>()) continue;
     if (WiFi.status() == WL_CONNECTED && netIdx == k) {
-      mdcfg::out.printf("%s aus machsdir abgelehnt: gerade in Benutzung\n", ks);
+      mdcfg::out.printf("%s aus machsdir.io abgelehnt: gerade in Benutzung\n", ks);
       continue;
     }
     String& cs = k == 1 ? cSsid2 : cSsid3;
@@ -562,7 +562,7 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
 #endif
   cCfgSeq = (int)seq;
   storeInt("cseq", cCfgSeq);
-  mdcfg::out.printf("Einstellungen aus machsdir übernommen: %d (Nr. %lu)%s\n", n, (unsigned long)seq, restart ? ", Neustart" : "");
+  mdcfg::out.printf("Einstellungen aus machsdir.io übernommen: %d (Nr. %lu)%s\n", n, (unsigned long)seq, restart ? ", Neustart" : "");
   wakeDisplay();
   reportSoon = true;
   if (restart) restartAt = millis() + 4000;  // Antwort/Bestätigung noch rausgehen lassen
@@ -627,7 +627,7 @@ static void tlsNote(WiFiClientSecure& tls, int code) {
   if (code >= 0) tlsErr = "";
 #endif
 }
-// Bericht als JSON an machsdir schicken (eigener oder – beim LoRa-Empfänger – weitergereichter)
+// Bericht als JSON an machsdir.io schicken (eigener oder – beim LoRa-Empfänger – weitergereichter)
 static int httpPost(const String& body, String& errMsg, String* respOut = nullptr) {
   String token, secret;
   if (!keyParts(token, secret)) return -1;
@@ -666,7 +666,7 @@ static int httpPost(const String& body, String& errMsg, String* respOut = nullpt
   return code;
 }
 
-// MQTT-Zugang (von machsdir in der Antwort auf den Bericht oder per Einstellung „mqtt“)
+// MQTT-Zugang (von machsdir.io in der Antwort auf den Bericht oder per Einstellung „mqtt“)
 static String mqHostRx = "";  // vom Server
 static int mqPortRx = 0;
 static bool mqTlsRx = true;
@@ -677,8 +677,8 @@ static uint32_t mqTryAt = 0, mqWait = 5000, actPollAt = 0, actRepAt = 0;
 WiFiClientSecure mqTls;
 WiFiClient mqPlain;
 PubSubClient mq;
-// Zweite Verbindung (ab 1.18.4, nur ESP32): Mit eigenem Broker (z. B. Home Assistant) schickt machsdir seine Befehle
-// trotzdem an den Broker von machsdir – ohne diese Verbindung kämen sie erst mit der HTTP-Abfrage (alle 10 s) an.
+// Zweite Verbindung (ab 1.18.4, nur ESP32): Mit eigenem Broker (z. B. Home Assistant) schickt machsdir.io seine Befehle
+// trotzdem an den Broker von machsdir.io – ohne diese Verbindung kämen sie erst mit der HTTP-Abfrage (alle 10 s) an.
 #if MD_MQTT && defined(ARDUINO_ARCH_ESP32)
 #define MQ2 1
 WiFiClientSecure mq2Tls;
@@ -693,8 +693,8 @@ static inline bool mq2Up() { return mq2.connected(); }
 static inline bool mq2Up() { return false; }
 #endif
 
-// Einrichtungscode: Ohne Schlüssel holt sich das Gerät bei machsdir einen kurzen Code (z. B. K7Q-4MD), zeigt ihn an
-// (Display, Weboberfläche, USB) und fragt alle 5 s nach. Gibt der Kunde den Code in machsdir ein, bekommt das Gerät
+// Einrichtungscode: Ohne Schlüssel holt sich das Gerät bei machsdir.io einen kurzen Code (z. B. K7Q-4MD), zeigt ihn an
+// (Display, Weboberfläche, USB) und fragt alle 5 s nach. Gibt der Kunde den Code in machsdir.io ein, bekommt das Gerät
 // seinen Schlüssel – abholen kann ihn nur, wer den geheimen Zufallswert (nonce) kennt, also nur dieses Gerät.
 namespace claim {
 String code = "";       // aktueller Code (leer = noch keiner)
@@ -771,7 +771,7 @@ static void claimLoop() {
     claim::left = r["data"]["expires_in"] | 0;
     if (nc != claim::code) {
       claim::code = nc;
-      mdcfg::out.printf("Einrichtungscode: %s – in machsdir unter Geräte → Gerät hinzufügen eingeben (%lu min gültig)\n", nc.c_str(), (unsigned long)(claim::left / 60));
+      mdcfg::out.printf("Einrichtungscode: %s – in machsdir.io unter Geräte → Gerät hinzufügen eingeben (%lu min gültig)\n", nc.c_str(), (unsigned long)(claim::left / 60));
       wakeDisplay();
     }
   } else if (st == "expired" || st == "done") {
@@ -791,13 +791,13 @@ static void claimLoop() {
     if (!cName.length() && nm.length()) store("name", nm.substring(0, 24));
     store("key", k);
     claim::code = "";
-    mdcfg::out.println("Von machsdir übernommen – Geräteschlüssel gespeichert, starte neu");
+    mdcfg::out.println("Von machsdir.io übernommen – Geräteschlüssel gespeichert, starte neu");
     wakeDisplay();
     restartAt = millis() + 2000;
   }
 }
 
-// Neuere Firmware laut machsdir (Version und Link zur Seite „Firmware aktualisieren“ mit vorausgewähltem Board)
+// Neuere Firmware laut machsdir.io (Version und Link zur Seite „Firmware aktualisieren“ mit vorausgewähltem Board)
 static String fwNew, fwNewUrl;
 
 static void actResponse(const String& resp) {
@@ -824,11 +824,11 @@ static bool mqOwn() { return cMqtt.length() && cMqtt != "auto" && cMqtt != "off"
 static bool haOn() { return MD_MQTT && ha::cOn && mqOwn(); }  // Home Assistant nur mit eigenem Broker
 static String mqBase() {
   String token, secret;
-  if (!keyParts(token, secret)) token = "local";  // eigener Broker ohne machsdir-Schlüssel
+  if (!keyParts(token, secret)) token = "local";  // eigener Broker ohne machsdir.io-Schlüssel
   return "md/" + token + "/" + nodeId;
 }
 
-// Ziel ermitteln: Einstellung „mqtt“ (host[:port]) oder Angabe von machsdir
+// Ziel ermitteln: Einstellung „mqtt“ (host[:port]) oder Angabe von machsdir.io
 static bool mqTarget(String& h, int& port, bool& tls) {
   if (cMqtt == "off") return false;
   if (cMqtt.length() && cMqtt != "auto") {
@@ -877,13 +877,13 @@ static void mqPublishStates() {
     String t = base + "/" + a.key + "/state";
     if (m1) mq.publish(t.c_str(), b, true);
 #if MQ2
-    if (mq2.connected()) mq2.publish(t.c_str(), b, true);  // machsdir erkennt daran die Bestätigung
+    if (mq2.connected()) mq2.publish(t.c_str(), b, true);  // machsdir.io erkennt daran die Bestätigung
 #endif
   }
 }
 
 #if MQ2
-// Verbindung zum Broker von machsdir zusätzlich zum eigenen – nur Befehle (…/set) und Zustände (…/state)
+// Verbindung zum Broker von machsdir.io zusätzlich zum eigenen – nur Befehle (…/set) und Zustände (…/state)
 static bool mq2Want() {
   return mqOwn() && act::n > 0 && mqHostRx.length() && !(mqHostRx == mqHost && mqPortRx == mqPort);
 }
@@ -919,7 +919,7 @@ static void mq2Loop() {
   if (!mq2.connect(nodeId.c_str(), token.c_str(), secret.c_str(), will.c_str(), 1, true, "offline")) {
     mq2Err = mq2.state();
     mq2Wait = mq2Wait < 300000 ? mq2Wait * 2 : 300000;
-    mdcfg::out.printf("MQTT machsdir %s:%d: Fehler %d\n", mq2Host.c_str(), mqPortRx, mq2Err);
+    mdcfg::out.printf("MQTT machsdir.io %s:%d: Fehler %d\n", mq2Host.c_str(), mqPortRx, mq2Err);
     return;
   }
   mq2Err = 0;
@@ -927,7 +927,7 @@ static void mq2Loop() {
   mq2.publish(will.c_str(), "online", true);
   mq2.subscribe((base + "/+/set").c_str(), 1);
   mqPublishStates();
-  mdcfg::out.printf("MQTT machsdir verbunden: %s:%d (Befehle aus machsdir)\n", mq2Host.c_str(), mqPortRx);
+  mdcfg::out.printf("MQTT machsdir.io verbunden: %s:%d (Befehle aus machsdir.io)\n", mq2Host.c_str(), mqPortRx);
 }
 #endif
 
@@ -988,7 +988,7 @@ static void mqttLoop() {
   int port = 0;
   bool tls = true;
   if (!mqTarget(h, port, tls)) return;
-  // Anmeldung: eigener Broker mit Benutzer/Passwort, sonst Schlüssel von machsdir; eigener Broker notfalls ohne
+  // Anmeldung: eigener Broker mit Benutzer/Passwort, sonst Schlüssel von machsdir.io; eigener Broker notfalls ohne
   bool key = keyParts(token, secret);
   if (mqOwn() && cMqUser.length()) {
     token = cMqUser;
@@ -1055,11 +1055,11 @@ static void mqTaskStart() {
 }
 #endif
 
-// Ohne MQTT von machsdir: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…).
-// Auch mit EIGENEM Broker (Einstellung „mqtt“ = host:port): machsdir kann dort nichts hineinschicken – sonst kämen
-// Befehle aus machsdir (Regeln, Dashboard) erst mit dem nächsten Bericht an.
+// Ohne MQTT von machsdir.io: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…).
+// Auch mit EIGENEM Broker (Einstellung „mqtt“ = host:port): machsdir.io kann dort nichts hineinschicken – sonst kämen
+// Befehle aus machsdir.io (Regeln, Dashboard) erst mit dem nächsten Bericht an.
 static void actPoll() {
-  // Mit dem Broker von machsdir trotzdem jede Minute nachfragen: erreicht machsdir den Broker gerade nicht,
+  // Mit dem Broker von machsdir.io trotzdem jede Minute nachfragen: erreicht machsdir.io den Broker gerade nicht,
   // schickt es Befehle nur per HTTP – das Gerät bekäme sie sonst erst mit dem nächsten Bericht.
   uint32_t every = ((mq.connected() && !mqOwn()) || mq2Up()) ? 60000 : 10000;
   if (!act::n || !netUp() || millis() - actPollAt < every || tlsWait()) return;
@@ -1096,8 +1096,8 @@ static void actPoll() {
 
 static int report();
 // Zustand geändert: per MQTT melden und/oder mit einem Bericht (höchstens alle 2 s)
-// Zusätzlich per HTTP (Bericht), wenn machsdir den Broker nicht mitliest: ohne MQTT, mit eigenem Broker, oder wenn am Gerät
-// geschaltet wurde (machsdir liest den eigenen Broker nur einmal pro Minute – so ist der Zustand nach ~2 s sichtbar).
+// Zusätzlich per HTTP (Bericht), wenn machsdir.io den Broker nicht mitliest: ohne MQTT, mit eigenem Broker, oder wenn am Gerät
+// geschaltet wurde (machsdir.io liest den eigenen Broker nur einmal pro Minute – so ist der Zustand nach ~2 s sichtbar).
 static bool actHttpDue = false;
 static void actFlush(bool http) {
   if (act::dirty) {
@@ -1115,7 +1115,7 @@ static void actFlush(bool http) {
 }
 
 #if HELTEC
-// LoRaWAN als Ersatzweg: WLAN seit 90 s weg (oder keins eingetragen) bzw. machsdir zweimal nicht erreicht
+// LoRaWAN als Ersatzweg: WLAN seit 90 s weg (oder keins eingetragen) bzw. machsdir.io zweimal nicht erreicht
 static bool lwFallbackNow() {
   if (lw::cMode != lw::FALLBACK || !lw::began) return false;
   bool conn = netUp();
@@ -1179,7 +1179,7 @@ static int report() {
     h["cl"] = apHs ? WiFi.softAPgetStationNum() : 0;
   }
   if (viaNode.length()) doc["via"] = viaNode;
-  // I²C-Bus beim ersten Bericht und danach alle 6 Stunden melden: machsdir zeigt unbekannte oder ungenutzte Sensoren
+  // I²C-Bus beim ersten Bericht und danach alle 6 Stunden melden: machsdir.io zeigt unbekannte oder ungenutzte Sensoren
   static uint32_t i2cRepAt = 0;
   static bool i2cRepDone = false;
   if (sens::needI2c() && (!i2cRepDone || millis() - i2cRepAt > 21600000UL)) {
@@ -1202,7 +1202,7 @@ static int report() {
   if (code == 200) {
     netFails = 0;
   } else if (code <= 0 || code >= 500) {
-    if (code <= 0) netFails++;  // keine Verbindung zu machsdir (Server-Fehler zählen nicht als Netzproblem)
+    if (code <= 0) netFails++;  // keine Verbindung zu machsdir.io (Server-Fehler zählen nicht als Netzproblem)
     // Messung puffern und später nachsenden
     buf::push(millis(), liveJson.c_str());
     wakeDisplay();
@@ -1374,7 +1374,7 @@ static void startHs() {
   }
 }
 static void hsLoop() {
-  if (hsRestart) {  // aus machsdir geändert: mit neuen Einstellungen neu aufmachen
+  if (hsRestart) {  // aus machsdir.io geändert: mit neuen Einstellungen neu aufmachen
     hsRestart = false;
     if (apHs) stopAp();
   }
@@ -1400,7 +1400,7 @@ static void hsLoop() {
   }
 }
 
-// Hängt dieses Gerät an einem machsdir-Repeater? Dann dessen Namen merken (für machsdir: „über Repeater …“)
+// Hängt dieses Gerät an einem machsdir.io-Repeater? Dann dessen Namen merken (für machsdir.io: „über Repeater …“)
 static void viaCheck() {
   viaNode = "";
   if (!(WiFi.gatewayIP() == IPAddress(192, 168, 4, 1))) return;
@@ -1521,7 +1521,7 @@ static void wifiLoop() {
 #endif
     }
     staLostAt = 0;
-    // Verbunden, aber machsdir nicht erreichbar: nächstes WLAN probieren; offenes Netz nach 15 Min. verlassen,
+    // Verbunden, aber machsdir.io nicht erreichbar: nächstes WLAN probieren; offenes Netz nach 15 Min. verlassen,
     // damit das Gerät zurück in ein eigenes WLAN findet
     if (netFails >= 3 || (netOpen && anySaved() && millis() - netOpenAt > 900000)) {
       netFails = 0;
@@ -1547,7 +1547,7 @@ static bool auth() {
   webAt = millis();
   if (cUiPass.length() == 0) return true;
   if (web.authenticate("admin", cUiPass.c_str())) return true;
-  web.requestAuthentication(BASIC_AUTH, "machsdir Sensor");
+  web.requestAuthentication(BASIC_AUTH, "machsdir.io Sensor");
   return false;
 }
 // Schreibende Anfragen nur als JSON: Fremde Webseiten können so nichts heimlich ändern (CORS-Vorabprüfung).
@@ -1682,7 +1682,7 @@ static void hState() {
   ao["spec"] = cActs;
   ao["mqtt_cfg"] = cMqtt;
   ao["mqtt"] = mq.connected();
-  ao["mqtt_md"] = mq2Up();  // zusätzlich mit dem Broker von machsdir verbunden (eigener Broker + Befehle aus machsdir)
+  ao["mqtt_md"] = mq2Up();  // zusätzlich mit dem Broker von machsdir.io verbunden (eigener Broker + Befehle aus machsdir.io)
   String mh;
   int mp = 0;
   bool mt = true;
@@ -1721,7 +1721,7 @@ static void restartSoon() {
 }
 
 // ---------- Einrichtungs-Assistent (1.11) ----------
-// Beim ersten Aufruf der Weboberfläche: Geräte-WLAN-Passwort (Vorschlag), WLAN, machsdir, Module/Funk.
+// Beim ersten Aufruf der Weboberfläche: Geräte-WLAN-Passwort (Vorschlag), WLAN, machsdir.io, Module/Funk.
 // Das Passwort wird am Ende automatisch gesetzt – auch bei „Überspringen“ (dann der Vorschlag).
 static String genPass() {
   const char* A = "abcdefghjkmnpqrstuvwxyz23456789";  // ohne l, i, o, 0, 1 (verwechselbar)
@@ -1924,12 +1924,12 @@ static void hAct() {
 // Name wie im Manifest (public/downloads/fw/manifest-node-*.json) – nur dann bietet das Fenster „Update“ an
 static String fwTitle() {
 #if HELTEC
-  return "machsdir Firmware (Heltec WiFi LoRa 32 V3/V4)";
+  return "machsdir.io Firmware (Heltec WiFi LoRa 32 V3/V4)";
 #else
-  if (MD_TITLE[0]) return String("machsdir Firmware (") + MD_TITLE + ")";  // Arduino-Boards: Name wie im Manifest
+  if (MD_TITLE[0]) return String("machsdir.io Firmware (") + MD_TITLE + ")";  // Arduino-Boards: Name wie im Manifest
   String b = MD_BOARD;
   b.toUpperCase();
-  return "machsdir Firmware (" + b + ")";
+  return "machsdir.io Firmware (" + b + ")";
 #endif
 }
 static void improvSetup() {
@@ -2169,7 +2169,7 @@ static void hLorawanCfg() {
 static void loraForward(const String& j) {
   if (fwdN < 6) fwdQ[fwdN++] = j;
 }
-// Kurznachrichten der Funkstrecke an machsdir weitergeben (gesendete und empfangene), damit man sie dort
+// Kurznachrichten der Funkstrecke an machsdir.io weitergeben (gesendete und empfangene), damit man sie dort
 // anzeigen, in einen Baustein schreiben und in Automationen nutzen kann. Ohne Geräteschlüssel bleibt alles lokal.
 static void loraMsg(uint32_t from, uint32_t to, const String& text, bool mine, int rssi, float snr, uint32_t seq) {
   if (!cKey.length() || !text.length()) return;
@@ -2192,7 +2192,7 @@ static void loraMsg(uint32_t from, uint32_t to, const String& text, bool mine, i
   serializeJson(d, s);
   loraForward(s);
 }
-// Antwort von machsdir auf einen weitergereichten Funkbericht: offene Einstellungen per Funk an den Sender geben
+// Antwort von machsdir.io auf einen weitergereichten Funkbericht: offene Einstellungen per Funk an den Sender geben
 // (nur kleine Felder; geht nicht durch, kommt die Änderung mit dem nächsten Bericht des Senders einfach noch mal)
 static void relayCfg(const String& req, const String& resp) {
   JsonDocument q, a;
@@ -2357,7 +2357,7 @@ static void showOled() {
               : "Fehler " + String(lastCode);
   if (batMv) st += "  " + String(batMv / 1000.0f, 2) + "V";
   if (claim::on()) {  // Einrichtungscode groß anzeigen
-    oled.text(2, claim::code.length() ? "Code in machsdir:" : "Code wird geholt ...", true);
+    oled.text(2, claim::code.length() ? "Code in machsdir.io:" : "Code wird geholt ...", true);
     if (claim::code.length()) oled.big(3, claim::code);
     oled.text(5, "Geraete > hinzufuegen");
     oled.show();
@@ -2532,7 +2532,7 @@ void setup() {
     serializeJson(c, o);
     return o;
   };
-  // Einstellungen aus machsdir per Funk (über den Empfänger): übernehmen und gleich bestätigen
+  // Einstellungen aus machsdir.io per Funk (über den Empfänger): übernehmen und gleich bestätigen
   lora::onCfg = [](const JsonDocument& d) {
     applyRemote(d.as<JsonVariantConst>(), d["s"] | 0u, true);
     lora::hello();
@@ -2626,7 +2626,7 @@ static void loopBody() {
   }
 
 #if HELTEC
-  // Automatisch: ohne Internet (WLAN seit 90 s weg oder machsdir zweimal nicht erreicht) eigene Werte per Funk
+  // Automatisch: ohne Internet (WLAN seit 90 s weg oder machsdir.io zweimal nicht erreicht) eigene Werte per Funk
   if (lora::cMode == lora::AUTO) {
     bool conn = WiFi.status() == WL_CONNECTED;
     bool was = lora::autoSend;
@@ -2698,7 +2698,7 @@ static void loopBody() {
   // Ersatzweg LoRaWAN: auch ohne Geräteschlüssel/WLAN im Intervall über LoRaWAN melden
   if (!ready && scan::sensors() && due && lwFallbackNow() && !cKey.length()) report();
 #endif
-  // Automatisch über Funk, aber WLAN da: alle 5 Min. prüfen, ob machsdir wieder erreichbar ist
+  // Automatisch über Funk, aber WLAN da: alle 5 Min. prüfen, ob machsdir.io wieder erreichbar ist
   if (ready && viaLora && lora_auto() && millis() - lastSend > 300000) report();
   // Uhr gestellt? Dann gepufferte Messungen nachsenden (alle 3 s eine)
   if (!timeOkAt && time(nullptr) > 1700000000) timeOkAt = millis();
@@ -2706,7 +2706,7 @@ static void loopBody() {
 #endif
   scan::stable();
 #if MD_WIFI
-  // Funk-Scanner: Bluetooth-Suche läuft im Hintergrund, Bericht alle 30 s (oder wie machsdir es vorgibt)
+  // Funk-Scanner: Bluetooth-Suche läuft im Hintergrund, Bericht alle 30 s (oder wie machsdir.io es vorgibt)
   if (scan::active() && scan::loop(ready, apOn)) scanReport();
 #endif
   delay(5);

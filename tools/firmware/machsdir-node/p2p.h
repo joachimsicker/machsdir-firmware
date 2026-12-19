@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
-// machsdir-Funkstrecke: LoRa von Gerät zu Gerät (ohne LoRaWAN-Netz) – Rahmen, Verschlüsselung, Kopplung, Regionen, Sendezeit.
+// machsdir.io-Funkstrecke: LoRa von Gerät zu Gerät (ohne LoRaWAN-Netz) – Rahmen, Verschlüsselung, Kopplung, Regionen, Sendezeit.
 // Ohne Arduino-Abhängigkeit: auf dem Gerät mit mbedTLS, im Test auf dem PC mit OpenSSL (-DP2P_HOST_TEST, tests/firmware/p2p_test.cpp).
 // Gemeinsame Datei: tools/firmware/common → mit tools/dev/sync-firmware.sh in die Sketches kopieren.
 //
@@ -37,7 +37,7 @@
 namespace p2p {
 
 static const uint8_t MAGIC = 0xB5, VER = 1;
-enum Type : uint8_t { DATA = 1, MSG = 2, ACK = 3, HELLO = 4, REQ = 5, PAIR_REQ = 6, PAIR_RESP = 7, CFG = 8 };  // CFG: Einstellungen aus machsdir (über den Empfänger)
+enum Type : uint8_t { DATA = 1, MSG = 2, ACK = 3, HELLO = 4, REQ = 5, PAIR_REQ = 6, PAIR_RESP = 7, CFG = 8 };  // CFG: Einstellungen aus machsdir.io (über den Empfänger)
 static const uint32_t ALL = 0xFFFFFFFFu;
 static const size_t HDR = 18, TAG = 8, OVERHEAD = HDR + TAG, MAXFRAME = 255, MAXPLAIN = MAXFRAME - OVERHEAD;
 static const uint8_t MAX_HOPS = 3;
@@ -205,7 +205,7 @@ inline void writeHead(const Head& h, uint8_t* out) {
   out[17] = h.hops;
 }
 
-// Kopf lesen ohne Schlüssel (Repeater, Kopplung). false = kein machsdir-Rahmen.
+// Kopf lesen ohne Schlüssel (Repeater, Kopplung). false = kein machsdir.io-Rahmen.
 inline bool peek(const uint8_t* in, size_t n, Head& h) {
   if (n < HDR || in[0] != MAGIC || (in[1] >> 4) != VER) return false;
   h.type = in[1] & 0x0F;

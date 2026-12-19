@@ -1,4 +1,4 @@
-machsdir Mini – Arduino Uno (R3) und Arduino Nano (klassisch, ATmega328P)
+machsdir.io Mini – Arduino Uno (R3) und Arduino Nano (klassisch, ATmega328P)
 ==========================================================================
 
 Diese Boards haben kein Netz und nur 2 KB Arbeitsspeicher. Der Sketch misst und schreibt jede Messung als Zeile

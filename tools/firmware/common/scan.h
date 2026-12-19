@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
-// Funk-Scanner als Betriebsart von „machsdir Sensor“ (ESP32-Familie mit Bluetooth: ESP32, S3, C3, C6, Heltec).
-// Meldet an dieselbe Schnittstelle wie die Sensoren – machsdir erkennt die Scanner-Meldung am Feld "scanner":
-//   - Bluetooth-LE-Werbepakete (machsdir entschlüsselt BTHome/Shelly BLU, RuuviTag, Xiaomi ATC/pvvx, iBeacon)
+// Funk-Scanner als Betriebsart von „machsdir.io Sensor“ (ESP32-Familie mit Bluetooth: ESP32, S3, C3, C6, Heltec).
+// Meldet an dieselbe Schnittstelle wie die Sensoren – machsdir.io erkennt die Scanner-Meldung am Feld "scanner":
+//   - Bluetooth-LE-Werbepakete (machsdir.io entschlüsselt BTHome/Shelly BLU, RuuviTag, Xiaomi ATC/pvvx, iBeacon)
 //   - WLAN-Netze in Reichweite (optional)
 //   - Anzahl suchender Handys (optional; Adressen nur gesalzen gehasht im RAM, nie gesendet)
 //   - Befehle der Gerätebrücke (BLE lesen/schreiben bei Geräten mit eingetragener MAC)
@@ -349,7 +349,7 @@ static void build(JsonDocument& doc, const String& name, const char* fw) {
   if (results["results"].size() > 0) doc["results"] = results["results"];
 }
 
-// Antwort von machsdir: Intervall und Befehle
+// Antwort von machsdir.io: Intervall und Befehle
 static void answer(int code, const String& resp) {
   lastCode = code;
   if (code != 200) return;  // Ergebnisse bleiben für den nächsten Versuch

@@ -1,16 +1,16 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 /*
-  machsdir BLE – Bluetooth-Sensor im BTHome-Format für ESP32-H2 und Seeed XIAO nRF52840
+  machsdir.io BLE – Bluetooth-Sensor im BTHome-Format für ESP32-H2 und Seeed XIAO nRF52840
   ----------------------------------------------------------------------------------------
-  Diese Boards haben kein WLAN. Sie messen mit denselben Modulen wie die anderen machsdir-Firmwares (sensors.h)
-  und senden die Werte als Bluetooth-Werbung im offenen Format BTHome v2. Jeder Funk-Scanner von machsdir in der
+  Diese Boards haben kein WLAN. Sie messen mit denselben Modulen wie die anderen machsdir.io-Firmwares (sensors.h)
+  und senden die Werte als Bluetooth-Werbung im offenen Format BTHome v2. Jeder Funk-Scanner von machsdir.io in der
   Nähe (ESP32, Heltec, Raspberry Pi, Android, Shelly, Browser) nimmt sie auf – das Gerät erscheint dort automatisch.
 
   Strom sparen:
     ESP32-H2:      misst, sendet etwa 2 Sekunden lang und schläft dann bis zur nächsten Messung (Tiefschlaf).
     XIAO nRF52840: wirbt dauerhaft alle 2 Sekunden mit den letzten Werten – der Chip schläft dazwischen von selbst.
   Nach dem Einstecken bzw. RESET bleibt das Gerät 2 Minuten wach: Zeit für die Einrichtung über USB
-  (machsdir → Schnittstelle → „Über USB einrichten“, MDCFG-Protokoll, 115200 Baud).
+  (machsdir.io → Schnittstelle → „Über USB einrichten“, MDCFG-Protokoll, 115200 Baud).
   Einstellungen: name, interval (Sekunden), mods (Module und Pins), awake (1 = nie schlafen, Bewegung sofort melden).
 
   Arduino IDE: ESP32-H2 – Boardverwalter „esp32“ (Espressif), Board „ESP32H2 Dev Module“.

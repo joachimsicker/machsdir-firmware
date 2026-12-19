@@ -1,20 +1,20 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
 /*
-  machsdir Sensor für STM32 (STM32duino) und Arduino UNO R4 (ArduinoCore-renesas)
+  machsdir.io Sensor für STM32 (STM32duino) und Arduino UNO R4 (ArduinoCore-renesas)
   ------------------------------------------------------------------------------
   Gleiche Module wie die ESP32-Firmware (DS18B20, BH1750, BME280/BMP280, PIR, Reed, Bodenfeuchte, LDR, HC-SR04),
   aber ohne eigenes WLAN. Je nach Board und Build eine dieser Verbindungen:
 
     MD_NET_ETH   Nucleo-F429ZI / F767ZI: Ethernet (LAN-Buchse), HTTPS über SSLClient (Vertrauensanker in trust_anchors.h)
     MD_NET_AT    Black Pill / Blue Pill: WLAN über ESP32/ESP-01 mit AT-Firmware an Serial2 (PA2 TX → RX des ESP, PA3 RX ← TX)
-    MD_NET_LORA  Nucleo-WL55JC: LoRaWAN (OTAA, EU868), Cayenne LPP auf Port 10 – machsdir entschlüsselt selbst
+    MD_NET_LORA  Nucleo-WL55JC: LoRaWAN (OTAA, EU868), Cayenne LPP auf Port 10 – machsdir.io entschlüsselt selbst
     MD_NET_ESP8266 ESP8266 (D1 mini, NodeMCU): WLAN, HTTPS (BearSSL)
     MD_NET_CELL  LILYGO T-SIM7080G-S3: Mobilfunk LTE-M / NB-IoT über das SIM7080G (TinyGSM), Strom über die PMU AXP2101
     MD_NET_WIFIS3 Arduino UNO R4 WiFi: WLAN über das eingebaute ESP32-S3-Modul (WiFiS3), HTTPS mit Zertifikatsprüfung
                  durch das Modul. UNO R4 Minima: nur USB.
     (immer)      USB: jede Messung zusätzlich als Zeile „MDREP {…}“ – `machsdir sensor --serial` schickt sie weiter
 
-  Einrichtung über USB (115200 Baud, MDCFG-Protokoll) – am einfachsten in machsdir auf der Schnittstellen-Seite
+  Einrichtung über USB (115200 Baud, MDCFG-Protokoll) – am einfachsten in machsdir.io auf der Schnittstellen-Seite
   „Über USB einrichten“ (Chrome/Edge). Felder: name, key, server, interval, mods, ssid, pass, dev_eui, join_eui, app_key.
 
   Arduino IDE: Boardverwalter „STM32 MCU based boards“ (STMicroelectronics), Bibliotheken „ArduinoJson“ (7.x), „OneWire“,
@@ -306,7 +306,7 @@ static bool netReady() {
 #endif
 }
 
-// An machsdir schicken: Server-Adresse (https://host[:port]/pfad/) + tail
+// An machsdir.io schicken: Server-Adresse (https://host[:port]/pfad/) + tail
 static int srvPost(const String& tail, const String& secret, const String& body, String* resp = nullptr) {
   if (!netReady()) return -2;
 #if defined(MD_NET_ESP8266)
@@ -332,8 +332,8 @@ static int srvPost(const String& tail, const String& secret, const String& body,
 #endif
 }
 
-// Einrichtungscode: ohne Schlüssel einen kurzen Code bei machsdir holen, über USB ausgeben und nachfragen.
-// Gibt der Kunde den Code in machsdir ein, bekommt das Gerät seinen Schlüssel (nur mit dem geheimen Zufallswert).
+// Einrichtungscode: ohne Schlüssel einen kurzen Code bei machsdir.io holen, über USB ausgeben und nachfragen.
+// Gibt der Kunde den Code in machsdir.io ein, bekommt das Gerät seinen Schlüssel (nur mit dem geheimen Zufallswert).
 namespace claim {
 String code = "";
 String nonce = "";
@@ -379,7 +379,7 @@ static void claimLoop() {
     String nc = r["data"]["code"] | "";
     if (nc != claim::code) {
       claim::code = nc;
-      mdcfg::out.printf("Einrichtungscode: %s – in machsdir unter Geräte → Gerät hinzufügen eingeben\n", nc.c_str());
+      mdcfg::out.printf("Einrichtungscode: %s – in machsdir.io unter Geräte → Gerät hinzufügen eingeben\n", nc.c_str());
     }
   } else if (st == "expired" || st == "done") {
     claim::nonce = "";
@@ -395,7 +395,7 @@ static void claimLoop() {
     if (!cName.length() && nm.length()) cfg["name"] = nm.substring(0, 24);
     String j;
     serializeJson(cfg, j);
-    mdcfg::out.println("Von machsdir übernommen – Geräteschlüssel gespeichert, starte neu");
+    mdcfg::out.println("Von machsdir.io übernommen – Geräteschlüssel gespeichert, starte neu");
     mdcfg::apply(j.c_str());  // speichert und startet neu
   }
 }

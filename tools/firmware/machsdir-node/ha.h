@@ -1,6 +1,6 @@
-// machsdir – Home Assistant: MQTT Discovery (seit 1.18.0)
+// machsdir.io – Home Assistant: MQTT Discovery (seit 1.18.0)
 // Meldet Messwerte und Ausgänge eines Geräts bei Home Assistant an (homeassistant/<typ>/<gerät>/<objekt>/config).
-// Nur mit EIGENEM Broker (Einstellung „mqtt“ = host[:port]) – den Broker von machsdir erreicht Home Assistant nicht.
+// Nur mit EIGENEM Broker (Einstellung „mqtt“ = host[:port]) – den Broker von machsdir.io erreicht Home Assistant nicht.
 // Themen des Geräts: <basis>/values (alle Messwerte als JSON), <basis>/<ausgang>/ha_state (ON/OFF bzw. 0–100), Befehle aus Home Assistant
 // an <basis>/<ausgang>/ha ("ON", "OFF", "PRESS" oder 0–100), Verfügbarkeit <basis>/status (online/offline).
 //
@@ -11,7 +11,7 @@
 
 namespace ha {
 
-static bool cOn = false;                 // Discovery an (Weboberfläche oder aus machsdir)
+static bool cOn = false;                 // Discovery an (Weboberfläche oder aus machsdir.io)
 static String cPre = "homeassistant";    // Discovery-Präfix (wie in Home Assistant eingestellt)
 
 struct Kind { const char* key; const char* unit; const char* cls; };

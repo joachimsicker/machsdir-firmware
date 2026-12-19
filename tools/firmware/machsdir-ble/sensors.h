@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
-// Sensor-Treiber für machsdir Sensor. Jeder Sensor liefert ein JSON-Objekt mit seinen Feldern,
-// der Schlüssel ist „typ:kennung“ (so erwartet es machsdir, siehe app/Integrations/Diy.php).
+// Sensor-Treiber für machsdir.io Sensor. Jeder Sensor liefert ein JSON-Objekt mit seinen Feldern,
+// der Schlüssel ist „typ:kennung“ (so erwartet es machsdir.io, siehe app/Integrations/Diy.php).
 // Gemeinsame Datei: tools/firmware/common → mit tools/dev/sync-firmware.sh in die Sketches kopieren.
 #pragma once
 #include <Arduino.h>

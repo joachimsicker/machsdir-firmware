@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Joachim Sicker – machsdir.io · MIT-Lizenz (siehe LICENSE) · Hinweis auf machsdir.io bei Weitergabe bitte erhalten
-// machsdir – Kommandozeile für die machsdir-API (https://machsdir.io).
+// machsdir.io – Kommandozeile für die machsdir.io-API (https://machsdir.io).
 //
 // Nur Go-Standardbibliothek, eine Datei, keine Abhängigkeiten.
-// Bauen: go build -trimpath -ldflags "-s -w" -o machsdir .
+// Bauen: go build -trimpath -ldflags "-s -w" -o machsdir.io .
 package main
 
 import (

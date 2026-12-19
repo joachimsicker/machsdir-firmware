@@ -1,5 +1,5 @@
 {
-  "name": "machsdir Firmware (Olimex ESP32-POE-ISO)",
+  "name": "machsdir.io Firmware (Olimex ESP32-POE-ISO)",
   "version": "1.9.0",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,

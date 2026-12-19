@@ -1,8 +1,8 @@
-machsdir BLE – Bluetooth-Sensor (BTHome) für ESP32-H2 und Seeed XIAO nRF52840
+machsdir.io BLE – Bluetooth-Sensor (BTHome) für ESP32-H2 und Seeed XIAO nRF52840
 ==============================================================================
 
-Diese Boards haben kein WLAN. Sie messen mit denselben Modulen wie die anderen machsdir-Firmwares und senden die
-Werte als Bluetooth-Werbung im offenen Format BTHome v2. Jeder machsdir-Funk-Scanner in Reichweite (ESP32/Heltec
+Diese Boards haben kein WLAN. Sie messen mit denselben Modulen wie die anderen machsdir.io-Firmwares und senden die
+Werte als Bluetooth-Werbung im offenen Format BTHome v2. Jeder machsdir.io-Funk-Scanner in Reichweite (ESP32/Heltec
 mit „Bluetooth-Geräte melden“, Raspberry Pi, Android-App, Shelly, Browser) nimmt sie auf – das Gerät erscheint dort.
 
 Strom sparen
@@ -10,7 +10,7 @@ Strom sparen
                  Bewegung/Tür sofort melden.
   XIAO nRF52840: wirbt dauerhaft alle 2 s, der Chip schläft dazwischen von selbst. Meldet auch die Akkuspannung.
 
-Einrichtung: nach dem Einstecken/RESET bleibt das Gerät 2 Minuten wach – dann in machsdir auf der Schnittstellen-Seite
+Einrichtung: nach dem Einstecken/RESET bleibt das Gerät 2 Minuten wach – dann in machsdir.io auf der Schnittstellen-Seite
 „Über USB einrichten“ (Chrome/Edge): Name, Messabstand, Module und Pins.
 
 Aufspielen
