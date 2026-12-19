@@ -56,6 +56,7 @@
 #include "webui.h"
 #include "roots.h"  // Zertifikate für offene WLANs
 #include "improv.h"  // „Im Browser installieren“ erkennt das Gerät → Update statt Neuinstallation
+#include "mqdiag.h"  // MQTT-Selbstdiagnose (1.18.6) – eigene Datei: Arduino erzeugt sonst Prototypen vor dem Typ
 // MQTT (Aktoren schalten sofort). Fehlt die Bibliothek PubSubClient, baut die Firmware trotzdem –
 // Ausgänge holen ihre Befehle dann nur per HTTP (alle 10 s).
 #if __has_include(<PubSubClient.h>)
@@ -692,46 +693,6 @@ static inline bool mq2Up() { return mq2.connected(); }
 #define MQ2 0
 static inline bool mq2Up() { return false; }
 #endif
-// MQTT-Selbstdiagnose (1.18.6): seit wann verbunden, Abbrüche seit dem Start, letzter Fehler (PubSubClient-Status) und wann.
-// Geht mit jedem Bericht an machsdir.io („mqd“) und in die Weboberfläche – damit sieht man, warum Befehle mal per HTTP kamen.
-struct MqDiag {
-  uint32_t since = 0;   // millis() beim Verbinden (0 = getrennt)
-  uint16_t drops = 0;   // Abbrüche einer bestehenden Verbindung
-  uint16_t fails = 0;   // fehlgeschlagene Anmeldungen
-  int err = 0;          // letzter Fehler (-4 Zeitüberschreitung, -3 getrennt, -2 nicht erreichbar, 4/5 Anmeldung abgelehnt …)
-  uint32_t errAt = 0;   // millis() des letzten Fehlers
-  bool was = false;
-};
-static MqDiag mqD, mq2D;
-static uint32_t actFastUntil = 0;  // nach einem Abbruch: Befehle 60 s lang alle 2 s per HTTP abholen
-// Zustand prüfen; true = Verbindung ist gerade abgebrochen
-static bool mqDiagTick(MqDiag& d, bool up, int state) {
-  bool drop = false;
-  if (up && !d.was) d.since = millis();
-  if (!up && d.was) {
-    d.since = 0;
-    d.drops++;
-    d.err = state;
-    d.errAt = millis();
-    actFastUntil = millis() + 60000;
-    drop = true;
-  }
-  d.was = up;
-  return drop;
-}
-static void mqDiagFail(MqDiag& d, int state) {
-  d.fails++;
-  d.err = state;
-  d.errAt = millis();
-  if (!actFastUntil || (int32_t)(millis() - actFastUntil) > 0) actFastUntil = millis() + 60000;
-}
-static void mqDiagJson(JsonObject o, const MqDiag& d) {
-  o["up"] = d.since ? (millis() - d.since) / 1000 : 0;
-  o["dr"] = d.drops;
-  o["fa"] = d.fails;
-  o["e"] = d.err;
-  if (d.errAt) o["ea"] = (millis() - d.errAt) / 1000;
-}
 
 // Einrichtungscode: Ohne Schlüssel holt sich das Gerät bei machsdir.io einen kurzen Code (z. B. K7Q-4MD), zeigt ihn an
 // (Display, Weboberfläche, USB) und fragt alle 5 s nach. Gibt der Kunde den Code in machsdir.io ein, bekommt das Gerät
