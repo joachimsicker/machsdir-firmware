@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.8** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.9** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.9 – Arduino Nesso N1: Display, LoRa, Lagesensor, Akku](#neu-in-1189--arduino-nesso-n1-display-lora-lagesensor-akku)
 - [Neu in 1.18.8 – MQTT wirklich eingebaut](#neu-in-1188--mqtt-wirklich-eingebaut)
 - [Neu in 1.18.7 – Grund, warum kein MQTT](#neu-in-1187--grund-warum-kein-mqtt)
 - [Neu in 1.18.6 – MQTT stabiler, Selbstdiagnose](#neu-in-1186--mqtt-stabiler-selbstdiagnose)
@@ -58,7 +59,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.8 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.9 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -86,6 +87,18 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.9 – Arduino Nesso N1: Display, LoRa, Lagesensor, Akku
+
+- **Farbdisplay** (ST7789, 240 × 135): zeigt dasselbe wie das OLED beim Heltec – Name, WLAN/IP, Status, Funkstrecke,
+  Einrichtungscode in Großschrift. Display-Modus (immer an / aus nach Zeit / nur bei Ereignis) in der Weboberfläche.
+- **LoRa** über den eingebauten SX1262: Funkstrecke (Sender, Empfänger, Repeater, Automatisch) und LoRaWAN (TTN,
+  ChirpStack) sind jetzt auch beim Nesso wählbar. Antennenschalter und Verstärker steuert die Firmware über den I/O-Expander.
+- **Eingebauter Lagesensor BMI270**: meldet `bmi270:0` mit Neigung (`pitch`, `roll` in °), Vibration (g, Spitzenwert)
+  und Drehung (`rotation`, °/s) – immer aktiv, ohne Modul-Schalter.
+- **Eingebauter Akku**: Spannung, Ladestand in % und „lädt“ aus der Ladestandsanzeige BQ27220 (Weboberfläche, Display, machsdir.io).
+- Taste **KEY1** wie PRG beim Heltec (kurz: Display wecken, 6 s: Werkseinstellungen).
+- Bau: neue Bibliothek **SparkFun BMI270 Arduino Library** (`arduino-cli lib install "SparkFun BMI270 Arduino Library"`).
 
 ## Neu in 1.18.8 – MQTT wirklich eingebaut
 

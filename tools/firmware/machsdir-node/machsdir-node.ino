@@ -31,6 +31,7 @@
 #include <ArduinoJson.h>
 #include "compat.h"
 #include "boards.h"
+#define MD_NODE 1  // für gemeinsame Dateien: Sketch machsdir-node (z. B. eingebauter Lagesensor des Nesso N1)
 #include "mdcfg.h"
 #include "sensors.h"
 #include "scan.h"  // Betriebsart Funk-Scanner (ESP32 mit Bluetooth)
@@ -93,8 +94,20 @@ struct PubSubClient {
 #include "lora.h"
 #include "lorawan.h"  // LoRaWAN (TTN, ChirpStack): nur LoRaWAN oder Ersatzweg für das WLAN
 #define HELTEC 1
+#define NESSO 0
+#elif defined(MD_NESSO)
+// Arduino Nesso N1 (1.18.9): Farbdisplay, LoRa SX1262 und LoRaWAN wie bei Heltec – HELTEC steht im Sketch für
+// „Board mit Display und LoRa“, NESSO für die wenigen Nesso-Besonderheiten.
+#include "nesso.h"
+#include "lcd_nesso.h"
+#include <esp_wifi.h>
+#include "lora.h"
+#include "lorawan.h"
+#define HELTEC 1
+#define NESSO 1
 #else
 #define HELTEC 0
+#define NESSO 0
 #endif
 #include "ha.h"      // Home Assistant: MQTT Discovery (1.18) – außerhalb von MD_WIFI, Einstellungen gibt es auf jedem Board (Pico ohne W: ungenutzt)
 #include "hwinfo.h"  // Board-Infos: Chip, Speicher, WLAN/Bluetooth/USB/LAN/LoRa
@@ -109,7 +122,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.8";
+static const char* FW = "machsdir-node/1.18.9";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -200,6 +213,7 @@ struct Unlocked {  // Abschnitt ohne Sperre: { Unlocked u; http.POST(…); }
 };
 String liveJson = "{}";
 int batMv = 0;
+int batPct = -1, batMa = 0;  // Ladestandsanzeige (Nesso N1): % und Strom (> 0 = lädt)
 int netFails = 0;              // Berichte in Folge ohne Verbindung zu machsdir.io
 uint32_t ethOkAt = 0;          // Ethernet mit Adresse seit (0 = nicht verbunden)
 
@@ -297,6 +311,10 @@ static void readLive() {
   ble::values(liveJson);  // BTHome: aktuelle Werte senden
 #if HELTEC
   batMv = board::batteryMv();
+#if defined(MD_BAT_GAUGE)
+  batPct = batMv ? board::batteryPct() : -1;
+  batMa = batMv ? board::batteryMa() : 0;
+#endif
 #endif
   lastRead = millis();
 }
@@ -341,6 +359,8 @@ static void baseDoc(JsonDocument& doc) {
   doc["board"] = boardName;
   doc["uptime"] = (uint32_t)(millis() / 1000);
   if (batMv) doc["bat"]["mv"] = batMv;
+  if (batMv && batPct >= 0) doc["bat"]["pct"] = batPct;   // Nesso N1: Ladestand aus der Ladestandsanzeige
+  if (batMv && batMa > 20) doc["bat"]["charging"] = true;
   JsonDocument live;
   deserializeJson(live, liveJson);
   doc["sensors"] = live.as<JsonObject>();
@@ -1634,6 +1654,8 @@ static void hState() {
   d["heap_max"] = (uint32_t)ESP.getMaxAllocHeap();  // größter zusammenhängender Block
 #endif
   d["bat_mv"] = batMv;
+  if (batPct >= 0) d["bat_pct"] = batPct;
+  if (batMa) d["bat_ma"] = batMa;
   hwDoc(d["hw"].to<JsonObject>(), true);
   d["wifi_fail"] = wifiFail;
   if (fwNew.length()) { d["fw_new"]["v"] = fwNew; d["fw_new"]["url"] = fwNewUrl; }
@@ -1982,7 +2004,7 @@ static void hAct() {
 // ---------------- Improv Serial (Installationsfenster im Browser) ----------------
 // Name wie im Manifest (public/downloads/fw/manifest-node-*.json) – nur dann bietet das Fenster „Update“ an
 static String fwTitle() {
-#if HELTEC
+#if HELTEC && !NESSO
   return "machsdir.io Firmware (Heltec WiFi LoRa 32 V3/V4)";
 #else
   if (MD_TITLE[0]) return String("machsdir.io Firmware (") + MD_TITLE + ")";  // Arduino-Boards: Name wie im Manifest
@@ -1999,7 +2021,7 @@ static void improvSetup() {
     f = fwTitle();
     v = String(FW).substring(String(FW).indexOf('/') + 1);
     c = f.substring(f.indexOf('(') + 1, f.length() - 1);
-#if HELTEC
+#if HELTEC && !NESSO
     c = "ESP32-S3";
 #endif
     n = cName.length() ? cName : nodeId;
@@ -2414,7 +2436,8 @@ static void showOled() {
   String st = lastCode == 200 ? "OK vor " + String((millis() - lastSend) / 1000) + " s"
               : lastCode == 0 ? (cKey.length() ? "wartet" : "Schluessel fehlt")
               : "Fehler " + String(lastCode);
-  if (batMv) st += "  " + String(batMv / 1000.0f, 2) + "V";
+  if (batMv && batPct >= 0) st += "  " + String(batPct) + "%" + (batMa > 20 ? "+" : "");  // + = lädt
+  else if (batMv) st += "  " + String(batMv / 1000.0f, 2) + "V";
   if (claim::on()) {  // Einrichtungscode groß anzeigen
     oled.text(2, claim::code.length() ? "Code in machsdir.io:" : "Code wird geholt ...", true);
     if (claim::code.length()) oled.big(3, claim::code);
@@ -2475,7 +2498,12 @@ void setup() {
   Serial0.begin(115200);
   Serial0.printf("\n[start] %s\n", FW);
 #endif
-#if HELTEC
+#if NESSO
+  boardName = MD_BOARD;
+  md_board_init();  // 5 V für die Grove-Buchse
+  board::begin(1, -1);
+  oled.begin(-1, -1, -1);
+#elif HELTEC
   int v = board::detect();
   board::begin(v, -1);
   boardName = v == 4 ? "heltec-v4" : "heltec-v3";
@@ -2638,6 +2666,8 @@ void setup() {
 static bool buttonDown() {
 #if defined(ARDUINO_ARCH_RP2040)
   return BOOTSEL;
+#elif NESSO
+  return board::keyDown();  // KEY1 am I/O-Expander
 #else
   return MD_BTN >= 0 && digitalRead(MD_BTN) == LOW;
 #endif

@@ -16,6 +16,8 @@ static const int VBAT = 1;        // Akkuspannung über Teiler 390k/100k
 static const int ADC_CTRL = 37;   // schaltet den Teiler zu
 static const int LORA_NSS = 8, LORA_SCK = 9, LORA_MOSI = 10, LORA_MISO = 11, LORA_RST = 12, LORA_BUSY = 13, LORA_DIO1 = 14;
 static const float LORA_TCXO = 1.8;
+static const bool LORA_LDO = false;          // Regler: DC-DC
+static const bool LORA_DIO2_SWITCH = true;   // Antennenschalter über DIO2
 // nur V4: Sende-/Empfangsverstärker (FEM). V4.2 = GC1109, V4.3 = KCT8103L – wir bedienen beide.
 static const int FEM_POWER = 7, FEM_EN = 2, FEM_PA_V42 = 46, FEM_CTX_V43 = 5;
 static const int FEM_GAIN_DB = 11;  // Verstärkung bei kleiner Eingangsleistung

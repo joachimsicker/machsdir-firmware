@@ -600,9 +600,9 @@ static bool begin(uint32_t id) {
   int boardMax = board::version == 4 ? 28 : 22;
   dbm = p2p::allowedDbm(*reg, cDbm, cGain, boardMax);
   int sf = constrain(cSf, 7, 12);
-  int st = radio.begin(reg->khz / 1000.0f, reg->bw, sf, 5, RADIOLIB_SX126X_SYNC_WORD_PRIVATE, board::radioDbm(dbm), 12, board::LORA_TCXO, false);
+  int st = radio.begin(reg->khz / 1000.0f, reg->bw, sf, 5, RADIOLIB_SX126X_SYNC_WORD_PRIVATE, board::radioDbm(dbm), 12, board::LORA_TCXO, board::LORA_LDO);
   curSf = sf;
-  if (st == RADIOLIB_ERR_NONE) st = radio.setDio2AsRfSwitch(true);
+  if (st == RADIOLIB_ERR_NONE && board::LORA_DIO2_SWITCH) st = radio.setDio2AsRfSwitch(true);
   if (st == RADIOLIB_ERR_NONE) st = radio.setCRC(2);
   ok = st == RADIOLIB_ERR_NONE;
   if (!ok) {

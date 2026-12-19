@@ -14,6 +14,9 @@
 #include <DallasTemperature.h>
 #include <VL53L0X.h>
 #include <VL53L1X.h>
+#if defined(MD_NESSO) && defined(MD_NODE)
+#include <SparkFun_BMI270_Arduino_Library.h>  // eingebauter Lagesensor des Nesso N1 (braucht beim Start eine Konfigurationsdatei)
+#endif
 
 namespace sens {
 
@@ -944,6 +947,43 @@ static bool mhzRead(int& ppm) {
   return ppm > 0 && ppm < 10000;
 }
 
+// ---------------- Nesso N1: eingebauter Lagesensor BMI270 (Neigung, Vibration, Drehung) ----------------
+// Immer aktiv, ohne Modul-Schalter: Er sitzt fest im Gerät (I²C 0x68 am internen Bus 10/8). Meldet „bmi270:0“.
+#if defined(MD_NESSO) && defined(MD_NODE)
+static BMI270 imu;
+static bool imuOk = false;
+static uint8_t imuTries = 0;
+static uint32_t imuAt = 0;
+static float imuPeak = 0, imuRot = 0, imuX = 0, imuY = 0, imuZ = 1;
+static void imuBegin() {
+  if (imuOk || imuTries >= 3) return;
+  imuTries++;
+  imuOk = imu.beginI2C(0x68, Wire) == BMI2_OK;
+}
+static void imuTick() {  // 50-mal pro Sekunde: Ausschlag und Drehung merken, langsam abklingen lassen (~10 s)
+  if (millis() - imuAt < 20) return;
+  imuAt = millis();
+  if (!imuOk) {
+    static uint32_t tryAt = 0;  // erster Versuch nach 3 s, danach höchstens alle 60 s (insgesamt 3)
+    if (millis() > 3000 && (!tryAt || millis() - tryAt > 60000)) {
+      tryAt = millis();
+      imuBegin();
+    }
+    return;
+  }
+  if (imu.getSensorData() != BMI2_OK) return;
+  imuX = imu.data.accelX;
+  imuY = imu.data.accelY;
+  imuZ = imu.data.accelZ;
+  float dev = fabsf(sqrtf(imuX * imuX + imuY * imuY + imuZ * imuZ) - 1.0f);
+  imuPeak = std::max(imuPeak * 0.9965f, dev);
+  float gx = imu.data.gyroX, gy = imu.data.gyroY, gz = imu.data.gyroZ;
+  imuRot = std::max(imuRot * 0.9965f, sqrtf(gx * gx + gy * gy + gz * gz));
+}
+#else
+static void imuTick() {}
+#endif
+
 // ---------------- Impulse: S0-Stromzähler, Durchfluss YF-S201, Regenmesser, Zähler ----------------
 static volatile uint32_t pCount = 0, pLast = 0, pGap = 0;
 static uint16_t pDebounce = 20;
@@ -1251,6 +1291,7 @@ static void begin() {
 static void tick() {
   sgp30Tick();
   mpuTick();
+  imuTick();
   uartTick();
   pulseTick();
   gpsTick();
@@ -1527,6 +1568,16 @@ static int read(JsonObject o) {
       n++;
     }
   }
+#if defined(MD_NESSO) && defined(MD_NODE)
+  if (imuOk) {
+    JsonObject q = o["bmi270:0"].to<JsonObject>();
+    q["pitch"] = r1(atan2f(-imuX, sqrtf(imuY * imuY + imuZ * imuZ)) * 57.2958f);
+    q["roll"] = r1(atan2f(imuY, imuZ) * 57.2958f);
+    q["vibration"] = roundf(imuPeak * 1000) / 1000;
+    q["rotation"] = r1(imuRot);  // stärkste Drehung der letzten Sekunden in °/s
+    n++;
+  }
+#endif
   if (m.hx) {
     long raw;
     if (hxMedian(raw)) {
@@ -1592,6 +1643,9 @@ static void info(JsonObject o) {
   if (m.tsl) o["tsl2591"] = tslOk ? 1 : 0;
   if (m.vl) o["vl53"] = vl1 ? "VL53L1X" : (vl0 ? "VL53L0X" : "");
   if (m.mpu) o["mpu6050"] = mpuAddr ? 1 : 0;
+#if defined(MD_NESSO) && defined(MD_NODE)
+  o["bmi270"] = imuOk ? 1 : 0;  // eingebauter Lagesensor
+#endif
   if (m.sds || m.pms) o[m.sds ? "sds011" : "pms5003"] = pmAt ? 1 : 0;
   if (m.soil) o["soil_mv"] = soilMv;
   if (m.hx) o["hx_raw"] = hxLast;

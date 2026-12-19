@@ -165,8 +165,8 @@ static bool begin(SX1262& radio, const String& region, uint64_t mac, int maxDbm)
   lw::region = region;
   board::fem(true);
   SPI.begin(board::LORA_SCK, board::LORA_MISO, board::LORA_MOSI, board::LORA_NSS);
-  int st = radio.begin(868.0, 125.0, 9, 7, RADIOLIB_SX126X_SYNC_WORD_PRIVATE, board::radioDbm(14), 8, board::LORA_TCXO, false);
-  if (st == RADIOLIB_ERR_NONE) st = radio.setDio2AsRfSwitch(true);
+  int st = radio.begin(868.0, 125.0, 9, 7, RADIOLIB_SX126X_SYNC_WORD_PRIVATE, board::radioDbm(14), 8, board::LORA_TCXO, board::LORA_LDO);
+  if (st == RADIOLIB_ERR_NONE && board::LORA_DIO2_SWITCH) st = radio.setDio2AsRfSwitch(true);
   if (st != RADIOLIB_ERR_NONE) {
     lastErr = "radio " + String(st);
     return false;
@@ -340,7 +340,9 @@ static void sleep(uint32_t seconds) {
   if (seconds < 30) seconds = 30;
   board::sleepPins();
   esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
+#if !defined(MD_NESSO)  // Nesso N1: Tasten am I/O-Expander, ESP32-C6 ohne ext0 – nur der Zeitgeber weckt
   esp_sleep_enable_ext0_wakeup((gpio_num_t)board::BUTTON, 0);
+#endif
   esp_deep_sleep_start();
 }
 static bool wokeByTimer() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER; }
