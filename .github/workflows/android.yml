@@ -1,4 +1,4 @@
-# Baut die Android-App „machsdir Scanner“ (tools/android) und legt die APK als Artefakt ab.
+# Baut die Android-App „machsdir.io Scanner“ (tools/android) und legt die APK als Artefakt ab.
 # Optional eigener Signierschlüssel über Secrets, sonst Debug-Signatur.
 name: Android-App
 
@@ -13,20 +13,20 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       # Paket „tools“ gibt es in neuen Kommandozeilen-Werkzeugen (ab 16.0) nicht mehr – die Vorgabe der Action
       # („tools platform-tools“) bricht deshalb ab. Nur das installieren, was der Bau braucht (compileSdk 34).
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Signierschlüssel (optional)
         env:
@@ -51,7 +51,7 @@ jobs:
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk machsdir-scanner.apk
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: machsdir-scanner-apk
           path: tools/android/machsdir-scanner.apk
