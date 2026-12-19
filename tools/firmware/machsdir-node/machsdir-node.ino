@@ -57,9 +57,11 @@
 #include "roots.h"  // Zertifikate für offene WLANs
 #include "improv.h"  // „Im Browser installieren“ erkennt das Gerät → Update statt Neuinstallation
 #include "mqdiag.h"  // MQTT-Selbstdiagnose (1.18.6) – eigene Datei: Arduino erzeugt sonst Prototypen vor dem Typ
-// MQTT (Aktoren schalten sofort). Fehlt die Bibliothek PubSubClient, baut die Firmware trotzdem –
-// Ausgänge holen ihre Befehle dann nur per HTTP (alle 10 s).
-#if __has_include(<PubSubClient.h>)
+// MQTT (Aktoren schalten sofort): Bibliothek PubSubClient ist Pflicht. Kein __has_include – arduino-cli/Arduino IDE
+// binden Bibliotheken nur über echte #include-Zeilen ein; mit __has_include fehlte sie bis 1.18.7 in allen Builds
+// (Weboberfläche: „Diese Firmware wurde ohne MQTT gebaut“, Befehle nur per HTTP alle 10 s).
+// Wer bewusst ohne MQTT bauen will: -DMD_NO_MQTT (bzw. #define MD_NO_MQTT vor diesem Block).
+#ifndef MD_NO_MQTT
 #include <PubSubClient.h>
 #define MD_MQTT 1
 #else
@@ -107,7 +109,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.6";
+static const char* FW = "machsdir-node/1.18.8";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1059,6 +1061,22 @@ static void mqttLoop() {
 }
 
 static void actFlush(bool http = true);
+// Warum gerade kein MQTT? (1.18.7) – Klartext in Weboberfläche und machsdir.io statt nur „HTTP alle 10 s“
+static const char* mqWhy() {
+  if (!MD_MQTT) return "nolib";                 // ohne Bibliothek PubSubClient gebaut
+  if (mq.connected()) return "";
+  if (cMqtt == "off") return "off";             // Feld MQTT-Broker = off
+  if (act::n == 0 && !haOn()) return "noact";   // keine Ausgänge
+  if (!netUp()) return "nonet";
+  String h, t, s2;
+  int p = 0;
+  bool tl = true;
+  if (!mqTarget(h, p, tl)) return "nohost";     // machsdir.io hat (noch) keinen Broker mitgeteilt
+  if (!keyParts(t, s2) && !mqOwn()) return "nokey";
+  if (mqErr) return "err";
+  return "wait";                                // Verbindung wird gerade aufgebaut
+}
+
 #if MQ_TASK
 static void mqTaskFn(void*) {
   for (;;) {
@@ -1202,6 +1220,7 @@ static int report() {
   if (MD_MQTT && (act::n > 0 || haOn())) {  // MQTT-Selbstdiagnose (1.18.6)
     JsonObject q = doc["mqd"].to<JsonObject>();
     q["own"] = mqOwn();
+    q["why"] = mqWhy();
     mqDiagJson(q["m"].to<JsonObject>(), mqD);
 #if MQ2
     if (mq2Want()) mqDiagJson(q["md"].to<JsonObject>(), mq2D);
@@ -1723,6 +1742,7 @@ static void hState() {
   bool mt = true;
   if (mqTarget(mh, mp, mt)) ao["mqtt_host"] = mh + ":" + mp;
   ao["mqtt_err"] = mqErr;
+  ao["mqtt_why"] = mqWhy();
   mqDiagJson(ao["mqd"].to<JsonObject>(), mqD);
 #if MQ2
   if (mq2Want()) mqDiagJson(ao["mqd2"].to<JsonObject>(), mq2D);
