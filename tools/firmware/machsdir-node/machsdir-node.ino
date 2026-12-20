@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.16";
+static const char* FW = "machsdir-node/1.18.17";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -192,7 +192,7 @@ mdcfg::Field FIELDS[] = {
     {"lwmode", mdcfg::INT, &lw::cMode, false},  {"lwdev", mdcfg::STR, &lw::cDev, false},
     {"lwjoin", mdcfg::STR, &lw::cJoin, false},  {"lwkey", mdcfg::STR, &lw::cKey, true},
     {"lwsleep", mdcfg::INT, &lw::cSleep, false}, {"lwadr", mdcfg::INT, &lw::cAdr, false},
-    {"lwsf", mdcfg::INT, &lw::cSf, false},       {"lwdbm", mdcfg::INT, &lw::cDbm, false},
+    {"lwsf", mdcfg::INT, &lw::cSf, false},       {"lwfair", mdcfg::INT, &lw::cFair, false},       {"lwdbm", mdcfg::INT, &lw::cDbm, false},
 #endif
 };
 
@@ -1217,17 +1217,20 @@ static bool lwFallbackNow() {
   bool conn = netUp();
   return (conn && netFails >= 2) || (!conn && (!anySaved() || (staLostAt && millis() - staLostAt > 90000)));
 }
+static bool manualSend = false;  // „Jetzt senden“: kein Mindestabstand, nur das Tagesbudget der Sendezeit zählt
 static int lwReport() {
   readLive();
   lastPath = "lorawan";
   lastSend = millis();
-  if (lw::lastUp && millis() - lw::lastUp < lw::minIntervalS() * 1000UL) {  // Fair Use: Sendezeit pro Tag
+  // Automatisch: gleichmäßig über den Tag verteilen (Mindestabstand aus der Sendezeit). Von Hand: nur das Tagesbudget.
+  if (!manualSend && lw::lastUp && millis() - lw::lastUp < lw::minIntervalS() * 1000UL) {
     lastCode = -8; lastMsg = "lorawan: airtime";
     return lastCode;
   }
   int r = lw::sendData();
   lastCode = r == 0 ? 200 : r;
   lastMsg = r == 0 ? String("") : String("lorawan: ") + lw::lastErr;
+  if (r == -8) lastMsg = "lorawan: airtime (" + String(lw::airUsed() / 1000) + " s / " + String(LW_AIRTIME_DAY / 1000) + " s in 24 h)";
   return lastCode;
 }
 #endif
@@ -2171,7 +2174,13 @@ static void hCalib() {
 static void hSend() {
   JsonDocument d;
   if (!jsonPost(d)) return;
+#if HELTEC
+  manualSend = true;
+#endif
   int c = report();
+#if HELTEC
+  manualSend = false;
+#endif
   web.send(200, "application/json", String("{\"code\":") + c + "}");
 }
 
@@ -2301,6 +2310,7 @@ static void hLorawanCfg() {
   storeInt("lwadr", (d["adr"] | true) ? 1 : 0);
   int sf = d["sf"] | 0, dbm = d["dbm"] | 0;  // 1.18.15: fester Spreizfaktor / eigene Sendeleistung (0 = automatisch/höchste)
   storeInt("lwsf", sf >= 7 && sf <= 12 ? sf : 0);
+  storeInt("lwfair", (d["fair"] | true) ? 1 : 0);  // 1.18.17: TTN-Sendevorgaben (30 s am Tag)
   storeInt("lwdbm", dbm >= 2 && dbm <= 30 ? dbm : 0);
   String r = d["region"] | "";
   if (r.length() && p2p::region(r.c_str())) store("lregion", r);

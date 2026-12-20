@@ -64,6 +64,24 @@ RTC_DATA_ATTR static uint8_t rtcSession[RADIOLIB_LORAWAN_SESSION_BUF_SIZE];
 RTC_DATA_ATTR static bool rtcValid = false;
 RTC_DATA_ATTR static uint32_t rtcBoots = 0;
 RTC_DATA_ATTR static uint32_t rtcToA = 0;
+// Sendezeit der letzten 24 Stunden (1.18.17): 24 Stundenfächer, überstehen den Tiefschlaf. Die Uhr des ESP32 läuft im
+// Tiefschlaf weiter (ohne Internet ab dem Einschalten gezählt) – nach dem ersten Zeitabgleich beginnt die Zählung neu.
+RTC_DATA_ATTR static uint32_t airMs[24];
+RTC_DATA_ATTR static uint32_t airAt[24];
+static int cFair = 1;  // TTN-Sendevorgaben (Fair Use, LW_AIRTIME_DAY pro Tag) einhalten – 0 = nur die gesetzlichen Grenzen
+static uint32_t airHour() { return (uint32_t)(time(nullptr) / 3600); }
+static uint32_t airUsed() {
+  uint32_t h = airHour(), s = 0;
+  for (int i = 0; i < 24; i++)
+    if (airAt[i] && h - airAt[i] < 24) s += airMs[i];
+  return s;
+}
+static void airAdd(uint32_t ms) {
+  uint32_t h = airHour() ? airHour() : 1;
+  int i = h % 24;
+  if (airAt[i] != h) { airAt[i] = h; airMs[i] = 0; }
+  airMs[i] += ms;
+}
 
 static const char* modeName(int m) { return m == ONLY ? "only" : m == FALLBACK ? "fallback" : "off"; }
 
@@ -282,6 +300,11 @@ static void command(const uint8_t* d, size_t n) {
 // Eine Nachricht senden (und ggf. Downlink empfangen). Rückgabe 0 = gesendet, <0 Fehler
 static int send(uint8_t port, const uint8_t* data, size_t len) {
   if (!joined && !join()) return -7;
+  // Fair Use: reicht die restliche Sendezeit des Tages für diese Nachricht? (Schätzung: Dauer der letzten)
+  if (cFair && airUsed() + (lastToA ? lastToA : 300) > LW_AIRTIME_DAY) {
+    lastErr = "airtime";
+    return -8;
+  }
   uint8_t down[64];
   size_t downLen = 0;
   LoRaWANEvent_t evUp, evDown;
@@ -289,6 +312,7 @@ static int send(uint8_t port, const uint8_t* data, size_t len) {
   lastState = st;
   lastToA = node->getLastToA();
   rtcToA += lastToA;
+  airAdd(lastToA);
   if (st < RADIOLIB_ERR_NONE) {
     lastErr = "send " + String(st);
     if (st == RADIOLIB_ERR_NETWORK_NOT_JOINED) joined = false;
@@ -309,7 +333,7 @@ static int send(uint8_t port, const uint8_t* data, size_t len) {
 
 // Kürzestes Intervall nach Fair Use (Sendezeit der letzten Nachricht hochgerechnet auf einen Tag)
 static uint32_t minIntervalS() {
-  if (!lastToA) return 60;
+  if (!lastToA || !cFair) return 60;
   uint32_t perDay = LW_AIRTIME_DAY / (lastToA ? lastToA : 1);
   if (perDay < 1) perDay = 1;
   uint32_t s = 86400UL / perDay;
@@ -385,6 +409,9 @@ static void state(JsonObject o) {
   o["up"] = upCount;
   o["down"] = downCount;
   o["toa_ms"] = lastToA;
+  o["fair"] = cFair;
+  o["air_ms"] = airUsed();          // Sendezeit der letzten 24 h
+  o["air_max"] = LW_AIRTIME_DAY;
   o["min_interval"] = minIntervalS();
   o["sleep"] = cSleep;
   o["adr"] = cAdr;
