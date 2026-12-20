@@ -2,6 +2,7 @@
 // Heltec WiFi LoRa 32 V3 / V4: Pins, Stromversorgung, Akku, LoRa-Verstärker (V4).
 #pragma once
 #include <Arduino.h>
+#include <SPI.h>
 #include <driver/gpio.h>
 #include <esp_flash.h>
 
@@ -37,7 +38,7 @@ static void release(int pin) { gpio_hold_dis((gpio_num_t)pin); }
 static void begin(int v, int adcHigh) {
   version = v;
   adcCtrlHigh = adcHigh < 0 ? (v == 4) : adcHigh;  // V4: HIGH, V3: LOW (V3.2 teils HIGH – in den Einstellungen umstellbar)
-  for (int p : {VEXT, FEM_POWER, FEM_EN, FEM_PA_V42, FEM_CTX_V43}) release(p);
+  for (int p : {VEXT, FEM_POWER, FEM_EN, FEM_PA_V42, FEM_CTX_V43, LORA_NSS, LORA_RST}) release(p);  // 1.18.16: auch Funkchip-Pins
   pinMode(BUTTON, INPUT_PULLUP);
 }
 
@@ -79,10 +80,33 @@ static int batteryMv() {
 }
 
 // Vor dem Tiefschlaf: alles aus und so festhalten
+// Funkchip SX1262 schlafen legen (1.18.16): Nach dem Einschalten steht er im Bereitschaftsmodus und zieht so rund
+// 0,6 mA – auch wenn LoRa gar nicht benutzt wird und der ESP32 im Tiefschlaf liegt (ein Vielfaches des ESP32 selbst).
+// „SetSleep“ (0x84) per SPI senkt das auf etwa 1 µA. Weckt sich beim nächsten Start von selbst (NSS low).
+static void radioSleep() {
+  pinMode(LORA_RST, OUTPUT);
+  digitalWrite(LORA_RST, HIGH);
+  pinMode(LORA_NSS, OUTPUT);
+  digitalWrite(LORA_NSS, HIGH);
+  pinMode(LORA_BUSY, INPUT);
+  SPI.begin(LORA_SCK, LORA_MISO, LORA_MOSI, -1);
+  uint32_t t = millis();
+  while (digitalRead(LORA_BUSY) == HIGH && millis() - t < 20) delay(1);
+  SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(LORA_NSS, LOW);
+  SPI.transfer(0x84);  // SetSleep
+  SPI.transfer(0x00);  // Kaltstart (Einstellungen werden beim nächsten Start ohnehin neu gesetzt)
+  digitalWrite(LORA_NSS, HIGH);
+  SPI.endTransaction();
+  delay(2);
+  gpio_hold_en((gpio_num_t)LORA_NSS);  // NSS im Tiefschlaf HIGH halten (LOW würde den Chip wecken)
+}
 static void sleepPins() {
+  radioSleep();
   vext(false);
   fem(false);
   gpio_hold_en((gpio_num_t)VEXT);
+  gpio_hold_en((gpio_num_t)LORA_RST);
   if (version == 4)
     for (int p : {FEM_POWER, FEM_EN, FEM_PA_V42}) gpio_hold_en((gpio_num_t)p);
 #if defined(SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP) && !SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP
