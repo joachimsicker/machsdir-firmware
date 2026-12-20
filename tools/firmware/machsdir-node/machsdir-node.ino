@@ -2755,7 +2755,10 @@ static void powerTick() {
     pwrSleep = want;
     WiFi.setSleep(want == 1);
   }
-#if !defined(CONFIG_IDF_TARGET_ESP32P4)
+// Klassischer ESP32: Takt bleibt (setCpuFrequencyMhz zieht dort Code für den APB-Zeitgeber in den knappen IRAM –
+// zusammen mit dem Tiefschlaf passte die Firmware sonst nicht mehr, „iram0_0_seg overflowed“). Modem-Sleep und
+// Tiefschlaf sparen den Großteil ohnehin.
+#if !defined(CONFIG_IDF_TARGET_ESP32P4) && !defined(CONFIG_IDF_TARGET_ESP32)
 #if defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C3)
   uint32_t mhz = save ? 80 : 160;
 #else
