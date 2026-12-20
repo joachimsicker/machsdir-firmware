@@ -140,6 +140,13 @@ String cMqtt = "auto";  // auto = Broker von machsdir.io, off = nur HTTP, oder h
 String cMqUser = "", cMqPass = "";  // Anmeldung am EIGENEN Broker (leer = Schlüssel von machsdir.io bzw. ohne Anmeldung)
 int cPwr = 0;           // Strom (1.18.10): 0 automatisch (sparen, solange keine Ausgänge), 1 volle Leistung, 2 Akkubetrieb (Tiefschlaf)
 int pwrSleep = -1;      // eingestellter WLAN-Schlaf (-1 = neu einstellen)
+// Akkubetrieb (Tiefschlaf) – nicht beim klassischen ESP32: Der Tiefschlaf-Code muss in den IRAM, und der ist dort mit
+// WLAN und Bluetooth schon voll („iram0_0_seg overflowed“). Mit -DMD_FORCE_DEEP (z. B. ohne Bluetooth) trotzdem.
+#if defined(ARDUINO_ARCH_ESP32) && MD_WIFI && (!defined(CONFIG_IDF_TARGET_ESP32) || defined(MD_FORCE_DEEP))
+#define MD_DEEP 1
+#else
+#define MD_DEEP 0
+#endif
 static bool deepOk();
 static bool pwrSave();
 static int deepWakeChoice();
@@ -1683,6 +1690,7 @@ static void hState() {
 #if defined(ARDUINO_ARCH_ESP32)
   d["pwr_ok"] = true;          // Stromsparen einstellbar (1.18.10)
   d["pwr_deep"] = deepOk();    // Tiefschlaf gerade möglich?
+  d["pwr_chip"] = (bool)MD_DEEP;  // kann dieser Chip/Build überhaupt Tiefschlaf (klassischer ESP32: nein)
   d["pwr_save"] = pwrSave();
   d["pwr_wake"] = deepWakeChoice();  // Melder-Pin, der im Tiefschlaf weckt (-1 = keiner)
   d["pwr_event"] = sens::m.con || sens::m.leak || sens::m.pir;
@@ -2564,7 +2572,7 @@ void setup() {
   BOOT("module");
   sens::defaults();
   sens::fromJson(cMods);
-#if defined(ARDUINO_ARCH_ESP32) && SOC_RTCIO_INPUT_OUTPUT_SUPPORTED && MD_WIFI
+#if MD_DEEP && SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
   // Aus dem Akkubetrieb geweckt: Melder-Pin war als RTC-Pin eingestellt – zurück an die normalen GPIOs geben
   if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_UNDEFINED)
     for (int p : {sens::m.conPin, sens::m.leakPin, sens::m.pirPin})
@@ -2717,7 +2725,7 @@ static bool pwrSave() {
 #endif
 }
 static bool deepOk() {  // Tiefschlaf nur, wenn nichts dauernd zuhören muss
-#if defined(ARDUINO_ARCH_ESP32) && MD_WIFI
+#if MD_DEEP
   if (cPwr != 2 || !pwrSave() || cHs != 0 || ethUp()) return false;
 #if HELTEC
   if (lora::cMode != lora::OFF || lw::cMode != 0) return false;  // Funkstrecke/LoRaWAN haben eigene Regeln
@@ -2755,10 +2763,7 @@ static void powerTick() {
     pwrSleep = want;
     WiFi.setSleep(want == 1);
   }
-// Klassischer ESP32: Takt bleibt (setCpuFrequencyMhz zieht dort Code für den APB-Zeitgeber in den knappen IRAM –
-// zusammen mit dem Tiefschlaf passte die Firmware sonst nicht mehr, „iram0_0_seg overflowed“). Modem-Sleep und
-// Tiefschlaf sparen den Großteil ohnehin.
-#if !defined(CONFIG_IDF_TARGET_ESP32P4) && !defined(CONFIG_IDF_TARGET_ESP32)
+#if !defined(CONFIG_IDF_TARGET_ESP32P4)
 #if defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C3)
   uint32_t mhz = save ? 80 : 160;
 #else
@@ -2780,7 +2785,7 @@ static int deepWakeChoice() {
   return -1;
 }
 static void deepWakePin() {
-#if defined(ARDUINO_ARCH_ESP32)
+#if MD_DEEP
   int p = deepWakeChoice();
   if (p < 0) return;
   // Kontakt und Wassermelder ziehen gegen GND (Pull-up nötig), Bewegungsmelder treibt selbst
@@ -2812,7 +2817,7 @@ static void deepWakePin() {
 // Akkubetrieb: nach dem Senden schlafen. Vom Zeitgeber geweckt gleich wieder; nach dem Einschalten oder einem
 // Tastendruck bleibt das Gerät 5 Minuten wach (Weboberfläche), solange sie benutzt wird auch länger.
 static void deepTick() {
-#if defined(ARDUINO_ARCH_ESP32) && MD_WIFI
+#if MD_DEEP
   static uint32_t sentAt = 0;
   if (!deepOk() || restartAt || reportSoon) return;
   bool timer = pwrTimerWake();
