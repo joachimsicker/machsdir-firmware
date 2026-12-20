@@ -420,7 +420,7 @@ async function renderLw(s){const sec=$('sec-lw');if(!sec)return;if(!s.lorawan_ok
  if(w.mode!=='off'&&$('sec-lora'))$('sec-lora').hidden=true;  // ein Funkmodul: Funkstrecke ist aus
  const on=w.mode!=='off';['lwjoinbtn','lwsend','lwforget'].forEach(i=>$(i).disabled=!on);$('lwsleep').disabled=$('lwmode').value!=='only'}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(!b)return;const i=$(b.dataset.copy);const v=i.value||i.placeholder;if(!v||v.startsWith('•'))return;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>msg(T.copied||'OK'),()=>{i.select();document.execCommand('copy');msg(T.copied||'OK')})});
-function renderLora(l){const sec=$('sec-lora');if(!l){sec.hidden=true;return}sec.hidden=false;
+function renderLora(l){const sec=$('sec-lora');if(!l||(LWM&&LWM!=='off')){sec.hidden=true;return}sec.hidden=false;  /* LoRaWAN an: Funkstrecke bleibt verborgen (blinkte sonst alle 4 s auf) */
  const ch=[];ch.push(l.ok?'<span class="chip ok">'+T['l'+l.mode]+(l.mhz?' · '+l.mhz+' MHz · '+l.dbm+' dBm':'')+'</span>':'<span class="chip '+(l.mode==='off'?'':'bad')+'">'+(l.mode==='off'?T.loff:(l.err==='region'?T.lnoregion:'LoRa: '+esc(l.err)))+'</span>');
  if(l.duty_max_s)ch.push('<span class="chip">'+T.lduty+' '+l.duty_used_s+' / '+l.duty_max_s+' s</span>');
  if(l.ok)ch.push('<span class="chip">↑'+l.tx+' ↓'+l.rx+(l.fwd?' · '+l.fwd+' '+T.lfwd:'')+'</span>');

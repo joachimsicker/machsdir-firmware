@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.19";
+static const char* FW = "machsdir-node/1.18.20";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -2974,7 +2974,10 @@ static void loopBody() {
     if ((lw::cSleep || cPwr == 2) && lw::joined && lw::dataCount && millis() > 300000UL && millis() - webAt > 120000UL && millis() - lw::lastUp > 3000) {
       mdcfg::out.println("LoRaWAN: Tiefschlaf");
       uint32_t iv = (uint32_t)cInterval < lw::minIntervalS() ? lw::minIntervalS() : (uint32_t)cInterval;
-      lw::sleep(iv);
+      // Bis zur nächsten fälligen Messung schlafen – gerechnet ab dem letzten Paket, nicht ab jetzt (1.18.20).
+      // Sonst kamen nach dem 5-Minuten-Wachfenster bis zu 15 statt 10 Minuten Abstand zustande.
+      uint32_t since = (millis() - lw::lastUp) / 1000;
+      lw::sleep(iv > since + 30 ? iv - since : 30);
     }
   } else if (lw::cMode == lw::FALLBACK && lw::wantData && lwFallbackNow()) {
     lw::wantData = false;
