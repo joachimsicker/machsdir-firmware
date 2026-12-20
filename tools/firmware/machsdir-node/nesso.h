@@ -46,6 +46,18 @@ static void ioOut(uint8_t a, int pin, bool on) {
   ioWr(a, 0x07, ioRd(a, 0x07) & (uint8_t)~b);
 }
 
+// Laden einschalten (1.18.13): Das Ladegerät AW32001 (I²C 0x49) lädt nach dem Start NICHT von selbst – Register 0x01,
+// Bit 3 = 1 heißt „Laden aus“. 0xA2 ist die Einstellung, die Arduino/M5Stack zum Reparieren nutzen („fixBMS“): Laden an.
+// Wird alle 60 s geprüft, weil der Baustein nach Ablauf seines Wachhunds auf die Grundeinstellung zurückfällt.
+static bool chargeOk = false;  // Ladegerät antwortet
+static void charge() {
+  static uint32_t at = 0;
+  if (at && millis() - at < 60000) return;
+  at = millis() ? millis() : 1;
+  Wire.beginTransmission(0x49);
+  chargeOk = Wire.endTransmission() == 0;
+  if (chargeOk && ioRd(0x49, 0x01) != 0xA2) ioWr(0x49, 0x01, 0xA2);
+}
 static int detect() { return 1; }
 static void begin(int, int) {
   Wire.begin(10, 8, 100000);  // meist schon durch md_board_init() gestartet
@@ -53,6 +65,7 @@ static void begin(int, int) {
   ioWr(E0, 0x03, ioRd(E0, 0x03) & (uint8_t)~0x03);
   ioWr(E0, 0x0D, ioRd(E0, 0x0D) | 0x03);
   ioWr(E0, 0x0B, ioRd(E0, 0x0B) | 0x03);
+  charge();
 }
 static void vext(bool) {}
 // Taste KEY1 gedrückt? (gegen Masse)
@@ -84,6 +97,7 @@ static int radioDbm(int dbm) { return dbm < -9 ? -9 : (dbm > 22 ? 22 : dbm); }
 
 // Akkuspannung über die Ladestandsanzeige BQ27220 (Befehl 0x08 = Spannung in mV), 0 = unbekannt
 static int batteryMv() {
+  charge();
   Wire.beginTransmission(0x55);
   Wire.write(0x08);
   if (Wire.endTransmission(false) != 0) return 0;

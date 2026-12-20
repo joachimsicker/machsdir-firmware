@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.12** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.13** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.13 – Nesso N1 lädt den Akku](#neu-in-11813--nesso-n1-lädt-den-akku)
 - [Neu in 1.18.12 – Messintervall als Auswahl, CO₂/Feinstaub/GPS seltener messen](#neu-in-11812--messintervall-als-auswahl-co₂feinstaubgps-seltener-messen)
 - [Neu in 1.18.11 – Melder wecken aus dem Tiefschlaf](#neu-in-11811--melder-wecken-aus-dem-tiefschlaf)
 - [Neu in 1.18.10 – Strom sparen und Akkubetrieb](#neu-in-11810--strom-sparen-und-akkubetrieb)
@@ -62,7 +63,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.12 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.13 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -90,6 +91,13 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.13 – Nesso N1 lädt den Akku
+
+- Das Ladegerät des Nesso N1 (AW32001) lädt nach dem Start nicht von selbst. Die Firmware schaltet das Laden jetzt ein
+  und prüft es jede Minute (der Baustein fällt sonst nach Ablauf seines Wachhunds zurück).
+- Weboberfläche: Liefert die Ladestandsanzeige noch keinen Wert (Akku leer), steht dort „Akku: kein Wert – leer? Wird
+  jetzt geladen“. Ein leerer Akku braucht am Netzteil etwa eine Stunde.
 
 ## Neu in 1.18.12 – Messintervall als Auswahl, CO₂/Feinstaub/GPS seltener messen
 

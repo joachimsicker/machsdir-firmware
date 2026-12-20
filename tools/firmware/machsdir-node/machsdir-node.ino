@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.12";
+static const char* FW = "machsdir-node/1.18.13";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1679,6 +1679,9 @@ static void hState() {
   d["bat_mv"] = batMv;
   if (batPct >= 0) d["bat_pct"] = batPct;
   if (batMa) d["bat_ma"] = batMa;
+#if defined(MD_NESSO)
+  d["bat_chg"] = board::chargeOk;  // Ladegerät gefunden (Laden eingeschaltet)
+#endif
   hwDoc(d["hw"].to<JsonObject>(), true);
   d["wifi_fail"] = wifiFail;
   if (fwNew.length()) { d["fw_new"]["v"] = fwNew; d["fw_new"]["url"] = fwNewUrl; }
