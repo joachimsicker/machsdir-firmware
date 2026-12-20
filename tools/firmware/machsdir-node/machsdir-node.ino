@@ -49,6 +49,7 @@
 #define MD_OPEN ENC_TYPE_NONE
 #else
 #include <ESPmDNS.h>
+#include <driver/rtc_io.h>  // Akkubetrieb: Pull-up des Melders im Tiefschlaf halten
 #define MD_OPEN WIFI_AUTH_OPEN
 #endif
 #if MD_ETH
@@ -122,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.9";
+static const char* FW = "machsdir-node/1.18.12";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -137,6 +138,11 @@ String cMods = "";
 String cActs = "";      // Aktoren, z. B. "relais1:relay:26:1;tor:pulse:27:0:500;luefter:pwm:25" (siehe act.h)
 String cMqtt = "auto";  // auto = Broker von machsdir.io, off = nur HTTP, oder host[:port]
 String cMqUser = "", cMqPass = "";  // Anmeldung am EIGENEN Broker (leer = Schlüssel von machsdir.io bzw. ohne Anmeldung)
+int cPwr = 0;           // Strom (1.18.10): 0 automatisch (sparen, solange keine Ausgänge), 1 volle Leistung, 2 Akkubetrieb (Tiefschlaf)
+int pwrSleep = -1;      // eingestellter WLAN-Schlaf (-1 = neu einstellen)
+static bool deepOk();
+static bool pwrSave();
+static int deepWakeChoice();
 int cDmode = 0;         // Display (Heltec): 0 immer an, 1 aus nach cDsec Sekunden, 2 nur bei Ereignis
 int cDsec = 30;
 String cSsid2 = "", cPass2 = "", cSsid3 = "", cPass3 = "";  // weitere WLANs (der Reihe nach)
@@ -159,6 +165,7 @@ mdcfg::Field FIELDS[] = {
     {"acts", mdcfg::STR, &cActs, false},   {"mqtt", mdcfg::STR, &cMqtt, false},
     {"mquser", mdcfg::STR, &cMqUser, false}, {"mqpass", mdcfg::STR, &cMqPass, true},
     {"ha", mdcfg::BOOL, &ha::cOn, false},   {"hapre", mdcfg::STR, &ha::cPre, false},
+    {"pwr", mdcfg::INT, &cPwr, false},
     {"dmode", mdcfg::INT, &cDmode, false},  {"dsec", mdcfg::INT, &cDsec, false},
     {"ssid2", mdcfg::STR, &cSsid2, false},  {"pass2", mdcfg::STR, &cPass2, true},
     {"ssid3", mdcfg::STR, &cSsid3, false},  {"pass3", mdcfg::STR, &cPass3, true},
@@ -369,6 +376,7 @@ static void baseDoc(JsonDocument& doc) {
   JsonObject c = doc["cfg"].to<JsonObject>();
   c["name"] = cName;
   c["interval"] = cInterval;
+  c["pwr"] = cPwr;
 #if HELTEC
   c["dmode"] = cDmode;
   c["dsec"] = cDsec;
@@ -398,6 +406,9 @@ static void baseDoc(JsonDocument& doc) {
   caps["lora"] = (bool)HELTEC;
   caps["scan"] = (bool)(MD_WIFI && MD_SCAN);
   caps["act"] = (bool)MD_WIFI;
+#if defined(ARDUINO_ARCH_ESP32)
+  caps["pwr"] = true;  // Stromsparen/Akkubetrieb aus der Ferne einstellbar (1.18.10)
+#endif
   caps["wifi"] = (bool)MD_WIFI;
   caps["hs"] = (bool)MD_WIFI;     // eigenes WLAN aus der Ferne
   caps["hsrep"] = (bool)MD_NAPT;  // … auch als Repeater
@@ -479,6 +490,10 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
   if (s["interval"].is<int>()) {
     int v = s["interval"].as<int>();
     if (v >= 30 && v <= 86400) { cInterval = v; storeInt("interval", v); n++; }
+  }
+  if (s["pwr"].is<int>()) {  // gilt sofort (powerTick/deepTick lesen cPwr laufend)
+    int v = s["pwr"].as<int>();
+    if (v >= 0 && v <= 2) { cPwr = v; storeInt("pwr", v); pwrSleep = -1; n++; }
   }
 #if HELTEC
   if (s["dmode"].is<int>()) {
@@ -1591,7 +1606,8 @@ static void wifiLoop() {
 #if defined(ARDUINO_ARCH_ESP32)
       // Erst MIT Verbindung das Stromsparen abschalten (die Weboberfläche antwortet dann zuverlässig im Heimnetz).
       // Neben Bluetooth (Funk-Scanner) muss Modem-Sleep an bleiben.
-      if (!scan::active()) WiFi.setSleep(false);
+      // Ab 1.18.10 stellt powerTick() das ein: mit Ausgängen ohne Schlafpausen (Schaltbefehle sofort), sonst Modem-Sleep
+      pwrSleep = -1;
 #endif
     }
     staLostAt = 0;
@@ -1664,6 +1680,13 @@ static void hState() {
   d["lorawan_ok"] = true;  // Board kann LoRaWAN
 #endif
   d["i2c_scan"] = true;
+#if defined(ARDUINO_ARCH_ESP32)
+  d["pwr_ok"] = true;          // Stromsparen einstellbar (1.18.10)
+  d["pwr_deep"] = deepOk();    // Tiefschlaf gerade möglich?
+  d["pwr_save"] = pwrSave();
+  d["pwr_wake"] = deepWakeChoice();  // Melder-Pin, der im Tiefschlaf weckt (-1 = keiner)
+  d["pwr_event"] = sens::m.con || sens::m.leak || sens::m.pir;
+#endif
   if (!cWiz) {  // Einrichtungs-Assistent anzeigen, mit Passwort-Vorschlag
     if (!wizPass.length()) wizPass = genPass();
     d["wiz"]["pass"] = wizPass;
@@ -1709,6 +1732,7 @@ static void hState() {
   c["ssid"] = cSsid;
   c["server"] = cServer;
   c["interval"] = cInterval;
+  c["pwr"] = cPwr;
   c["key_set"] = cKey.length() > 0;
   if (claim::on()) {
     JsonObject cl = d["claim"].to<JsonObject>();
@@ -1957,6 +1981,7 @@ static void hConfig() {
     store("ca", c.length() ? c + "\n" : c);
   }
   if (!d["dmode"].isNull()) storeInt("dmode", constrain(d["dmode"].as<int>(), 0, 2));
+  if (!d["pwr"].isNull()) storeInt("pwr", constrain(d["pwr"].as<int>(), 0, 2));
   if (!d["dsec"].isNull()) storeInt("dsec", constrain(d["dsec"].as<int>(), 5, 3600));
   if (!d["interval"].isNull()) storeInt("interval", constrain(d["interval"].as<int>(), 30, 86400));
   if (!d["opmode"].isNull()) storeInt("opmode", constrain(d["opmode"].as<int>(), 0, MD_SCAN ? 2 : 0));
@@ -2539,6 +2564,12 @@ void setup() {
   BOOT("module");
   sens::defaults();
   sens::fromJson(cMods);
+#if defined(ARDUINO_ARCH_ESP32) && SOC_RTCIO_INPUT_OUTPUT_SUPPORTED && MD_WIFI
+  // Aus dem Akkubetrieb geweckt: Melder-Pin war als RTC-Pin eingestellt – zurück an die normalen GPIOs geben
+  if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_UNDEFINED)
+    for (int p : {sens::m.conPin, sens::m.leakPin, sens::m.pirPin})
+      if (p >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t)p)) rtc_gpio_deinit((gpio_num_t)p);
+#endif
   sens::begin();
 #if HELTEC
   // LoRaWAN mit Tiefschlaf, vom Zeitgeber geweckt: messen, senden, wieder schlafen – ohne WLAN und Weboberfläche
@@ -2673,6 +2704,150 @@ static bool buttonDown() {
 #endif
 }
 
+// ---------------- Strom sparen (1.18.10) ----------------
+// Mit Ausgängen (Relais, Impuls, Dimmer) bleibt alles wie bisher: WLAN ohne Schlafpausen, Schaltbefehle sofort.
+// Ohne Ausgänge (reine Messgeräte, außer „volle Leistung“ gewählt): WLAN-Funk schläft zwischen den Paketen
+// (Modem-Sleep, die Verbindung bleibt) und der Prozessor läuft mit 80 MHz – grob ein Drittel des Stroms.
+// „Akkubetrieb“: zusätzlich Tiefschlaf zwischen den Messungen – aufwachen, messen, senden, schlafen.
+static bool pwrSave() {
+#if defined(ARDUINO_ARCH_ESP32)
+  return cPwr != 1 && act::n == 0 && !scan::active();
+#else
+  return false;
+#endif
+}
+static bool deepOk() {  // Tiefschlaf nur, wenn nichts dauernd zuhören muss
+#if defined(ARDUINO_ARCH_ESP32) && MD_WIFI
+  if (cPwr != 2 || !pwrSave() || cHs != 0 || ethUp()) return false;
+#if HELTEC
+  if (lora::cMode != lora::OFF || lw::cMode != 0) return false;  // Funkstrecke/LoRaWAN haben eigene Regeln
+#endif
+  return cKey.length() > 0;
+#else
+  return false;
+#endif
+}
+// Kurz wach: vom Zeitgeber oder von einem Melder (Türkontakt, Wassermelder, Bewegung) geweckt – melden und weiterschlafen
+static bool pwrTimerWake() {
+#if defined(ARDUINO_ARCH_ESP32)
+  esp_sleep_wakeup_cause_t w = esp_sleep_get_wakeup_cause();
+  return w == ESP_SLEEP_WAKEUP_TIMER || w == ESP_SLEEP_WAKEUP_EXT1 || w == ESP_SLEEP_WAKEUP_GPIO;
+#else
+  return false;
+#endif
+}
+static bool pwrEventWake() {
+#if defined(ARDUINO_ARCH_ESP32)
+  esp_sleep_wakeup_cause_t w = esp_sleep_get_wakeup_cause();
+  return w == ESP_SLEEP_WAKEUP_EXT1 || w == ESP_SLEEP_WAKEUP_GPIO;
+#else
+  return false;
+#endif
+}
+static void powerTick() {
+#if defined(ARDUINO_ARCH_ESP32)
+  static uint32_t at = 0;
+  if (at && millis() - at < 2000 && pwrSleep >= 0) return;
+  at = millis();
+  bool save = pwrSave();
+  int want = save || scan::active() ? 1 : 0;  // neben Bluetooth (Funk-Scanner) muss Modem-Sleep immer an bleiben
+  if (WiFi.status() == WL_CONNECTED && pwrSleep != want) {
+    pwrSleep = want;
+    WiFi.setSleep(want == 1);
+  }
+#if !defined(CONFIG_IDF_TARGET_ESP32P4)
+#if defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C3)
+  uint32_t mhz = save ? 80 : 160;
+#else
+  uint32_t mhz = save ? 80 : 240;
+#endif
+  if (getCpuFrequencyMhz() != mhz) setCpuFrequencyMhz(mhz);
+#endif
+#endif
+}
+// Melder wecken das Gerät sofort (1.18.11): Türkontakt, sonst Wassermelder, sonst Bewegungsmelder. Geweckt wird beim
+// Wechsel – also auf den Pegel, der gerade NICHT anliegt. Geht nur an Pins, die im Tiefschlaf wecken können
+// (ESP32: RTC-Pins wie 25, 26, 27, 32–39; S2/S3: 0–21; C6/Nesso: 0–7; C3: 0–5) – sonst bleibt es beim Intervall.
+static int deepWakeChoice() {
+#if defined(ARDUINO_ARCH_ESP32)
+  int pins[3] = {sens::m.con ? sens::m.conPin : -1, sens::m.leak ? sens::m.leakPin : -1, sens::m.pir ? sens::m.pirPin : -1};
+  for (int p : pins)
+    if (p >= 0 && esp_sleep_is_valid_wakeup_gpio((gpio_num_t)p)) return p;
+#endif
+  return -1;
+}
+static void deepWakePin() {
+#if defined(ARDUINO_ARCH_ESP32)
+  int p = deepWakeChoice();
+  if (p < 0) return;
+  // Kontakt und Wassermelder ziehen gegen GND (Pull-up nötig), Bewegungsmelder treibt selbst
+  bool pullUp = (sens::m.con && p == sens::m.conPin) || (sens::m.leak && p == sens::m.leakPin);
+  bool high = digitalRead(p) == HIGH;  // jetziger Pegel – geweckt wird beim Wechsel
+#if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
+  if (rtc_gpio_is_valid_gpio((gpio_num_t)p)) {  // Pull-up im Tiefschlaf halten
+    rtc_gpio_init((gpio_num_t)p);
+    rtc_gpio_set_direction((gpio_num_t)p, RTC_GPIO_MODE_INPUT_ONLY);
+    if (pullUp) rtc_gpio_pullup_en((gpio_num_t)p); else rtc_gpio_pullup_dis((gpio_num_t)p);
+    rtc_gpio_pulldown_dis((gpio_num_t)p);
+  }
+#endif
+#if SOC_PM_SUPPORT_EXT1_WAKEUP
+#if defined(CONFIG_IDF_TARGET_ESP32)
+  esp_sleep_enable_ext1_wakeup(1ULL << p, high ? ESP_EXT1_WAKEUP_ALL_LOW : ESP_EXT1_WAKEUP_ANY_HIGH);  // ein Pin: ALL_LOW = LOW
+#else
+  esp_sleep_enable_ext1_wakeup(1ULL << p, high ? ESP_EXT1_WAKEUP_ANY_LOW : ESP_EXT1_WAKEUP_ANY_HIGH);
+#endif
+#if SOC_PM_SUPPORT_RTC_PERIPH_PD
+  if (pullUp) esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // sonst fällt der Pull-up im Schlaf weg
+#endif
+#elif SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP
+  esp_deep_sleep_enable_gpio_wakeup(1ULL << p, high ? ESP_GPIO_WAKEUP_GPIO_LOW : ESP_GPIO_WAKEUP_GPIO_HIGH);
+#endif
+  mdcfg::out.printf("Akkubetrieb: Pin %d weckt (jetzt %s)\n", p, high ? "HIGH" : "LOW");
+#endif
+}
+// Akkubetrieb: nach dem Senden schlafen. Vom Zeitgeber geweckt gleich wieder; nach dem Einschalten oder einem
+// Tastendruck bleibt das Gerät 5 Minuten wach (Weboberfläche), solange sie benutzt wird auch länger.
+static void deepTick() {
+#if defined(ARDUINO_ARCH_ESP32) && MD_WIFI
+  static uint32_t sentAt = 0;
+  if (!deepOk() || restartAt || reportSoon) return;
+  bool timer = pwrTimerWake();
+  if (webAt && millis() - webAt < 120000UL) return;
+  if (!timer && millis() < 300000UL) return;
+  bool sent = lastSend != 0 && lastSend != sentAt;
+  // kein WLAN / machsdir.io nicht erreichbar: trotzdem schlafen (plus Wartezeit für Feinstaub/CO₂/GPS dieser Runde)
+  bool giveUp = millis() > (timer ? 40000UL + sens::heavyWaitMs() : 360000UL);
+  if (!sent && !giveUp) return;
+  if (sent && buf::count && lastCode == 200) return;  // erst Gepuffertes nachsenden
+  sentAt = lastSend;
+  uint32_t iv = (uint32_t)cInterval, awake = millis() / 1000;
+  uint32_t sec = iv > awake + 5 ? iv - awake : 5;
+  if (!sent || lastCode != 200) sec = iv < 300 ? 300 : iv;  // Fehler: frühestens in 5 Min. wieder versuchen
+  sens::heavySleep();  // Lüfter aus, CO₂-Messung anhalten
+  mdcfg::out.printf("Akkubetrieb: Tiefschlaf fuer %u s\n", (unsigned)sec);
+  mdcfg::out.flush();
+#if HELTEC
+  oled.power(false);
+  board::sleepPins();
+#if !NESSO
+  board::vext(false);
+#endif
+#endif
+#if defined(MD_NESSO)
+  if (!sens::m.mhz) md_x_wr(0x05, md_x_rd(0x05) & (uint8_t)~0x04);  // 5 V der Grove-Buchse aus (MH-Z19 braucht Vorheizen: an lassen)
+#endif
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  esp_sleep_enable_timer_wakeup((uint64_t)sec * 1000000ULL);
+  deepWakePin();
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
+  if (MD_BTN >= 0 && esp_sleep_is_valid_wakeup_gpio((gpio_num_t)MD_BTN)) esp_sleep_enable_ext0_wakeup((gpio_num_t)MD_BTN, 0);
+#endif
+  esp_deep_sleep_start();
+#endif
+}
+
 static void loopBody();
 void loop() {
   gTake();
@@ -2775,10 +2950,23 @@ static void loopBody() {
 #else
   bool ready = true;
 #endif
-  bool due = lastSend == 0 ? millis() > 8000 : millis() - lastSend > (uint32_t)cInterval * 1000;
+  // Akkubetrieb, vom Zeitgeber geweckt: gleich senden (nur kurz einschwingen lassen) statt 8 s zu warten
+  // Akkubetrieb: einmal zu Beginn CO₂/Feinstaub/GPS für diese Runde wecken oder schlafen lassen (1.18.12)
+  static bool heavyInit = false;
+  if (!heavyInit) {
+    heavyInit = true;
+    if (deepOk()) {
+      sens::skipHeavy = pwrEventWake();  // vom Melder geweckt: nur schnell melden
+      sens::heavyStart();
+    }
+  }
+  bool quick = pwrTimerWake() && deepOk();
+  bool due = lastSend == 0 ? millis() > (quick ? 1500UL : 8000UL) && (!quick || sens::heavyReady()) : millis() - lastSend > (uint32_t)cInterval * 1000;
   if (ready && !viaLora && scan::sensors() && (due || reportSoon)) {
+    bool regular = due && !(lastSend == 0 && pwrEventWake());  // Melder-Bericht zählt nicht als Messrunde
     reportSoon = false;
     report();
+    if (regular) sens::nextCycle();
   }
 #if MD_WIFI
   // Kein WLAN und kein Funkweg: Messungen im Intervall puffern
@@ -2794,6 +2982,8 @@ static void loopBody() {
   if (ready && buf::count && lastCode == 200 && millis() - bufAt > 3000) sendBuffered();
 #endif
   scan::stable();
+  powerTick();
+  deepTick();
 #if MD_WIFI
   // Funk-Scanner: Bluetooth-Suche läuft im Hintergrund, Bericht alle 30 s (oder wie machsdir.io es vorgibt)
   if (scan::active() && scan::loop(ready, apOn)) scanReport();

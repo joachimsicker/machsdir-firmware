@@ -62,6 +62,8 @@ struct Mods {
   bool tsl = false;
   // GPS-Empfänger (NMEA, 9600 Baud): GPS-TX → gpsRx, GPS-RX ← gpsTx. Heltec V4: GNSS-Buchse, Pins fest.
   bool gps = false;    int gpsRx = 18, gpsTx = 5;
+  // Stromhungrige Sensoren nur bei jeder n-ten Messung (1 = jede): CO₂, Feinstaub, GPS
+  int scdEvery = 1, mhzEvery = 1, pmEvery = 1, gpsEvery = 1;
 };
 
 static Mods m;
@@ -110,6 +112,8 @@ static void fromJson(const String& s) {
   rI("rtd_r0", m.rtdR0); rI("rtd_ref", m.rtdRef); rI("rtd_wires", m.rtdWires);
   rB("tsl2591", m.tsl);
   rB("gps", m.gps); rI("gps_rx", m.gpsRx); rI("gps_tx", m.gpsTx);
+  rI("scd_every", m.scdEvery); rI("mhz_every", m.mhzEvery); rI("pm_every", m.pmEvery); rI("gps_every", m.gpsEvery);
+  for (int* e : {&m.scdEvery, &m.mhzEvery, &m.pmEvery, &m.gpsEvery}) *e = constrain(*e, 1, 48);
   if (m.pulsePer <= 0) m.pulsePer = 1;
 }
 
@@ -127,10 +131,13 @@ static void toJson(JsonObject o, bool all = true) {
   if (on("soil", m.soil)) o["soil_pin"] = m.soilPin;
   if (on("ldr", m.ldr)) o["ldr_pin"] = m.ldrPin;
   if (on("hcsr04", m.sr)) { o["trig"] = m.trig; o["echo"] = m.echo; }
-  on("sht", m.sht); on("aht20", m.aht); on("bme680", m.b68); on("scd4x", m.scd); on("sgp", m.sgp);
+  on("sht", m.sht); on("aht20", m.aht); on("bme680", m.b68); on("sgp", m.sgp);
+  if (on("scd4x", m.scd)) o["scd_every"] = m.scdEvery;
   if (on("dht", m.dht)) { o["dht_pin"] = m.dhtPin; o["dht_type"] = m.dhtType; }
   bool u = on("mhz19", m.mhz) | on("sds011", m.sds) | on("pms5003", m.pms);
   if (u) { o["uart_rx"] = m.uartRx; o["uart_tx"] = m.uartTx; }
+  if (all || m.mhz) o["mhz_every"] = m.mhzEvery;
+  if (all || m.sds || m.pms) o["pm_every"] = m.pmEvery;
   if (on("ina", m.ina)) o["ina_shunt"] = m.inaShunt;
   if (on("acs712", m.acs)) { o["acs_pin"] = m.acsPin; o["acs_sens"] = m.acsSens; o["acs_zero"] = m.acsZero; o["acs_ac"] = m.acsAc; }
   if (on("pulse", m.pulse)) { o["pulse_pin"] = m.pulsePin; o["pulse_kind"] = m.pulseKind; o["pulse_per"] = m.pulsePer; }
@@ -142,8 +149,20 @@ static void toJson(JsonObject o, bool all = true) {
   if (sp) { o["spi_sck"] = m.spiSck; o["spi_miso"] = m.spiMiso; o["spi_mosi"] = m.spiMosi; o["spi_cs"] = m.spiCs; }
   if (all || m.rtd) { o["rtd_r0"] = m.rtdR0; o["rtd_ref"] = m.rtdRef; o["rtd_wires"] = m.rtdWires; }
   on("tsl2591", m.tsl);
-  if (on("gps", m.gps)) { o["gps_rx"] = m.gpsRx; o["gps_tx"] = m.gpsTx; }
+  if (on("gps", m.gps)) { o["gps_rx"] = m.gpsRx; o["gps_tx"] = m.gpsTx; o["gps_every"] = m.gpsEvery; }
 }
+
+// ---------------- Messrunden: stromhungrige Sensoren nur bei jeder n-ten Messung (1.18.12) ----------------
+// cycle zählt die regulären Berichte (übersteht den Tiefschlaf). Im Akkubetrieb weckt die Firmware Feinstaub-Sensoren
+// nur für ihre Runde auf, wartet, bis sie eingeschwungen sind, und schickt sie vor dem Tiefschlaf wieder schlafen.
+#if defined(ARDUINO_ARCH_ESP32)
+RTC_DATA_ATTR static uint32_t cycle = 0;
+#else
+static uint32_t cycle = 0;
+#endif
+static bool skipHeavy = false;  // von einem Melder geweckt: nur kurz melden, nicht auf CO₂/Feinstaub/GPS warten
+static bool due(int every) { return !skipHeavy && (every <= 1 || cycle % (uint32_t)every == 0); }
+static void nextCycle() { cycle++; }
 
 // Braucht das Gerät den I²C-Bus?
 static bool needI2c() { return m.bh || m.bme || m.sht || m.aht || m.b68 || m.scd || m.sgp || m.ina || m.vl || m.mpu || m.tsl; }
@@ -888,6 +907,23 @@ static uint8_t ubuf[32];
 static uint8_t un = 0;
 static float pm1 = NAN, pm25 = NAN, pm10 = NAN;
 static uint32_t pmAt = 0;
+static uint32_t pmWakeAt = 0;  // Akkubetrieb: Zeitpunkt des Aufweckens (Lüfter braucht ~30 s bis zu stabilen Werten)
+// Feinstaub-Sensor schlafen legen bzw. wecken (Lüfter und Laser aus: SDS011 < 4 mA, PMS5003 < 0,2 mA)
+static void pmPower(bool on) {
+  if (!uart || (!m.sds && !m.pms)) return;
+  if (m.sds) {
+    uint8_t c[19] = {0xAA, 0xB4, 0x06, 0x01, (uint8_t)(on ? 1 : 0), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0xAB};
+    uint8_t cs = 0;
+    for (int i = 2; i < 17; i++) cs += c[i];
+    c[17] = cs;
+    uart->write(c, 19);
+  } else {
+    uint8_t c[7] = {0x42, 0x4D, 0xE4, 0x00, (uint8_t)(on ? 1 : 0), 0x01, (uint8_t)(on ? 0x74 : 0x73)};
+    uart->write(c, 7);
+  }
+  uart->flush();
+  if (on) pmWakeAt = millis() ? millis() : 1;
+}
 static void uartTick() {  // Feinstaub-Sensoren senden selbstständig – laufend einsammeln
   if (!uart || m.mhz) return;
   while (uart->available()) {
@@ -1287,6 +1323,32 @@ static void begin() {
   }
 }
 
+// Akkubetrieb: zu Beginn einer Runde stromhungrige Sensoren wecken (wenn diese Runde dran) oder schlafen legen
+static void heavyStart() {
+  if (m.sds || m.pms) pmPower(due(m.pmEvery));
+  if (m.scd && scdOk && !due(m.scdEvery)) cmd16(0x62, 0x3F86);  // nicht dran: Messung anhalten
+}
+// Sind alle Sensoren dieser Runde so weit? (Feinstaub ~30 s, CO₂ ~5 s, GPS bis zur Position – jeweils mit Höchstzeit)
+static bool heavyReady() {
+  uint32_t t = millis();
+  if ((m.sds || m.pms) && due(m.pmEvery) && pmWakeAt && t - pmWakeAt < 45000 && !(pmAt && pmAt - pmWakeAt > 25000)) return false;
+  if (m.scd && scdOk && due(m.scdEvery) && std::isnan(scdCo2) && t < 15000) { scdPoll(); return false; }
+  if (m.gps && due(m.gpsEvery) && !(gFixAt && t - gFixAt < 30000) && t < 90000) return false;
+  return true;
+}
+static uint32_t heavyWaitMs() {  // längste Wartezeit dieser Runde (für die Schlaf-Entscheidung)
+  uint32_t w = 0;
+  if ((m.sds || m.pms) && due(m.pmEvery)) w = 45000;
+  if (m.scd && due(m.scdEvery)) w = std::max(w, (uint32_t)15000);
+  if (m.gps && due(m.gpsEvery)) w = 90000;
+  return w;
+}
+// vor dem Tiefschlaf: Lüfter aus, CO₂-Messung anhalten
+static void heavySleep() {
+  if (m.sds || m.pms) pmPower(false);
+  if (m.scd && scdOk) cmd16(0x62, 0x3F86);
+}
+
 // Laufende Arbeit zwischen den Messungen (wird aus changed() bei jedem Schleifendurchlauf aufgerufen)
 static void tick() {
   sgp30Tick();
@@ -1423,7 +1485,7 @@ static int read(JsonObject o) {
     if (!std::isnan(g)) x["gas_resistance"] = r1(g);
     n++;
   }
-  if (m.scd) {
+  if (m.scd && due(m.scdEvery)) {
     scdPoll();
     if (!std::isnan(scdCo2)) {
       JsonObject x = o["scd4x:0"].to<JsonObject>();
@@ -1446,11 +1508,11 @@ static int read(JsonObject o) {
     }
   }
   int ppm;
-  if (m.mhz && mhzRead(ppm)) {
+  if (m.mhz && due(m.mhzEvery) && mhzRead(ppm)) {
     o["mhz19:0"]["co2"] = ppm;
     n++;
   }
-  if ((m.sds || m.pms) && pmAt && millis() - pmAt < 30000) {
+  if ((m.sds || m.pms) && due(m.pmEvery) && pmAt && millis() - pmAt < 30000 && (!pmWakeAt || pmAt - pmWakeAt > 25000)) {
     JsonObject x = o[m.sds ? "sds011:0" : "pms5003:0"].to<JsonObject>();
     if (m.pms) x["pm1"] = r1(pm1);
     x["pm25"] = r1(pm25);
@@ -1506,7 +1568,7 @@ static int read(JsonObject o) {
     o["pir:0"]["motion"] = pirNow();
     n++;
   }
-  if (m.gps) {
+  if (m.gps && due(m.gpsEvery)) {
     gpsTick();
     JsonObject x = o["gps:0"].to<JsonObject>();
     x["sats"] = gSats;
