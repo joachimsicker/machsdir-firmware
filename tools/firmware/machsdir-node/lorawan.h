@@ -27,6 +27,8 @@ static String cJoin = "";   // JoinEUI/AppEUI, 16 Hex (leer = 0000000000000000)
 static String cKey = "";    // AppKey, 32 Hex (geheim)
 static int cSleep = 0;      // 1 = Tiefschlaf zwischen den Messungen (nur „nur LoRaWAN“)
 static int cAdr = 1;        // automatische Datenrate
+static int cSf = 0;         // fester Spreizfaktor 7…12 (1.18.15) – 0 = automatisch (ADR wie cAdr)
+static int cDbm = 0;        // Sendeleistung in dBm an der Antenne (1.18.15) – 0 = höchste erlaubte
 
 static LoRaWANNode* node = nullptr;
 static SX1262* rad = nullptr;
@@ -144,6 +146,31 @@ static void forget() {
 }
 
 // Start: Funkmodul (gemeinsam mit lora.h), Schlüssel prüfen, gesicherte Sitzung laden
+// Spreizfaktor und Leistung setzen (1.18.15) – nach dem Wiederherstellen der Sitzung und nach dem Anmelden erneut,
+// weil beides in der Sitzung gespeichert ist und sie sonst überschreibt
+static int chipMax = 0;
+static void applyRadio() {
+  if (!node) return;
+  int maxDbm = chipMax;
+  node->setADR(cSf == 0 && cAdr != 0);
+  if (cSf >= 7 && cSf <= 12) {
+    // Fester Spreizfaktor: Datenrate je nach Region (EU868 & Co.: DR0 = SF12 … DR5 = SF7; US915: DR0 = SF10 … DR3 = SF7)
+    bool us = region == "US915" || region == "CA915";
+    int sf = us ? constrain(cSf, 7, 10) : cSf;
+    node->setDatarate((uint8_t)((us ? 10 : 12) - sf));
+  }
+  // Leistung: Heltec V4 hat einen Verstärker – am Chip um dessen Verstärkung weniger (maxDbm ist dann schon gesenkt).
+  // Eigene Leistung (cDbm) gilt an der Antenne und nie über dem Erlaubten.
+  if (cDbm > 0) {
+    int lim = (region == "US915" || region == "CA915" || region == "AU915") ? 30 : 16;  // erlaubt an der Antenne (EIRP)
+    int chip = (cDbm > lim ? lim : cDbm) - (maxDbm > 0 ? board::FEM_GAIN_DB : 0);
+    if (maxDbm > 0 && chip > maxDbm) chip = maxDbm;
+    node->setTxPower((int8_t)chip);
+  } else if (maxDbm > 0) {
+    node->setTxPower((int8_t)maxDbm);
+  }
+}
+
 static bool begin(SX1262& radio, const String& region, uint64_t mac, int maxDbm) {
   lastErr = "";
   if (cMode == OFF) return false;
@@ -178,9 +205,8 @@ static bool begin(SX1262& radio, const String& region, uint64_t mac, int maxDbm)
     lastErr = "otaa " + String(st);
     return false;
   }
-  node->setADR(cAdr != 0);
-  // Heltec V4: Verstärker auf der Platine – höchste Leistung am Funkchip um seine Verstärkung senken (Antenne ≈ erlaubter Wert)
-  if (maxDbm > 0) node->setTxPower((int8_t)maxDbm);
+  chipMax = maxDbm;
+  applyRadio();
   Preferences p;
   p.begin("lwan", true);
   uint8_t buf[RADIOLIB_LORAWAN_NONCES_BUF_SIZE];
@@ -192,6 +218,7 @@ static bool begin(SX1262& radio, const String& region, uint64_t mac, int maxDbm)
   if (rtcValid && node->setBufferSession(rtcSession) == RADIOLIB_ERR_NONE) {
     joined = node->isActivated();
   }
+  applyRadio();
   began = true;
   rtcBoots++;
   return true;
@@ -210,6 +237,7 @@ static bool join() {
   saveNonces();
   if (st == RADIOLIB_LORAWAN_NEW_SESSION || st == RADIOLIB_LORAWAN_SESSION_RESTORED) {
     joined = true;
+    applyRadio();  // Anmeldung setzt Datenrate/Leistung zurück
     joinTries = 0;
     lastErr = "";
     wantStatus = true;
@@ -360,6 +388,8 @@ static void state(JsonObject o) {
   o["min_interval"] = minIntervalS();
   o["sleep"] = cSleep;
   o["adr"] = cAdr;
+  o["sf"] = cSf;    // 0 = automatisch
+  o["dbm"] = cDbm;  // 0 = höchste erlaubte
   if (lastUp) o["up_ago"] = (millis() - lastUp) / 1000;
   if (downCount) {
     o["rssi"] = lastRssi;

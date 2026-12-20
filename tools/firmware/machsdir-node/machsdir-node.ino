@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.13";
+static const char* FW = "machsdir-node/1.18.15";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -140,6 +140,7 @@ String cMqtt = "auto";  // auto = Broker von machsdir.io, off = nur HTTP, oder h
 String cMqUser = "", cMqPass = "";  // Anmeldung am EIGENEN Broker (leer = Schlüssel von machsdir.io bzw. ohne Anmeldung)
 int cPwr = 0;           // Strom (1.18.10): 0 automatisch (sparen, solange keine Ausgänge), 1 volle Leistung, 2 Akkubetrieb (Tiefschlaf)
 int pwrSleep = -1;      // eingestellter WLAN-Schlaf (-1 = neu einstellen)
+int cWeb = 0;           // Weboberfläche (1.18.14): 0 immer an, 1 nur 10 Min. nach dem Start oder einem Tastendruck
 // Akkubetrieb (Tiefschlaf) – nicht beim klassischen ESP32: Der Tiefschlaf-Code muss in den IRAM, und der ist dort mit
 // WLAN und Bluetooth schon voll („iram0_0_seg overflowed“). Mit -DMD_FORCE_DEEP (z. B. ohne Bluetooth) trotzdem.
 #if defined(ARDUINO_ARCH_ESP32) && MD_WIFI && (!defined(CONFIG_IDF_TARGET_ESP32) || defined(MD_FORCE_DEEP))
@@ -173,6 +174,7 @@ mdcfg::Field FIELDS[] = {
     {"mquser", mdcfg::STR, &cMqUser, false}, {"mqpass", mdcfg::STR, &cMqPass, true},
     {"ha", mdcfg::BOOL, &ha::cOn, false},   {"hapre", mdcfg::STR, &ha::cPre, false},
     {"pwr", mdcfg::INT, &cPwr, false},
+    {"web", mdcfg::INT, &cWeb, false},
     {"dmode", mdcfg::INT, &cDmode, false},  {"dsec", mdcfg::INT, &cDsec, false},
     {"ssid2", mdcfg::STR, &cSsid2, false},  {"pass2", mdcfg::STR, &cPass2, true},
     {"ssid3", mdcfg::STR, &cSsid3, false},  {"pass3", mdcfg::STR, &cPass3, true},
@@ -190,6 +192,7 @@ mdcfg::Field FIELDS[] = {
     {"lwmode", mdcfg::INT, &lw::cMode, false},  {"lwdev", mdcfg::STR, &lw::cDev, false},
     {"lwjoin", mdcfg::STR, &lw::cJoin, false},  {"lwkey", mdcfg::STR, &lw::cKey, true},
     {"lwsleep", mdcfg::INT, &lw::cSleep, false}, {"lwadr", mdcfg::INT, &lw::cAdr, false},
+    {"lwsf", mdcfg::INT, &lw::cSf, false},       {"lwdbm", mdcfg::INT, &lw::cDbm, false},
 #endif
 };
 
@@ -384,6 +387,7 @@ static void baseDoc(JsonDocument& doc) {
   c["name"] = cName;
   c["interval"] = cInterval;
   c["pwr"] = cPwr;
+  c["web"] = cWeb;
 #if HELTEC
   c["dmode"] = cDmode;
   c["dsec"] = cDsec;
@@ -416,6 +420,7 @@ static void baseDoc(JsonDocument& doc) {
 #if defined(ARDUINO_ARCH_ESP32)
   caps["pwr"] = true;  // Stromsparen/Akkubetrieb aus der Ferne einstellbar (1.18.10)
 #endif
+  caps["web"] = (bool)MD_WIFI;  // Weboberfläche begrenzbar (1.18.14)
   caps["wifi"] = (bool)MD_WIFI;
   caps["hs"] = (bool)MD_WIFI;     // eigenes WLAN aus der Ferne
   caps["hsrep"] = (bool)MD_NAPT;  // … auch als Repeater
@@ -497,6 +502,10 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
   if (s["interval"].is<int>()) {
     int v = s["interval"].as<int>();
     if (v >= 30 && v <= 86400) { cInterval = v; storeInt("interval", v); n++; }
+  }
+  if (s["web"].is<int>()) {  // Weboberfläche aus der Ferne wieder dauerhaft einschalten (oder begrenzen)
+    int v = s["web"].as<int>();
+    if (v >= 0 && v <= 1) { cWeb = v; storeInt("web", v); n++; }
   }
   if (s["pwr"].is<int>()) {  // gilt sofort (powerTick/deepTick lesen cPwr laufend)
     int v = s["pwr"].as<int>();
@@ -1640,6 +1649,18 @@ static void wifiLoop() {
 
 // ---------------- Weboberfläche ----------------
 static uint32_t webAt = 0;  // letzte Anfrage an die Weboberfläche (LoRaWAN-Tiefschlaf wartet, solange jemand einrichtet)
+// Weboberfläche nur zeitweise (1.18.14): 10 Min. nach dem Start oder einem Tastendruck, solange sie benutzt wird
+// auch länger; im Einrichtungsmodus (eigenes WLAN „machsdir-…“) immer. Danach ist Port 80 zu – das Gerät meldet
+// nur noch an machsdir.io. Wieder an: Taste drücken, Gerät neu starten oder in machsdir.io umstellen.
+static uint32_t webWakeAt = 0;
+static bool webOn = true;
+static void webTick() {
+  bool want = cWeb == 0 || apOn || millis() - webWakeAt < 600000UL || (webAt && millis() - webAt < 120000UL);
+  if (want == webOn) return;
+  webOn = want;
+  if (want) web.begin(); else web.stop();
+  mdcfg::out.printf("Weboberflaeche %s\n", want ? "an" : "aus (Taste druecken zum Einschalten)");
+}
 static bool auth() {
   webAt = millis();
   if (cUiPass.length() == 0) return true;
@@ -1744,6 +1765,7 @@ static void hState() {
   c["server"] = cServer;
   c["interval"] = cInterval;
   c["pwr"] = cPwr;
+  c["web"] = cWeb;
   c["key_set"] = cKey.length() > 0;
   if (claim::on()) {
     JsonObject cl = d["claim"].to<JsonObject>();
@@ -1993,6 +2015,7 @@ static void hConfig() {
   }
   if (!d["dmode"].isNull()) storeInt("dmode", constrain(d["dmode"].as<int>(), 0, 2));
   if (!d["pwr"].isNull()) storeInt("pwr", constrain(d["pwr"].as<int>(), 0, 2));
+  if (!d["web"].isNull()) storeInt("web", constrain(d["web"].as<int>(), 0, 1));
   if (!d["dsec"].isNull()) storeInt("dsec", constrain(d["dsec"].as<int>(), 5, 3600));
   if (!d["interval"].isNull()) storeInt("interval", constrain(d["interval"].as<int>(), 30, 86400));
   if (!d["opmode"].isNull()) storeInt("opmode", constrain(d["opmode"].as<int>(), 0, MD_SCAN ? 2 : 0));
@@ -2276,6 +2299,9 @@ static void hLorawanCfg() {
   if (key.length()) store("lwkey", key);
   storeInt("lwsleep", mode == 1 && (d["sleep"] | false) ? 1 : 0);
   storeInt("lwadr", (d["adr"] | true) ? 1 : 0);
+  int sf = d["sf"] | 0, dbm = d["dbm"] | 0;  // 1.18.15: fester Spreizfaktor / eigene Sendeleistung (0 = automatisch/höchste)
+  storeInt("lwsf", sf >= 7 && sf <= 12 ? sf : 0);
+  storeInt("lwdbm", dbm >= 2 && dbm <= 30 ? dbm : 0);
   String r = d["region"] | "";
   if (r.length() && p2p::region(r.c_str())) store("lregion", r);
   if (mode) storeInt("lmode", 0);  // Funkstrecke aus (ein Funkmodul)
@@ -2869,7 +2895,8 @@ static void loopBody() {
   mdcfg::poll();
 #if MD_WIFI
   if (apOn && !(apHs && cHs == 2)) dns.processNextRequest();
-  web.handleClient();
+  webTick();
+  if (webOn) web.handleClient();
 #if defined(ARDUINO_ARCH_RP2040)
   MDNS.update();
 #endif
@@ -2893,6 +2920,9 @@ static void loopBody() {
     if (!btnAt) {
       btnAt = millis();
       wakeDisplay();
+#if MD_WIFI
+      webWakeAt = millis();  // Weboberfläche für 10 Minuten öffnen
+#endif
       ble::authorize(cName.length() ? cName : host, millis());  // Einrichtung per Handy für 2 Minuten öffnen
     }
     if (millis() - btnAt > 6000) factoryReset();
