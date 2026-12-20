@@ -124,6 +124,12 @@ static int batteryMa() {
   return gauge(0x0C, ma) ? ma : 0;
 }
 #define MD_BAT_GAUGE 1
-static void sleepPins() { fem(false); }
+// Vor dem Tiefschlaf (1.18.18): Der I/O-Expander behält seine Ausgänge auch im Tiefschlaf – Hintergrundlicht (E1 P6),
+// LED (E1 P7) und LoRa (E0) also ausdrücklich abschalten, sonst leuchtet ein leeres Display die ganze Nacht.
+static void sleepPins() {
+  fem(false);
+  ioOut(E1, 6, false);
+  ioOut(E1, 7, false);
+}
 
 }  // namespace board

@@ -991,6 +991,7 @@ static bool imuOk = false;
 static uint8_t imuTries = 0;
 static uint32_t imuAt = 0;
 static float imuPeak = 0, imuRot = 0, imuX = 0, imuY = 0, imuZ = 1;
+static uint32_t imuN = 0;  // gelesene Messungen seit dem Start (Tiefschlaf-Runden warten auf die ersten)
 static void imuBegin() {
   if (imuOk || imuTries >= 3) return;
   imuTries++;
@@ -1000,14 +1001,15 @@ static void imuTick() {  // 50-mal pro Sekunde: Ausschlag und Drehung merken, la
   if (millis() - imuAt < 20) return;
   imuAt = millis();
   if (!imuOk) {
-    static uint32_t tryAt = 0;  // erster Versuch nach 3 s, danach höchstens alle 60 s (insgesamt 3)
-    if (millis() > 3000 && (!tryAt || millis() - tryAt > 60000)) {
+    static uint32_t tryAt = 0;  // erster Versuch nach 0,3 s (Tiefschlaf-Runden messen nach 1,5 s), danach höchstens alle 60 s (insgesamt 3)
+    if (millis() > 300 && (!tryAt || millis() - tryAt > 60000)) {
       tryAt = millis();
       imuBegin();
     }
     return;
   }
   if (imu.getSensorData() != BMI2_OK) return;
+  imuN++;
   imuX = imu.data.accelX;
   imuY = imu.data.accelY;
   imuZ = imu.data.accelZ;
@@ -1016,8 +1018,12 @@ static void imuTick() {  // 50-mal pro Sekunde: Ausschlag und Drehung merken, la
   float gx = imu.data.gyroX, gy = imu.data.gyroY, gz = imu.data.gyroZ;
   imuRot = std::max(imuRot * 0.9965f, sqrtf(gx * gx + gy * gy + gz * gz));
 }
+// Lagesensor bereit? Der Start lädt erst eine Konfigurationsdatei in den Sensor (~1 s über I²C), danach braucht er
+// ein paar Messungen. Ohne Sensor (Start gescheitert) nicht warten.
+static bool imuReady() { return imuN >= 5 || (imuTries >= 1 && !imuOk && millis() > 2500); }
 #else
 static void imuTick() {}
+static bool imuReady() { return true; }
 #endif
 
 // ---------------- Impulse: S0-Stromzähler, Durchfluss YF-S201, Regenmesser, Zähler ----------------
@@ -1331,6 +1337,7 @@ static void heavyStart() {
 // Sind alle Sensoren dieser Runde so weit? (Feinstaub ~30 s, CO₂ ~5 s, GPS bis zur Position – jeweils mit Höchstzeit)
 static bool heavyReady() {
   uint32_t t = millis();
+  if (!imuReady() && t < 6000) return false;  // eingebauter Lagesensor (Nesso N1)
   if ((m.sds || m.pms) && due(m.pmEvery) && pmWakeAt && t - pmWakeAt < 45000 && !(pmAt && pmAt - pmWakeAt > 25000)) return false;
   if (m.scd && scdOk && due(m.scdEvery) && std::isnan(scdCo2) && t < 15000) { scdPoll(); return false; }
   if (m.gps && due(m.gpsEvery) && !(gFixAt && t - gFixAt < 30000) && t < 90000) return false;

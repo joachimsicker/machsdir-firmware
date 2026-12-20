@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.17";
+static const char* FW = "machsdir-node/1.18.19";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1717,7 +1717,10 @@ static void hState() {
 #if defined(ARDUINO_ARCH_ESP32)
   d["pwr_ok"] = true;          // Stromsparen einstellbar (1.18.10)
   d["pwr_deep"] = deepOk();    // Tiefschlaf gerade möglich?
-  d["pwr_chip"] = (bool)MD_DEEP;  // kann dieser Chip/Build überhaupt Tiefschlaf (klassischer ESP32: nein)
+  d["pwr_chip"] = (bool)MD_DEEP;
+#if HELTEC
+  d["pwr_lw"] = lw::cMode == lw::ONLY;  // „Nur LoRaWAN“: Akkubetrieb = LoRaWAN-Tiefschlaf
+#endif  // kann dieser Chip/Build überhaupt Tiefschlaf (klassischer ESP32: nein)
   d["pwr_save"] = pwrSave();
   d["pwr_wake"] = deepWakeChoice();  // Melder-Pin, der im Tiefschlaf weckt (-1 = keiner)
   d["pwr_event"] = sens::m.con || sens::m.leak || sens::m.pir;
@@ -2235,14 +2238,25 @@ static void lwSetup() {
 }
 // Tiefschlaf-Betrieb: geweckt vom Zeitgeber → messen, senden, schlafen (kommt nicht zurück)
 static void lwSleepCycle() {
+#if NESSO
+  oled.power(false);  // kurze Mess-Runde ohne Display (sonst leuchtet es leer, bis der Nesso wieder schläft)
+#endif
   lwSetup();
   uint32_t iv = (uint32_t)cInterval;
   if (lw::began) {
-    delay(1500);  // Sensoren einschwingen lassen
+    // Sensoren einschwingen lassen – dabei laufen die Hintergrund-Messungen (z. B. Lagesensor, Feinstaub) schon mit
+    for (uint32_t t0 = millis(); millis() - t0 < 1500 || (!sens::imuReady() && millis() - t0 < 6000);) {
+      sens::tick();
+      delay(10);
+    }
     readLive();
     if (lw::join()) {
-      if (lw::wantStatus || lw::rtcBoots % 96 == 1) lw::sendStatus();  // nach dem Anmelden und etwa einmal am Tag
-      else lw::sendData();
+      // Status nach dem Anmelden und etwa einmal am Tag – die Messwerte gehen trotzdem in jeder Runde raus (1.18.19)
+      if (lw::wantStatus || lw::rtcBoots % 96 == 1) {
+        lw::sendStatus();
+        delay(3000);
+      }
+      lw::sendData();
     }
     if (iv < lw::minIntervalS()) iv = lw::minIntervalS();
     if (!lw::joined && iv < 900) iv = 900;  // kein Netz: seltener versuchen (Akku)
@@ -2620,7 +2634,7 @@ void setup() {
   sens::begin();
 #if HELTEC
   // LoRaWAN mit Tiefschlaf, vom Zeitgeber geweckt: messen, senden, wieder schlafen – ohne WLAN und Weboberfläche
-  if (lw::cMode == lw::ONLY && lw::cSleep && lw::wokeByTimer()) lwSleepCycle();
+  if (lw::cMode == lw::ONLY && (lw::cSleep || cPwr == 2) && lw::wokeByTimer()) lwSleepCycle();
 #endif
 #if MD_WIFI
   actSetup();
@@ -2957,7 +2971,7 @@ static void loopBody() {
       lastPath = "lorawan"; lastCode = 200; lastMsg = ""; lastSend = millis();
     }
     // Tiefschlaf: nach dem Einrichtungsfenster (5 Min., 2 Min. ohne Zugriff auf die Weboberfläche) und erster Nachricht
-    if (lw::cSleep && lw::joined && lw::upCount && millis() > 300000UL && millis() - webAt > 120000UL && millis() - lw::lastUp > 3000) {
+    if ((lw::cSleep || cPwr == 2) && lw::joined && lw::dataCount && millis() > 300000UL && millis() - webAt > 120000UL && millis() - lw::lastUp > 3000) {
       mdcfg::out.println("LoRaWAN: Tiefschlaf");
       uint32_t iv = (uint32_t)cInterval < lw::minIntervalS() ? lw::minIntervalS() : (uint32_t)cInterval;
       lw::sleep(iv);
@@ -3013,6 +3027,11 @@ static void loopBody() {
   }
   bool quick = pwrTimerWake() && deepOk();
   bool due = lastSend == 0 ? millis() > (quick ? 1500UL : 8000UL) && (!quick || sens::heavyReady()) : millis() - lastSend > (uint32_t)cInterval * 1000;
+#if HELTEC
+  // „Nur LoRaWAN“: das Intervall plant lw::loop – hier nicht zusätzlich senden (sonst zwei Pakete pro Intervall).
+  // Melder-Ereignisse und „Jetzt senden“ gehen weiter sofort über report().
+  if (lw::cMode == lw::ONLY) due = reportSoon = false;
+#endif
   if (ready && !viaLora && scan::sensors() && (due || reportSoon)) {
     bool regular = due && !(lastSend == 0 && pwrEventWake());  // Melder-Bericht zählt nicht als Messrunde
     reportSoon = false;

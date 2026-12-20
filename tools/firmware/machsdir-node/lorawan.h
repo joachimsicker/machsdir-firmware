@@ -47,6 +47,7 @@ static int lastRssi = 0;
 static float lastSnr = 0;
 static int nextFrom = 0;       // Rotation, wenn nicht alle Sensoren in eine Nachricht passen
 static bool wantData = false, wantStatus = false;
+static uint32_t dataCount = 0;  // seit dem Start gesendete Messwert-Pakete (Tiefschlaf erst danach – 1.18.19)
 
 // Rückrufe der .ino
 static String (*myValues)() = nullptr;     // eigene Messwerte (JSON)
@@ -69,7 +70,7 @@ RTC_DATA_ATTR static uint32_t rtcToA = 0;
 RTC_DATA_ATTR static uint32_t airMs[24];
 RTC_DATA_ATTR static uint32_t airAt[24];
 static int cFair = 1;  // TTN-Sendevorgaben (Fair Use, LW_AIRTIME_DAY pro Tag) einhalten – 0 = nur die gesetzlichen Grenzen
-static uint32_t airHour() { return (uint32_t)(time(nullptr) / 3600); }
+static uint32_t airHour() { return (uint32_t)(time(nullptr) / 3600) + 1; }  // +1: 0 heißt „Fach leer“
 static uint32_t airUsed() {
   uint32_t h = airHour(), s = 0;
   for (int i = 0; i < 24; i++)
@@ -77,7 +78,7 @@ static uint32_t airUsed() {
   return s;
 }
 static void airAdd(uint32_t ms) {
-  uint32_t h = airHour() ? airHour() : 1;
+  uint32_t h = airHour();
   int i = h % 24;
   if (airAt[i] != h) { airAt[i] = h; airMs[i] = 0; }
   airMs[i] += ms;
@@ -354,7 +355,9 @@ static int sendData() {
   int from = nextFrom;
   mdp::encode(d.as<JsonObjectConst>(), pct, mv, b, max, from);
   nextFrom = from;
-  return send(mdp::PORT_DATA, b.b, b.n);
+  int r = send(mdp::PORT_DATA, b.b, b.n);
+  if (r == 0) dataCount++;
+  return r;
 }
 static int sendStatus() {
   static mdp::Buf b;
@@ -377,10 +380,14 @@ static void loop(uint32_t intervalS, bool due) {
   uint32_t iv = intervalS < minIntervalS() ? minIntervalS() : intervalS;
   bool timeUp = lastUp == 0 || millis() - lastUp > iv * 1000UL;
   if (wantStatus || (lastStatus == 0 && upCount == 0) || millis() - lastStatus > 86400000UL) {
-    if (!lastUp || millis() - lastUp > 30000UL) sendStatus();
+    if (!lastUp || millis() - lastUp > 30000UL) {
+      // Das Statuspaket (Board, Firmware, Intervall, Akku) enthält keine Messwerte – danach gleich die Werte senden,
+      // statt ein ganzes Intervall zu warten (1.18.19)
+      if (sendStatus() == 0 && dataCount == 0) wantData = true;
+    }
     return;
   }
-  if (wantData || (due && timeUp)) {
+  if ((wantData && millis() - lastUp > 15000UL) || (due && timeUp)) {
     wantData = false;
     sendData();
   }

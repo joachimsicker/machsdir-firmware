@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.17** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.19** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,8 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.19 – LoRaWAN: ein Paket pro Intervall, immer mit Messwerten](#neu-in-11819--lorawan-ein-paket-pro-intervall-immer-mit-messwerten)
+- [Neu in 1.18.18 – Nesso: Display aus im Tiefschlaf, Lagewerte im Paket](#neu-in-11818--nesso-display-aus-im-tiefschlaf-lagewerte-im-paket)
 - [Neu in 1.18.17 – LoRaWAN: Sendezeit als Tagesbudget](#neu-in-11817--lorawan-sendezeit-als-tagesbudget)
 - [Neu in 1.18.16 – Heltec: Funkchip schläft mit](#neu-in-11816--heltec-funkchip-schläft-mit)
 - [Neu in 1.18.15 – LoRaWAN: Spreizfaktor und Leistung](#neu-in-11815--lorawan-spreizfaktor-und-leistung)
@@ -67,7 +69,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.17 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.19 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -95,6 +97,25 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.19 – LoRaWAN: ein Paket pro Intervall, immer mit Messwerten
+
+- „Nur LoRaWAN“ hat zwei Pakete pro Intervall geschickt (die normale Meldeschleife und die LoRaWAN-Planung) – bei
+  10 Min. also etwa alle 5 Min. Jetzt plant nur noch LoRaWAN; Melder-Ereignisse und „Jetzt senden“ gehen weiter sofort.
+- Nach einem Start schickt das Gerät ein Statuspaket (Board, Firmware, Intervall, Akku – ohne Messwerte). Die Messwerte
+  folgen jetzt gleich danach statt erst nach einem Intervall. Tiefschlaf-Runden senden immer Messwerte; der
+  LoRaWAN-Tiefschlaf beginnt erst nach dem ersten Messwert-Paket.
+- Sendezeit-Zähler (24 h): zählte ohne Zeitabgleich nicht (zeigte 0,0 s) – behoben.
+- „Akkubetrieb“ wirkt bei „Nur LoRaWAN“ als LoRaWAN-Tiefschlaf.
+- Tiefschlaf-Runden warten auf den eingebauten Lagesensor des Nesso (bis 6 s; er lädt beim Start etwa 1 s eine Konfiguration).
+- Weboberfläche: neuer Bereich **„Allgemein“** unter „Gerät“ mit Name, Messintervall (gilt für alle Wege und Sensoren),
+  Strom und Weboberfläche. Die LoRaWAN-Einstellungen zeigen den Status nur beim Öffnen – nichts springt mehr.
+
+## Neu in 1.18.18 – Nesso: Display aus im Tiefschlaf, Lagewerte im Paket
+
+- Der I/O-Expander des Nesso behält seine Ausgänge auch im Tiefschlaf. Die Firmware schaltet vor dem Schlafen jetzt
+  Display-Licht und LED ab – bisher leuchtete das Display leer weiter (und kostete Akku).
+- Die kurzen Mess-Runden im LoRaWAN-Tiefschlaf laufen ohne Display.
 
 ## Neu in 1.18.17 – LoRaWAN: Sendezeit als Tagesbudget
 
