@@ -1,5 +1,5 @@
 # Baut die eine machsdir-Firmware (tools/firmware/machsdir-node – Sensor, Funk-Scanner oder beides, je nach Betriebsart)
-# für alle Boards als zusammengeführte .bin-Dateien für „Im Browser installieren“ (ESP Web Tools), dazu Pico (.uf2) und STM32. Ergebnis: Artefakt „machsdir-firmware“ →
+# für alle Boards als zusammengeführte .bin-Dateien für „Im Browser installieren“ (ESP Web Tools), dazu Pico W (.uf2). Ergebnis: Artefakt „machsdir-firmware“ →
 # Inhalt nach public/downloads/fw/ kopieren.
 name: Firmware
 
@@ -13,7 +13,7 @@ on:
 
 env:
   ESP32_CORE: '3.2.0'        # Espressif Arduino-Core
-  ESP32_CORE_C5: '3.3.5'     # für C5/H2 (C5 erst ab 3.3). Nicht „neueste“: ab 4.0 gibt es BLEDevice.h nicht mehr (neue BLE-API)
+  ESP32_CORE_C5: '3.3.5'     # für C5 (C5 erst ab 3.3). Nicht „neueste“: ab 4.0 gibt es BLEDevice.h nicht mehr (neue BLE-API)
   RADIOLIB: '7.7.1'          # RadioLib 7.x (8.x hat eine neue Schnittstelle)
   ARDUINOJSON: '7.4.3'
   ONEWIRE: '2.3.8'
@@ -22,22 +22,9 @@ env:
   VL53L1X: '1.3.1'
   PUBSUB: '2.8'              # PubSubClient (MQTT für Aktoren)
   NIMBLE: '2.6.0'            # NimBLE-Arduino: schlanker Bluetooth-Stack (Pflicht ab Firmware 1.17)
-  TINYGSM: '0.12.0'          # Mobilfunk (LILYGO T-SIM7080G-S3)
-  XPOWERS: '0.2.9'           # PMU AXP2101 (LILYGO T-SIM7080G-S3)
   # Alle weiteren Cores und Bibliotheken fest – jede Firmware lässt sich so mit genau diesen Versionen neu bauen (LGPL/GPL).
   # Gibt es eine Version nicht (mehr), nimmt der Schritt die neueste und warnt; BUILD-INFO.txt im Paket zeigt, was gebaut wurde.
   PICO_CORE: '6.5.0'         # arduino-pico (Earle Philhower)
-  STM32_CORE: '3.1.0'        # STM32duino
-  ESP8266_CORE: '3.1.2'
-  NRF52_CORE: '1.1.13'       # Seeed nRF52 (XIAO nRF52840)
-  RENESAS_CORE: '1.6.0'      # Arduino UNO R4
-  AVR_CORE: '1.8.8'          # Arduino Uno/Nano (nur Prüfbau)
-  STM32ETH: '1.6.1'          # STM32duino STM32Ethernet
-  STM32LWIP: '2.2.1'         # STM32duino LwIP
-  SSLCLIENT: '1.6.11'        # SSLClient (GPL-3.0, Nucleo mit Ethernet)
-  WIFIESPAT: '1.5.0'
-  STM32LORAWAN: '0.5.1'      # STM32duinoLoRaWAN
-  STM32RTC: '2.0.1'          # STM32duino RTC
 
 jobs:
   build:
@@ -62,7 +49,6 @@ jobs:
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install "esp32:esp32@${ESP32_CORE}" --additional-urls "$URL"
           arduino-cli lib install "RadioLib@${RADIOLIB}" "ArduinoJson@${ARDUINOJSON}" "OneWire@${ONEWIRE}" "DallasTemperature@${DALLAS}" "VL53L0X@${VL53L0X}" "VL53L1X@${VL53L1X}" "PubSubClient@${PUBSUB}"
-          arduino-cli lib install "TinyGSM@${TINYGSM}" "XPowersLib@${XPOWERS}" || echo "::warning::TinyGSM/XPowersLib nicht installiert (nur T-SIM7080G)"
           arduino-cli lib install "NimBLE-Arduino@${NIMBLE}"
           arduino-cli lib install "SparkFun BMI270 Arduino Library"  # Nesso N1: eingebauter Lagesensor (ab 1.18.9)
 
@@ -90,13 +76,23 @@ jobs:
             case "$1" in heltec|esp32) echo "::error title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}";; *) echo "::warning title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}";; esac
             FAIL="$FAIL $1"
           }
+          # Mit PSRAM bauen (die Firmware erkennt beim Start selbst, ob welcher verbaut ist, und läuft sonst ohne).
+          # Passt der Bau nicht (z. B. IRAM beim klassischen ESP32), automatisch ohne PSRAM bauen – mit Warnung.
+          nodep() {
+            node "$1" "$2,PSRAM=$4" "$3"
+            case " $FAIL " in *" $1 "*)
+              FAIL=$(echo "$FAIL" | sed "s/ $1\b//")
+              echo "::warning title=machsdir Sensor $1 ohne PSRAM::Bau mit PSRAM=$4 ging nicht – ohne PSRAM gebaut"
+              node "$1" "$2" "$3";;
+            esac
+          }
           set -o pipefail
           # PSRAM: Heltec V4 hat 2 MB (QSPI), der V3 keinen – startet trotzdem, nur ohne PSRAM. S3 N16R8: 8 MB Octal (opi).
           # Mit PSRAM landen die großen TLS-Puffer dort („SSL - Memory allocation failed“ ist dann weg).
-          node heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB,PSRAM=enabled" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC"
-          node esp32  "esp32:esp32:esp32:PartitionScheme=huge_app"
-          node s3     "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app,PSRAM=opi"
-          node s2     "esp32:esp32:esp32s2:CDCOnBoot=cdc,PartitionScheme=huge_app"
+          nodep heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC" enabled
+          nodep esp32  "esp32:esp32:esp32:PartitionScheme=huge_app" "" enabled      # WROVER: 4/8 MB, WROOM: ohne
+          nodep s3     "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" "" opi   # N8R8/N16R8 (Octal)
+          nodep s2     "esp32:esp32:esp32s2:CDCOnBoot=cdc,PartitionScheme=huge_app" "" enabled   # z. B. S2 mini (2 MB)
           node c3     "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app"
           node c6     "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app"
           # Arduino-Boards mit ESP32: gleiche Firmware, eigene Pins (common/boards.h)
@@ -136,8 +132,6 @@ jobs:
           pico() { arduino-cli compile --fqbn "rp2040:rp2040:$2" --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node; }
           pico picow  "rpipicow:flash=2097152_65536"
           pico pico2w "rpipico2w:flash=4194304_65536"
-          pico pico   "rpipico:flash=2097152_65536"
-          pico pico2  "rpipico2:flash=4194304_65536"
           EOS
 
       - name: Aufräumen (Pico)
@@ -147,138 +141,26 @@ jobs:
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/rp2040
           df -h / | tail -1
 
-      - name: STM32 (STM32duino)
+      - name: ESP32-C5 (Core 3.3.x, zuletzt – ersetzt den Core)
         run: |
-          bash tools/dev/ci-try.sh "STM32-Core" <<'EOS'
-          URL=https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
-          arduino-cli core update-index --additional-urls "$URL"
-          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
-          cinst STMicroelectronics:stm32 "$STM32_CORE" "$URL"
-          linst() { arduino-cli lib install "$1@$2" || { echo "::warning::$1@$2 nicht gefunden – neueste Version (siehe BUILD-INFO.txt)"; arduino-cli lib install "$1" || echo "::warning::Bibliothek $1 nicht installiert"; }; }
-          linst "STM32duino STM32Ethernet" "$STM32ETH"
-          linst "STM32duino LwIP" "$STM32LWIP"
-          linst "SSLClient" "$SSLCLIENT"
-          linst "WiFiEspAT" "$WIFIESPAT"
-          linst "STM32duinoLoRaWAN" "$STM32LORAWAN"
-          linst "STM32duino RTC" "$STM32RTC"
-          EOS
-          # Jedes Board einzeln: Scheitert eins, werden die anderen trotzdem gebaut, und die Warnung nennt das Board
-          stm() { bash tools/dev/ci-try.sh "STM32 $1" <<EOS
-          arduino-cli compile --fqbn "STMicroelectronics:stm32:$2" --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32
-          EOS
-          }
-          stm stm32-f429zi "Nucleo_144:pnum=NUCLEO_F429ZI"
-          stm stm32-f767zi "Nucleo_144:pnum=NUCLEO_F767ZI"
-          stm stm32-wl55jc "Nucleo_64:pnum=NUCLEO_WL55JC1"
-          stm stm32-f411   "GenF4:pnum=BLACKPILL_F411CE,usb=CDCgen"
-          stm stm32-f401   "GenF4:pnum=BLACKPILL_F401CE,usb=CDCgen"
-          # Blue Pill: Firmware passt nicht in 64 KB – gebaut für 128 KB Flash. Der Name der Auswahl hängt von der Core-Version ab
-          # (BLUEPILL_F103CB bzw. früher BLUEPILL_F103C8B) – deshalb aus „board details“ nehmen.
-          BP=$(arduino-cli board details -b STMicroelectronics:stm32:GenF1 | grep -oE 'BLUEPILL_F103(CB|C8B)' | sort -u | head -1)
-          echo "Blue Pill 128 KB: ${BP:-nicht gefunden}"
-          if [ -n "$BP" ]; then stm stm32-f103 "GenF1:pnum=$BP,usb=CDCgen"; else echo "::warning title=STM32 stm32-f103 nicht gebaut::keine Blue-Pill-Auswahl mit 128 KB im STM32-Core"; fi
-
-      - name: Aufräumen (STM32)
-        if: always()
-        run: |
-          bash tools/dev/ci-licenses.sh stmicroelectronics-core ~/.arduino15/packages/STMicroelectronics || echo "::warning::Lizenztexte nicht gesichert"   # Lizenztexte vor dem Löschen sichern
-          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/STMicroelectronics
-          df -h / | tail -1
-
-      - name: LILYGO T-SIM7080G-S3 (Mobilfunk, Sketch machsdir-stm32)
-        run: |
-          bash tools/dev/ci-try.sh "LILYGO T-SIM7080G-S3" <<'EOS'
-          arduino-cli compile --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" --build-property "compiler.cpp.extra_flags=-DMD_TSIM" --export-binaries --output-dir out/tsim7080 tools/firmware/machsdir-stm32
-          EOS
-
-      - name: ESP32-C5 und ESP32-H2 (Core 3.3.x, zuletzt – ersetzt den Core)
-        run: |
-          bash tools/dev/ci-try.sh "ESP32-Core 3.3+ (für C5/H2)" <<'EOS'
+          bash tools/dev/ci-try.sh "ESP32-Core 3.3+ (für C5)" <<'EOS'
           URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
           rm -rf ~/.arduino15/packages/esp32/tools ~/.cache/arduino   # alte Toolchains weg (Platz) – install lädt die passenden neu
           arduino-cli core install "esp32:esp32@${ESP32_CORE_C5}" --additional-urls "$URL"
           arduino-cli core list
           EOS
           bash tools/dev/ci-try.sh "ESP32-C5" <<'EOS'
-          arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node
-          EOS
-          bash tools/dev/ci-try.sh "ESP32-H2" <<'EOS'
-          arduino-cli compile --fqbn "esp32:esp32:esp32h2:CDCOnBoot=cdc" --export-binaries --output-dir out/ble-h2 tools/firmware/machsdir-ble
+          # Mit PSRAM (viele C5-Module haben 4 oder 8 MB); geht das nicht, ohne
+          arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app,PSRAM=enabled" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node \
+            || { echo "::warning title=machsdir Sensor c5 ohne PSRAM::Bau mit PSRAM ging nicht – ohne PSRAM gebaut"; arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node; }
           EOS
 
       - name: Aufräumen (ESP32)
         if: always()
         run: |
-          bash tools/dev/ci-licenses.sh esp32-core-c5-h2 ~/.arduino15/packages/esp32 || echo "::warning::Lizenztexte nicht gesichert"   # Core 3.3 (C5/H2)
+          bash tools/dev/ci-licenses.sh esp32-core-c5 ~/.arduino15/packages/esp32 || echo "::warning::Lizenztexte nicht gesichert"   # Core 3.3 (C5)
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp32
           df -h / | tail -1
-
-      - name: ESP8266 (D1 mini / NodeMCU, Sketch machsdir-stm32)
-        run: |
-          bash tools/dev/ci-try.sh "ESP8266" <<'EOS'
-          URL=https://arduino.esp8266.com/stable/package_esp8266com_index.json
-          arduino-cli core update-index --additional-urls "$URL"
-          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
-          cinst esp8266:esp8266 "$ESP8266_CORE" "$URL"
-          arduino-cli compile --fqbn esp8266:esp8266:d1_mini --export-binaries --output-dir out/esp8266 tools/firmware/machsdir-stm32
-          EOS
-
-      - name: Aufräumen (ESP8266)
-        if: always()
-        run: |
-          bash tools/dev/ci-licenses.sh esp8266-core ~/.arduino15/packages/esp8266 || echo "::warning::Lizenztexte nicht gesichert"   # Lizenztexte vor dem Löschen sichern
-          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp8266
-          df -h / | tail -1
-
-      - name: Seeed XIAO nRF52840 (Sketch machsdir-ble, .uf2)
-        run: |
-          bash tools/dev/ci-try.sh "Seeed XIAO nRF52840" <<'EOS'
-          # Der Seeed-Core ruft beim Bauen adafruit-nrfutil auf (Paket für den Bootloader) – liegt nicht auf dem Runner
-          pipx install adafruit-nrfutil || pip3 install --user --break-system-packages adafruit-nrfutil
-          export PATH="$HOME/.local/bin:$PATH"
-          adafruit-nrfutil version
-          URL=https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
-          arduino-cli core update-index --additional-urls "$URL"
-          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
-          cinst Seeeduino:nrf52 "$NRF52_CORE" "$URL"
-          arduino-cli compile --fqbn Seeeduino:nrf52:xiaonRF52840 --export-binaries --output-dir out/ble-xiao tools/firmware/machsdir-ble
-          curl -sSLo uf2conv.py https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2conv.py
-          curl -sSLo uf2families.json https://raw.githubusercontent.com/microsoft/uf2/master/utils/uf2families.json
-          python3 uf2conv.py -c -f 0xADA52840 -o out/ble-xiao/machsdir-ble.uf2 out/ble-xiao/machsdir-ble.ino.hex
-          EOS
-
-      - name: Aufräumen (XIAO)
-        if: always()
-        run: |
-          bash tools/dev/ci-licenses.sh seeeduino-core ~/.arduino15/packages/Seeeduino || echo "::warning::Lizenztexte nicht gesichert"   # Lizenztexte vor dem Löschen sichern
-          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/Seeeduino
-          df -h / | tail -1
-
-      - name: Arduino UNO R4 (ArduinoCore-renesas)
-        run: |
-          bash tools/dev/ci-try.sh "Arduino UNO R4" <<'EOS'
-          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
-          cinst arduino:renesas_uno "$RENESAS_CORE"
-          r4() { arduino-cli compile --fqbn "arduino:renesas_uno:$2" $3 --export-binaries --output-dir "out/$1" tools/firmware/machsdir-stm32; }
-          r4 uno-r4wifi   unor4wifi
-          r4 uno-r4minima minima "--build-property compiler.cpp.extra_flags=-DMD_R4_MINIMA"
-          EOS
-
-      - name: Aufräumen (UNO R4)
-        if: always()
-        run: |
-          bash tools/dev/ci-licenses.sh renesas-core ~/.arduino15/packages/arduino/hardware/renesas_uno ~/.arduino15/packages/arduino/tools || echo "::warning::Lizenztexte nicht gesichert"
-          rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/arduino/hardware/renesas_uno
-          df -h / | tail -1
-
-      - name: Klassischer Arduino Uno / Nano (Prüfbau, Sketch machsdir-mini)
-        run: |
-          bash tools/dev/ci-try.sh "Arduino Uno/Nano" <<'EOS'
-          cinst() { arduino-cli core install "$1@$2" ${3:+--additional-urls "$3"} || { echo "::warning::$1@$2 nicht gefunden – neueste Version gebaut (siehe BUILD-INFO.txt)"; arduino-cli core install "$1" ${3:+--additional-urls "$3"}; }; }
-          cinst arduino:avr "$AVR_CORE"
-          arduino-cli compile --fqbn arduino:avr:uno tools/firmware/machsdir-mini
-          arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328old tools/firmware/machsdir-mini
-          EOS
 
       - name: Zusammenstellen
         run: |
@@ -294,18 +176,11 @@ jobs:
             [ -f $d/machsdir-node.ino.partitions.bin ] && cp $d/machsdir-node.ino.partitions.bin fw/machsdir-node-$f.partitions.bin
           done
           if [ -f keep/boot_app0.bin ]; then cp keep/boot_app0.bin fw/boot_app0.bin; else echo "::error::boot_app0.bin nicht gesichert"; exit 1; fi
-          for f in picow pico2w pico pico2; do
+          for f in picow pico2w; do
             [ -f out/node-$f/machsdir-node.ino.uf2 ] && cp out/node-$f/machsdir-node.ino.uf2 fw/machsdir-node-$f.uf2
           done
-          for f in stm32-f429zi stm32-f767zi stm32-wl55jc stm32-f411 stm32-f401 stm32-f103 uno-r4wifi uno-r4minima esp8266; do
-            [ -f out/$f/machsdir-stm32.ino.bin ] && cp out/$f/machsdir-stm32.ino.bin fw/machsdir-$f.bin
-          done
-          # Gesamtabbilder (an Adresse 0x0): T-SIM7080G-S3 und ESP32-H2
-          [ -f out/tsim7080/machsdir-stm32.ino.merged.bin ] && cp out/tsim7080/machsdir-stm32.ino.merged.bin fw/machsdir-tsim7080.bin
-          [ -f out/ble-h2/machsdir-ble.ino.merged.bin ] && cp out/ble-h2/machsdir-ble.ino.merged.bin fw/machsdir-ble-h2.bin
-          [ -f out/ble-xiao/machsdir-ble.uf2 ] && cp out/ble-xiao/machsdir-ble.uf2 fw/machsdir-ble-xiao-nrf52840.uf2
           cp public/downloads/fw/manifest-*.json fw/
-          # Lizenzhinweise mitliefern (u. a. GPL-3.0 für die STM32-Dateien mit Ethernet, siehe THIRD-PARTY-NOTICES.md)
+          # Lizenzhinweise mitliefern (siehe THIRD-PARTY-NOTICES.md)
           [ -f THIRD-PARTY-NOTICES.md ] && cp THIRD-PARTY-NOTICES.md fw/ || echo "::warning::THIRD-PARTY-NOTICES.md fehlt"
           [ -f tools/firmware/LICENSE ] && cp tools/firmware/LICENSE fw/LICENSE.txt
           # Lizenztexte der eingebundenen Bibliotheken wörtlich beilegen (z. B. ST-Hinweis in VL53L0X, GPL-3.0 von SSLClient, NOTICE von NimBLE)
