@@ -1,11 +1,11 @@
 # machsdir.io Firmware
 
 Offene Firmware für selbst gebaute Geräte, die Messwerte an [machsdir.io](https://machsdir.io) senden und Ausgänge schalten –
-ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Board-Familie, eingerichtet über eine
+ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine Firmware für alle, eingerichtet über eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.23** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.24**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.24 – Speicher selbst optimieren, PSRAM automatisch, schwache Boards entfernt](#neu-in-11824--speicher-selbst-optimieren-psram-automatisch-schwache-boards-entfernt)
 - [Neu in 1.18.23 – mehr Speicher für TLS, MQTT bleibt verbunden](#neu-in-11823--mehr-speicher-für-tls-mqtt-bleibt-verbunden)
 - [Neu in 1.18.22 – Funk an/aus mit klaren Schaltern, WLAN-Band](#neu-in-11822--funk-anaus-mit-klaren-schaltern-wlan-band)
 - [Neu in 1.18.21 – Akkubetrieb nur Bluetooth, Nesso-Lagesensor mit Auf/zu, Neustartgrund](#neu-in-11821--akkubetrieb-nur-bluetooth-nesso-lagesensor-mit-aufzu-neustartgrund)
@@ -73,12 +74,14 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.23 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
-| `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
-| `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
-| `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
+| `machsdir-node` | 1.18.24 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
-`machsdir-node` ist die Haupt-Firmware: Die Betriebsart in der Weboberfläche legt fest, ob das Gerät **Sensor**
+**Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
+(Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
+Seeed XIAO nRF52840, ESP32-H2 und LILYGO T-SIM7080G-S3. Die Sketches `machsdir-stm32`, `machsdir-ble` und
+`machsdir-mini` sind entfernt; ältere Stände bleiben in der Git-Historie. Bereits geflashte Geräte senden weiter.
+
+`machsdir-node` ist die Firmware: Die Betriebsart in der Weboberfläche legt fest, ob das Gerät **Sensor**
 (Messwerte), **Funk-Scanner** (Bluetooth-Geräte in der Nähe, nur Boards mit Bluetooth) oder **beides** ist.
 Unterstützt werden u. a. Temperatur/Feuchte (DS18B20, DHT, SHT, AHT, BME280/680), CO₂ (SCD4x, MH-Z19), Feinstaub,
 Licht, Abstand (Ultraschall, VL53L0X/L1X), Gewicht (HX711), Strom/Spannung, Zähler-Impulse, GPS und Kontakte.
@@ -101,6 +104,17 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.24 – Speicher selbst optimieren, PSRAM automatisch, schwache Boards entfernt
+
+- Bluetooth-Speicher wird automatisch freigegeben, sobald nach dem Start nichts Bluetooth braucht (kein BTHome, kein
+  Funk-Scanner, Einrichtung per Handy nicht offen). Für die Einrichtung per Handy die Taste 2–5 s halten: kurzer
+  Neustart, danach 2 Minuten offen. Kurz drücken weckt weiter nur das Display, 6 s = Werkseinstellungen.
+- PSRAM: ESP32, S2, S3 (Octal), Heltec und C5 werden mit PSRAM-Unterstützung gebaut; die Firmware erkennt beim Start
+  selbst, ob welcher verbaut ist. Geht ein Bau mit PSRAM nicht, baut der Workflow das Board automatisch ohne.
+- Board-Tabelle der Weboberfläche: PSRAM „genutzt“ und „Bluetooth-Speicher freigegeben“.
+- Nicht mehr gebaut: STM32, Arduino Uno/Nano/UNO R4, ESP8266, Pico/Pico 2 ohne W, XIAO nRF52840, ESP32-H2,
+  T-SIM7080G-S3 (siehe „Firmwares und Boards“).
 
 ## Neu in 1.18.23 – mehr Speicher für TLS, MQTT bleibt verbunden
 
@@ -592,10 +606,7 @@ und begrenzt die Befehle auf 30 je Ausgang und Minute.
 .github/workflows/firmware.yml   Baut alle Firmwares (GitHub Actions)
 public/downloads/fw/             Manifeste für „Im Browser installieren“ (ESP Web Tools), LoRaWAN-Formatter
 tools/firmware/common/           Gemeinsame Dateien – hier ändern!
-tools/firmware/machsdir-node/    Sketch ESP32 / Heltec / Pico (Kopien aus common/)
-tools/firmware/machsdir-stm32/   Sketch STM32 / UNO R4 / ESP8266 / T-SIM7080G
-tools/firmware/machsdir-ble/     Sketch ESP32-H2 / XIAO nRF52840
-tools/firmware/machsdir-mini/    Sketch Arduino Uno / Nano
+tools/firmware/machsdir-node/    Sketch ESP32 / Heltec / Pico W (Kopien aus common/)
 tools/dev/sync-firmware.sh       Kopiert common/ in die Sketch-Ordner
 ```
 
@@ -617,25 +628,22 @@ Der Workflow **„Firmware“** startet bei jedem Push auf `tools/firmware/**` o
 und lässt sich unter **Actions → Firmware → Run workflow** auch von Hand starten.
 
 1. Änderungen pushen (gemeinsame Dateien in `common/`, Version im Sketch erhöhen).
-2. Warten, bis der Lauf grün ist. Einzelne Board-Familien (Pico, STM32, C5/H2, ESP8266, XIAO, UNO R4) dürfen
-   scheitern, ohne den Lauf abzubrechen; fehlen ESP32 oder Heltec, schlägt er fehl.
+2. Warten, bis der Lauf grün ist. Einzelne Boards (Pico W, C5, P4) dürfen scheitern, ohne den Lauf abzubrechen;
+   fehlen ESP32 oder Heltec, schlägt er fehl. Geht ein Bau mit PSRAM nicht, baut der Workflow das Board ohne.
 3. Das Artefakt **`machsdir-firmware`** herunterladen. Es enthält:
    - `machsdir-node-*.bin` – zusammengeführte Abbilder für ESP Web Tools, dazu `boot_app0.bin`
-   - `machsdir-node-*.uf2` – Raspberry Pi Pico
-   - `machsdir-<board>.bin` – STM32, UNO R4, ESP8266, T-SIM7080G, ESP32-H2
+   - `machsdir-node-*.uf2` – Raspberry Pi Pico W / Pico 2 W
    - `manifest-node-*.json` mit der gebauten Version, `SHA256SUMS.txt`
 4. Den Inhalt nach `public/downloads/fw/` auf den Server kopieren.
 
-Optionale Boards (Pico, STM32, ESP8266, XIAO, UNO R4, C5/H2, P4 …) brechen den Lauf nicht ab: Scheitert eins, steht unter
+Optionale Boards (Pico W, C5, P4) brechen den Lauf nicht ab: Scheitert eins, steht unter
 *Annotations* eine Warnung „… nicht gebaut“ mit der ersten Compiler-Meldung (Datei:Zeile). Rot wird der Lauf nur,
 wenn ESP32 oder Heltec nicht gebaut werden. Manifeste nicht gebauter Boards fehlen im Artefakt – auf dem Server bleibt
 dann der bisherige Stand.
 
-Verwendete Versionen (alle im Workflow festgelegt): ESP32-Core 3.2.0 (C5/H2: 3.3.5), arduino-pico 6.5.0, STM32duino 3.1.0,
-ESP8266 3.1.2, Seeed nRF52 1.1.13, Arduino UNO R4 (Renesas) 1.6.0, Arduino AVR 1.8.8 (nur Prüfbau); RadioLib 7.7.1,
+Verwendete Versionen (alle im Workflow festgelegt): ESP32-Core 3.2.0 (C5: 3.3.5), arduino-pico 6.5.0; RadioLib 7.7.1,
 ArduinoJson 7.4.3, OneWire 2.3.8, DallasTemperature 4.0.3, VL53L0X/VL53L1X 1.3.1, PubSubClient 2.8,
-NimBLE-Arduino 2.6.0, TinyGSM 0.12.0, XPowersLib 0.2.9; STM32: STM32Ethernet 1.6.1, LwIP 2.2.1, SSLClient 1.6.11,
-WiFiEspAT 1.5.0, STM32duinoLoRaWAN 0.5.1, STM32duino RTC 2.0.1.
+NimBLE-Arduino 2.6.0, SparkFun BMI270 (Nesso N1).
 
 Jedes Firmware-Paket enthält `BUILD-INFO.txt` (Git-Commit und tatsächlich gebaute Versionen – gibt es eine festgelegte
 Version nicht mehr, nimmt der Bau die neueste und warnt) sowie im Ordner `licenses/` die Lizenztexte aller Bibliotheken

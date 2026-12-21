@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.23";
+static const char* FW = "machsdir-node/1.18.24";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1796,6 +1796,9 @@ static void hState() {
   d["bat_chg"] = board::chargeOk;  // Ladegerät gefunden (Laden eingeschaltet)
 #endif
   hwDoc(d["hw"].to<JsonObject>(), true);
+#if defined(ARDUINO_ARCH_ESP32)
+  d["hw"]["bt_free"] = ble::memFreed;  // Bluetooth-Speicher freigegeben (1.18.24)
+#endif
   d["wifi_fail"] = wifiFail;
   if (fwNew.length()) { d["fw_new"]["v"] = fwNew; d["fw_new"]["url"] = fwNewUrl; }
 #if HELTEC
@@ -3134,6 +3137,11 @@ static void loopBody() {
     }
     if (millis() - btnAt > 6000) factoryReset();
   } else {
+    // 1.18.24: Bluetooth-Speicher freigegeben – Taste 2 bis 6 s halten startet neu mit Einrichtung per Handy (2 Min.)
+    if (btnAt && millis() - btnAt >= 2000 && ble::memFreed && ble::setupRestart()) {
+      mdcfg::out.println("Einrichtung per Handy: Neustart mit Bluetooth");
+      restartSoon();
+    }
     btnAt = 0;
   }
 

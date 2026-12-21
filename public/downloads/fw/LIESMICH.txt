@@ -7,9 +7,10 @@ Hier gehören hin (ab Firmware 1.7 in Einzelteilen, damit ein Update die Einstel
   machsdir-node-<board>.partitions.bin  Partitionstabelle (0x8000)
   boot_app0.bin                         gemeinsam für alle ESP32 (0xE000)
   machsdir-node-<board>.bin             Gesamtabbild – nur noch zum Herunterladen (esptool); überschreibt die Einstellungen!
-    <board>: esp32, s3, s2, c3, c6, p4, heltec (ESP Web Tools, manifest-node-<board>.json)
-  machsdir-node-<pico>.uf2  – picow, pico2w, pico, pico2 (Download, BOOTSEL-Laufwerk; Einstellungen bleiben)
-  machsdir-stm32-<board>.bin – f429zi, f767zi, wl55jc, f411, f401, f103
+    <board>: esp32, s3, s2, c3, c5, c6, p4, heltec, nano-esp32, nesso, poe, wt32 (ESP Web Tools, manifest-node-<board>.json)
+  machsdir-node-<pico>.uf2  – picow, pico2w (Download, BOOTSEL-Laufwerk; Einstellungen bleiben)
+STM32, Arduino Uno/Nano/UNO R4, ESP8266, Pico ohne W, XIAO nRF52840, ESP32-H2 und T-SIM7080G werden seit
+4.96.34 nicht mehr gebaut (zu wenig Speicher) – ihre alten Dateien können hier gelöscht werden.
 Gebaut werden sie vom GitHub-Workflow „Firmware“ (.github/workflows/firmware.yml):
 Actions → Firmware → Lauf → Artefakt „machsdir-firmware“ herunterladen, ALLE .bin/.uf2-Dateien und die manifest-*.json hierher kopieren.
 Fehlt eine Datei aus einem Manifest, zeigt die Seite statt des Installieren-Knopfs einen Hinweis.

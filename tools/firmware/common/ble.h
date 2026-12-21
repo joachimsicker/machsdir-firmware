@@ -327,6 +327,16 @@ static void begin(const String& name, bool haveWifi, bool scanner, uint32_t now)
 #if MD_BLE
   if (cImprov && !haveWifi) impUntil = now + 300000;  // 5 Minuten Einrichtung per Handy
   if (cBth == 2 && cBthKey.length() != 32) cBthKey = newKey();  // Aufrufer speichert ihn (keyNew)
+  {  // 1.18.24: per Taste angeforderte Einrichtung – nach dem Neustart 2 Minuten offen
+    Preferences p;
+    if (p.begin("mdble", false)) {
+      if (p.getBool("imp", false)) {
+        p.remove("imp");
+        if (cImprov) impUntil = now + 120000;
+      }
+      p.end();
+    }
+  }
   if (!(scanner || cBth || impOpen(now))) return;
   NimBLEDevice::init(name.c_str());
   started = true;
@@ -336,13 +346,27 @@ static void begin(const String& name, bool haveWifi, bool scanner, uint32_t now)
 #endif
 }
 static bool memFreed = false;  // Bluetooth-Speicher an den Heap zurückgegeben – bis zum Neustart kein Bluetooth
-/** Bluetooth wird gar nicht gebraucht (auch nicht per Taste): Speicher des Bluetooth-Teils freigeben. Nur einmal nach
- *  dem Start aufrufen, wenn Scanner und BTHome schon entschieden sind. */
+/** Bluetooth läuft nach dem Start nicht (kein BTHome, kein Scanner, Einrichtung per Handy gerade nicht offen):
+ *  Speicher des Bluetooth-Teils freigeben (1.18.24 automatisch). Die Einrichtung per Handy holt sich die Taste dann
+ *  über einen kurzen Neustart (setupRestart). Nur einmal nach dem Start aufrufen. */
 static bool freeMem() {
 #if MD_BLE && defined(CONFIG_BT_ENABLED)
-  if (started || cImprov || cBth || memFreed) return false;
+  if (started || cBth || memFreed) return false;
   memFreed = esp_bt_mem_release(ESP_BT_MODE_BTDM) == ESP_OK;
   return memFreed;
+#else
+  return false;
+#endif
+}
+/** Speicher ist freigegeben: Einrichtung per Handy für den nächsten Start vormerken (Aufrufer startet neu). */
+static bool setupRestart() {
+#if MD_BLE
+  if (!cImprov || !memFreed) return false;
+  Preferences p;
+  if (!p.begin("mdble", false)) return false;
+  p.putBool("imp", true);
+  p.end();
+  return true;
 #else
   return false;
 #endif

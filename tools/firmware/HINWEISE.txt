@@ -2,8 +2,8 @@ machsdir.io-Firmware – Hinweise zu Sicherheit und Abgrenzung
 ==========================================================
 
 1. Was das ist
-   Offener Quellcode (MIT-Lizenz, siehe LICENSE) für selbst gebaute Geräte: ESP32, Raspberry Pi Pico,
-   STM32 u. a. Du kompilierst und installierst ihn selbst oder nutzt die fertigen Dateien auf machsdir.io.
+   Offener Quellcode (MIT-Lizenz, siehe LICENSE) für selbst gebaute Geräte: ESP32-Familie (auch Heltec,
+   Arduino Nano ESP32/Nesso N1) und Raspberry Pi Pico W. Du kompilierst und installierst ihn selbst oder nutzt die fertigen Dateien auf machsdir.io.
 
 2. Abgrenzung
    machsdir.io ist ein Online-Dienst. Wir verkaufen keine Hardware und bauen keine Geräte. Für Auswahl,

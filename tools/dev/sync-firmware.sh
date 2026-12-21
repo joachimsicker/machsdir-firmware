@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 C=tools/firmware/common
-for d in tools/firmware/machsdir-node tools/firmware/machsdir-stm32 tools/firmware/machsdir-ble; do
+for d in tools/firmware/machsdir-node; do
   [ -d "$d" ] || continue
   for f in mdcfg.h sensors.h boards.h compat.h; do cp "$C/$f" "$d/$f"; done
 done
@@ -20,9 +20,6 @@ cp "$C/mdp.h" tools/firmware/machsdir-node/mdp.h          # LoRaWAN-Datenformat 
 cp "$C/hwinfo.h" tools/firmware/machsdir-node/hwinfo.h    # Board-Infos (Chip, Schnittstellen)
 cp "$C/ble.h" tools/firmware/machsdir-node/ble.h          # Bluetooth (NimBLE): Einrichtung per Handy, BTHome
 cp "$C/ha.h" tools/firmware/machsdir-node/ha.h            # Home Assistant: MQTT Discovery (1.18)
-[ -d tools/firmware/machsdir-stm32 ] && cp "$C/hwinfo.h" tools/firmware/machsdir-stm32/hwinfo.h
-[ -d tools/firmware/machsdir-stm32 ] && cp "$C/roots.h" tools/firmware/machsdir-stm32/roots.h  # ESP8266: Zertifikatsprüfung
-[ -f "$C/lpp.h" ] && [ -d tools/firmware/machsdir-stm32 ] && cp "$C/lpp.h" tools/firmware/machsdir-stm32/lpp.h
 # Weboberfläche auch für den Raspberry Pi (Go, eingebettet)
 mkdir -p tools/cli
 sed -n '/R"HTML(/,/)HTML"/p' "$C/webui.h" | sed '1s/.*R"HTML(//; $s/)HTML".*//' > tools/cli/webui.html
