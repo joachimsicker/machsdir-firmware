@@ -5,7 +5,7 @@ ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.25**
+**Aktuelle Version:** machsdir-node **1.18.26**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.26 – Uhrzeit auch ohne NTP](#neu-in-11826--uhrzeit-auch-ohne-ntp)
 - [Neu in 1.18.25 – Warnung bei wenig Speicher, Display bleibt in Messrunden dunkel](#neu-in-11825--warnung-bei-wenig-speicher-display-bleibt-in-messrunden-dunkel)
 - [Neu in 1.18.24 – Speicher selbst optimieren, PSRAM automatisch, schwache Boards entfernt](#neu-in-11824--speicher-selbst-optimieren-psram-automatisch-schwache-boards-entfernt)
 - [Neu in 1.18.23 – mehr Speicher für TLS, MQTT bleibt verbunden](#neu-in-11823--mehr-speicher-für-tls-mqtt-bleibt-verbunden)
@@ -75,7 +76,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.25 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.26 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -105,6 +106,13 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.26 – Uhrzeit auch ohne NTP
+
+- Antwortet NTP nicht (z. B. abgeschottete IoT-WLANs, die nur HTTP/HTTPS ins Internet lassen), stellt die Firmware die
+  Uhr über den „Date“-Kopf einer einfachen HTTP-Anfrage an den Server (15 s nach dem Verbinden, danach alle 5 Min.).
+  Ohne Uhrzeit wartete sie bisher je Verbindung 60 s und pufferte die Messwerte.
+- Weboberfläche: „warte auf die Uhrzeit (NTP)“ statt „Fehler -2 · kein WLAN“, wenn genau das der Grund ist.
 
 ## Neu in 1.18.25 – Warnung bei wenig Speicher, Display bleibt in Messrunden dunkel
 

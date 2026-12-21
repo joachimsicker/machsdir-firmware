@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.25";
+static const char* FW = "machsdir-node/1.18.26";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -708,6 +708,37 @@ static String caAll = "";  // eigenes Wurzelzertifikat + eingebaute (nur wenn ei
 // Speicher sparen (1.15.1): Jede Wurzel kostet beim Verbindungsaufbau RAM. Für machsdir.io reichen die zwei von
 // Let's Encrypt; schlägt die Prüfung damit fehl, ab dann alle eingebauten (tlsFull).
 static bool tlsFull = false, tlsLe = false;
+// Uhrzeit ohne NTP (1.18.26): Manche WLANs (z. B. abgeschottete IoT-Netze) sperren NTP. Dann die Uhrzeit aus dem
+// „Date“-Kopf einer einfachen HTTP-Anfrage an den Server übernehmen (Port 80, nur zum Stellen der Uhr – ohne Daten).
+static String urlHost(const String& url);
+static void timeFallback() {
+#if defined(ARDUINO_ARCH_ESP32)
+  static uint32_t triedAt = 0;
+  if (time(nullptr) > 1700000000 || !staOkAt || millis() - staOkAt < 15000) return;
+  if (triedAt && millis() - triedAt < 300000) return;
+  triedAt = millis();
+  HTTPClient http;
+  WiFiClient plain;
+  const char* hdr[] = {"Date"};
+  http.collectHeaders(hdr, 1);
+  http.setTimeout(4000);
+  if (!http.begin(plain, "http://" + urlHost(cServer) + "/")) return;
+  int code = http.sendRequest("HEAD");
+  String d = http.header("Date");  // z. B. „Mon, 21 Dec 2026 15:50:00 GMT“
+  http.end();
+  struct tm t = {};
+  if (code > 0 && d.length() && strptime(d.c_str(), "%a, %d %b %Y %H:%M:%S", &t)) {
+    setenv("TZ", "UTC0", 1);
+    tzset();
+    time_t e = mktime(&t);
+    if (e > 1700000000) {
+      struct timeval tv = {e, 0};
+      settimeofday(&tv, nullptr);
+      mdcfg::out.printf("Uhrzeit über HTTP gestellt (NTP gesperrt?): %s\n", d.c_str());
+    }
+  }
+#endif
+}
 static String urlHost(const String& url) {
   int a = url.indexOf("://");
   a = a < 0 ? 0 : a + 3;
@@ -3119,6 +3150,9 @@ static void loopBody() {
   MDNS.update();
 #endif
   wifiLoop();
+#if MD_WIFI
+  timeFallback();
+#endif
   hsLoop();
   improv::loop(millis());
   act::loop(millis());
