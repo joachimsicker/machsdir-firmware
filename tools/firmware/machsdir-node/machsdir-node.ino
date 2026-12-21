@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.20";
+static const char* FW = "machsdir-node/1.18.21";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -138,8 +138,30 @@ String cMods = "";
 String cActs = "";      // Aktoren, z. B. "relais1:relay:26:1;tor:pulse:27:0:500;luefter:pwm:25" (siehe act.h)
 String cMqtt = "auto";  // auto = Broker von machsdir.io, off = nur HTTP, oder host[:port]
 String cMqUser = "", cMqPass = "";  // Anmeldung am EIGENEN Broker (leer = Schlüssel von machsdir.io bzw. ohne Anmeldung)
-int cPwr = 0;           // Strom (1.18.10): 0 automatisch (sparen, solange keine Ausgänge), 1 volle Leistung, 2 Akkubetrieb (Tiefschlaf)
+int cPwr = 0;           // Strom (1.18.10): 0 automatisch (sparen, solange keine Ausgänge), 1 volle Leistung, 2 Akkubetrieb (Tiefschlaf),
+                        // 3 Akkubetrieb nur Bluetooth (1.18.21): messen, per BTHome senden, schlafen – WLAN nur zur Einrichtung
 int pwrSleep = -1;      // eingestellter WLAN-Schlaf (-1 = neu einstellen)
+// Grund des letzten Neustarts (1.18.21) – zeigt, ob das Gerät durch einen Spannungseinbruch, einen Absturz oder einen
+// Wächter neu gestartet ist. ESP32: esp_reset_reason(), sonst „unbekannt“.
+static const char* resetName() {
+#if defined(ARDUINO_ARCH_ESP32)
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "poweron";
+    case ESP_RST_EXT: return "ext";
+    case ESP_RST_SW: return "sw";
+    case ESP_RST_PANIC: return "panic";
+    case ESP_RST_INT_WDT: return "int_wdt";
+    case ESP_RST_TASK_WDT: return "task_wdt";
+    case ESP_RST_WDT: return "wdt";
+    case ESP_RST_DEEPSLEEP: return "deepsleep";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_USB: return "usb";
+    default: return "other";
+  }
+#else
+  return "unknown";
+#endif
+}
 int cWeb = 0;           // Weboberfläche (1.18.14): 0 immer an, 1 nur 10 Min. nach dem Start oder einem Tastendruck
 // Akkubetrieb (Tiefschlaf) – nicht beim klassischen ESP32: Der Tiefschlaf-Code muss in den IRAM, und der ist dort mit
 // WLAN und Bluetooth schon voll („iram0_0_seg overflowed“). Mit -DMD_FORCE_DEEP (z. B. ohne Bluetooth) trotzdem.
@@ -148,7 +170,11 @@ int cWeb = 0;           // Weboberfläche (1.18.14): 0 immer an, 1 nur 10 Min. n
 #else
 #define MD_DEEP 0
 #endif
+#define BLE_SLEEP (MD_DEEP && MD_BLE)  // Akkubetrieb „nur Bluetooth“ (1.18.21)
 static bool deepOk();
+static bool pwrTimerWake();
+static void deepWakePin();
+static void bleSleepCycle(bool woke);
 static bool pwrSave();
 static int deepWakeChoice();
 int cDmode = 0;         // Display (Heltec): 0 immer an, 1 aus nach cDsec Sekunden, 2 nur bei Ereignis
@@ -175,6 +201,10 @@ mdcfg::Field FIELDS[] = {
     {"ha", mdcfg::BOOL, &ha::cOn, false},   {"hapre", mdcfg::STR, &ha::cPre, false},
     {"pwr", mdcfg::INT, &cPwr, false},
     {"web", mdcfg::INT, &cWeb, false},
+#if NESSO
+    {"imu", mdcfg::INT, &sens::cImu, false}, {"imuang", mdcfg::INT, &sens::cImuAng, false},
+    {"imuzp", mdcfg::INT, &sens::cImuZp, false}, {"imuzr", mdcfg::INT, &sens::cImuZr, false},
+#endif
     {"dmode", mdcfg::INT, &cDmode, false},  {"dsec", mdcfg::INT, &cDsec, false},
     {"ssid2", mdcfg::STR, &cSsid2, false},  {"pass2", mdcfg::STR, &cPass2, true},
     {"ssid3", mdcfg::STR, &cSsid3, false},  {"pass3", mdcfg::STR, &cPass3, true},
@@ -325,7 +355,6 @@ static void readLive() {
   sens::read(d.to<JsonObject>());
   liveJson = "";
   serializeJson(d, liveJson);
-  ble::values(liveJson);  // BTHome: aktuelle Werte senden
 #if HELTEC
   batMv = board::batteryMv();
 #if defined(MD_BAT_GAUGE)
@@ -333,6 +362,7 @@ static void readLive() {
   batMa = batMv ? board::batteryMa() : 0;
 #endif
 #endif
+  ble::values(liveJson, batPct);  // BTHome: aktuelle Werte senden (mit Akkustand, wenn bekannt)
   lastRead = millis();
 }
 
@@ -375,6 +405,7 @@ static void baseDoc(JsonDocument& doc) {
   doc["fw"] = FW;
   doc["board"] = boardName;
   doc["uptime"] = (uint32_t)(millis() / 1000);
+  if (millis() < 900000UL) doc["reset"] = resetName();  // 1.18.21: in den ersten 15 Min. nach dem Start: warum neu gestartet
   if (batMv) doc["bat"]["mv"] = batMv;
   if (batMv && batPct >= 0) doc["bat"]["pct"] = batPct;   // Nesso N1: Ladestand aus der Ladestandsanzeige
   if (batMv && batMa > 20) doc["bat"]["charging"] = true;
@@ -388,6 +419,10 @@ static void baseDoc(JsonDocument& doc) {
   c["interval"] = cInterval;
   c["pwr"] = cPwr;
   c["web"] = cWeb;
+#if NESSO
+  c["imu"] = sens::cImu;  // eingebauter Lagesensor (1.18.21)
+  c["imuang"] = sens::cImuAng;
+#endif
 #if HELTEC
   c["dmode"] = cDmode;
   c["dsec"] = cDsec;
@@ -421,6 +456,7 @@ static void baseDoc(JsonDocument& doc) {
   caps["pwr"] = true;  // Stromsparen/Akkubetrieb aus der Ferne einstellbar (1.18.10)
 #endif
   caps["web"] = (bool)MD_WIFI;  // Weboberfläche begrenzbar (1.18.14)
+  caps["imu"] = (bool)NESSO;    // eingebauter Lagesensor schaltbar, Auf/zu-Erkennung (1.18.21)
   caps["wifi"] = (bool)MD_WIFI;
   caps["hs"] = (bool)MD_WIFI;     // eigenes WLAN aus der Ferne
   caps["hsrep"] = (bool)MD_NAPT;  // … auch als Repeater
@@ -507,9 +543,23 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
     int v = s["web"].as<int>();
     if (v >= 0 && v <= 1) { cWeb = v; storeInt("web", v); n++; }
   }
+#if NESSO
+  if (s["imu"].is<int>()) {
+    int v = s["imu"].as<int>();
+    if (v >= 0 && v <= 2) { sens::cImu = v; storeInt("imu", v); n++; }
+  }
+  if (s["imuang"].is<int>()) {
+    int v = s["imuang"].as<int>();
+    if (v >= 5 && v <= 90) { sens::cImuAng = v; storeInt("imuang", v); n++; }
+  }
+  if (s["imuzp"].is<int>() && s["imuzr"].is<int>()) {  // 9999 löscht die „Zu“-Lage
+    int p = s["imuzp"].as<int>(), r = s["imuzr"].as<int>();
+    if ((p == 9999 && r == 9999) || (abs(p) <= 900 && abs(r) <= 1800)) { sens::cImuZp = p; sens::cImuZr = r; storeInt("imuzp", p); storeInt("imuzr", r); n++; }
+  }
+#endif
   if (s["pwr"].is<int>()) {  // gilt sofort (powerTick/deepTick lesen cPwr laufend)
     int v = s["pwr"].as<int>();
-    if (v >= 0 && v <= 2) { cPwr = v; storeInt("pwr", v); pwrSleep = -1; n++; }
+    if (v >= 0 && v <= (BLE_SLEEP ? 3 : 2)) { cPwr = v; storeInt("pwr", v); pwrSleep = -1; n++; }
   }
 #if HELTEC
   if (s["dmode"].is<int>()) {
@@ -1717,7 +1767,12 @@ static void hState() {
 #if defined(ARDUINO_ARCH_ESP32)
   d["pwr_ok"] = true;          // Stromsparen einstellbar (1.18.10)
   d["pwr_deep"] = deepOk();    // Tiefschlaf gerade möglich?
+  d["pwr_ble"] = (bool)BLE_SLEEP;  // Akkubetrieb „nur Bluetooth“ möglich (1.18.21)
   d["pwr_chip"] = (bool)MD_DEEP;
+  d["reset"] = resetName();  // Grund des letzten Neustarts
+#if defined(MD_NESSO)
+  d["chg_fix"] = board::chargeFix;
+#endif
 #if HELTEC
   d["pwr_lw"] = lw::cMode == lw::ONLY;  // „Nur LoRaWAN“: Akkubetrieb = LoRaWAN-Tiefschlaf
 #endif  // kann dieser Chip/Build überhaupt Tiefschlaf (klassischer ESP32: nein)
@@ -1772,6 +1827,11 @@ static void hState() {
   c["interval"] = cInterval;
   c["pwr"] = cPwr;
   c["web"] = cWeb;
+#if NESSO
+  c["imu"] = sens::cImu;  // eingebauter Lagesensor (1.18.21)
+  c["imuang"] = sens::cImuAng;
+  if (sens::cImuZp != 9999) { c["imuzp"] = sens::cImuZp; c["imuzr"] = sens::cImuZr; }
+#endif
   c["key_set"] = cKey.length() > 0;
   if (claim::on()) {
     JsonObject cl = d["claim"].to<JsonObject>();
@@ -2020,8 +2080,16 @@ static void hConfig() {
     store("ca", c.length() ? c + "\n" : c);
   }
   if (!d["dmode"].isNull()) storeInt("dmode", constrain(d["dmode"].as<int>(), 0, 2));
-  if (!d["pwr"].isNull()) storeInt("pwr", constrain(d["pwr"].as<int>(), 0, 2));
+  if (!d["pwr"].isNull()) storeInt("pwr", constrain(d["pwr"].as<int>(), 0, BLE_SLEEP ? 3 : 2));
   if (!d["web"].isNull()) storeInt("web", constrain(d["web"].as<int>(), 0, 1));
+#if NESSO
+  if (!d["imu"].isNull()) storeInt("imu", constrain(d["imu"].as<int>(), 0, 2));
+  if (!d["imuang"].isNull()) storeInt("imuang", constrain(d["imuang"].as<int>(), 5, 90));
+  if (!d["imuzp"].isNull() && !d["imuzr"].isNull()) {
+    int zp = d["imuzp"].as<int>(), zr = d["imuzr"].as<int>();
+    if ((zp == 9999 && zr == 9999) || (abs(zp) <= 900 && abs(zr) <= 1800)) { storeInt("imuzp", zp); storeInt("imuzr", zr); }
+  }
+#endif
   if (!d["dsec"].isNull()) storeInt("dsec", constrain(d["dsec"].as<int>(), 5, 3600));
   if (!d["interval"].isNull()) storeInt("interval", constrain(d["interval"].as<int>(), 30, 86400));
   if (!d["opmode"].isNull()) storeInt("opmode", constrain(d["opmode"].as<int>(), 0, MD_SCAN ? 2 : 0));
@@ -2162,6 +2230,12 @@ static void hCalib() {
   JsonDocument d;
   if (!jsonPost(d)) return;
   String w = d["what"] | "";
+  if (w == "imu_zu" || w == "imu_clear") {  // Nesso N1: Auf/zu-Erkennung – „Zu“-Lage merken (1.18.21)
+    bool ok = sens::imuZu(w == "imu_zu");
+    if (ok) { storeInt("imuzp", sens::cImuZp); storeInt("imuzr", sens::cImuZr); }
+    web.send(200, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
+    return;
+  }
   if (!sens::calib(w, d["value"] | 0.0f)) {  // Bodenfeuchte trocken/nass, Waage tarieren/Gewicht, Strom-Nullpunkt
     web.send(200, "application/json", "{\"ok\":false}");
     return;
@@ -2264,6 +2338,9 @@ static void lwSleepCycle() {
     iv = 3600;  // falsch eingerichtet: stündlich aufwachen; Taste PRG startet die Weboberfläche
   }
   if (restartAt) md_restart();
+#if NESSO
+  board::keepGrove = sens::m.mhz;  // MH-Z19 braucht die 5 V zum Vorheizen
+#endif
   lw::sleep(iv);
 }
 static void hLorawan() {
@@ -2632,6 +2709,10 @@ void setup() {
       if (p >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t)p)) rtc_gpio_deinit((gpio_num_t)p);
 #endif
   sens::begin();
+#if BLE_SLEEP
+  // Akkubetrieb nur Bluetooth (1.18.21), vom Zeitgeber oder einem Melder geweckt: messen, BTHome senden, schlafen
+  if (cPwr == 3 && pwrTimerWake()) bleSleepCycle(true);
+#endif
 #if HELTEC
   // LoRaWAN mit Tiefschlaf, vom Zeitgeber geweckt: messen, senden, wieder schlafen – ohne WLAN und Weboberfläche
   if (lw::cMode == lw::ONLY && (lw::cSleep || cPwr == 2) && lw::wokeByTimer()) lwSleepCycle();
@@ -2867,6 +2948,62 @@ static void deepWakePin() {
   mdcfg::out.printf("Akkubetrieb: Pin %d weckt (jetzt %s)\n", p, high ? "HIGH" : "LOW");
 #endif
 }
+// ---- Akkubetrieb nur Bluetooth (1.18.21) ----
+// Aufwachen, messen, die Werte ~1,5 s lang als BTHome senden (alle 100 ms), schlafen. Kein WLAN, kein LoRa – das
+// sparsamste, was geht. Ein anderes machsdir.io-Gerät mit Funk-Scanner (oder Home Assistant, Shelly-Gateway) in
+// Reichweite empfängt die Werte und reicht sie weiter. Melder an einem weckfähigen Pin wecken sofort.
+static void bleSleepCycle(bool woke) {
+#if BLE_SLEEP
+  uint32_t t0 = millis();
+#if NESSO
+  if (woke) oled.power(false);  // kurze Runde ohne Display
+#endif
+  if (woke)  // Sensoren einschwingen lassen (Lagesensor, Feinstaub, CO₂ … mit ihren Höchstzeiten)
+    while ((millis() - t0 < 1200 || !sens::heavyReady()) && millis() - t0 < 60000) {
+      sens::tick();
+      delay(10);
+    }
+  if (!ble::cBth) ble::cBth = 1;  // ohne BTHome ergibt der Betrieb keinen Sinn: dann offen senden
+  if (!ble::used()) {
+    String k0 = ble::cBthKey;
+    ble::begin(cName.length() ? cName : host, true, false, millis());
+    if (ble::cBthKey != k0) store("bthkey", ble::cBthKey);
+  }
+  readLive();  // packt die Werte auch ins BTHome-Paket
+  ble::burst(1500);
+  uint32_t iv = (uint32_t)cInterval, awake = (millis() - t0) / 1000;
+  if (!woke) awake = 0;
+  uint32_t sec = iv > awake + 5 ? iv - awake : 5;
+  sens::heavySleep();
+  mdcfg::out.printf("Bluetooth-Akkubetrieb: Tiefschlaf fuer %u s\n", (unsigned)sec);
+  mdcfg::out.flush();
+#if HELTEC
+  oled.power(false);
+#if NESSO
+  board::keepGrove = sens::m.mhz;
+#endif
+  board::sleepPins();
+#if !NESSO
+  board::vext(false);
+#endif
+#endif
+#if MD_WIFI
+  if (!woke) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
+#endif
+  esp_sleep_enable_timer_wakeup((uint64_t)sec * 1000000ULL);
+  deepWakePin();
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
+  if (MD_BTN >= 0 && esp_sleep_is_valid_wakeup_gpio((gpio_num_t)MD_BTN)) esp_sleep_enable_ext0_wakeup((gpio_num_t)MD_BTN, 0);
+#endif
+  esp_deep_sleep_start();
+#else
+  (void)woke;
+#endif
+}
+
 // Akkubetrieb: nach dem Senden schlafen. Vom Zeitgeber geweckt gleich wieder; nach dem Einschalten oder einem
 // Tastendruck bleibt das Gerät 5 Minuten wach (Weboberfläche), solange sie benutzt wird auch länger.
 static void deepTick() {
@@ -2977,6 +3114,9 @@ static void loopBody() {
       // Bis zur nächsten fälligen Messung schlafen – gerechnet ab dem letzten Paket, nicht ab jetzt (1.18.20).
       // Sonst kamen nach dem 5-Minuten-Wachfenster bis zu 15 statt 10 Minuten Abstand zustande.
       uint32_t since = (millis() - lw::lastUp) / 1000;
+#if NESSO
+      board::keepGrove = sens::m.mhz;  // MH-Z19 braucht die 5 V zum Vorheizen
+#endif
       lw::sleep(iv > since + 30 ? iv - since : 30);
     }
   } else if (lw::cMode == lw::FALLBACK && lw::wantData && lwFallbackNow()) {
@@ -3057,6 +3197,10 @@ static void loopBody() {
   scan::stable();
   powerTick();
   deepTick();
+#if BLE_SLEEP
+  // Akkubetrieb nur Bluetooth: nach dem Einschalten 5 Min. Weboberfläche (und ein Bericht über WLAN), dann schlafen
+  if (cPwr == 3 && !restartAt && millis() > 300000UL && (!webAt || millis() - webAt > 120000UL)) bleSleepCycle(false);
+#endif
 #if MD_WIFI
   // Funk-Scanner: Bluetooth-Suche läuft im Hintergrund, Bericht alle 30 s (oder wie machsdir.io es vorgibt)
   if (scan::active() && scan::loop(ready, apOn)) scanReport();

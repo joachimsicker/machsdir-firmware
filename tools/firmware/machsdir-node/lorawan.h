@@ -361,7 +361,7 @@ static int sendData() {
 }
 static int sendStatus() {
   static mdp::Buf b;
-  size_t n = mdp::status(b, myFw ? myFw() : "", myBoard ? myBoard() : "", myInterval ? myInterval() : 0, myBattery ? myBattery() : 0);
+  size_t n = mdp::status(b, myFw ? myFw() : "", myBoard ? myBoard() : "", myInterval ? myInterval() : 0, myBattery ? myBattery() : 0, (int)esp_reset_reason());
   int r = send(mdp::PORT_STATUS, b.b, n);
   if (r == 0) {
     lastStatus = millis();

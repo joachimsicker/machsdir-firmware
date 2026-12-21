@@ -5,7 +5,7 @@ ESP32, Heltec, Raspberry Pi Pico, STM32, Arduino und mehr. Eine Firmware je Boar
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.20** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
+**Aktuelle Version:** machsdir-node **1.18.21** · machsdir-stm32 1.2 (ESP8266 1.3) · machsdir-ble 1.0 · machsdir-mini 1.0
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.21 – Akkubetrieb nur Bluetooth, Nesso-Lagesensor mit Auf/zu, Neustartgrund](#neu-in-11821--akkubetrieb-nur-bluetooth-nesso-lagesensor-mit-aufzu-neustartgrund)
 - [Neu in 1.18.20 – LoRaWAN-Tiefschlaf im richtigen Takt](#neu-in-11820--lorawan-tiefschlaf-im-richtigen-takt)
 - [Neu in 1.18.19 – LoRaWAN: ein Paket pro Intervall, immer mit Messwerten](#neu-in-11819--lorawan-ein-paket-pro-intervall-immer-mit-messwerten)
 - [Neu in 1.18.18 – Nesso: Display aus im Tiefschlaf, Lagewerte im Paket](#neu-in-11818--nesso-display-aus-im-tiefschlaf-lagewerte-im-paket)
@@ -70,7 +71,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.20 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.21 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W / Pico / Pico 2 (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 | `machsdir-stm32` | 1.2 | Nucleo-F429ZI, Nucleo-F767ZI, Nucleo-WL55JC, Black Pill F411/F401, Blue Pill F103C8 (128 KB Flash), Arduino UNO R4 WiFi/Minima, ESP8266 (D1 mini, NodeMCU), LILYGO T-SIM7080G-S3 | Ethernet, LoRaWAN, WLAN, Mobilfunk (LTE-M/NB-IoT), USB |
 | `machsdir-ble` | 1.0 | ESP32-H2, Seeed XIAO nRF52840 | Bluetooth (BTHome v2) über einen Funk-Scanner in Reichweite |
 | `machsdir-mini` | 1.0 | Arduino Uno R3, Arduino Nano (ATmega328P) | USB – ein PC oder Raspberry Pi reicht die Werte weiter |
@@ -98,6 +99,27 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.21 – Akkubetrieb nur Bluetooth, Nesso-Lagesensor mit Auf/zu, Neustartgrund
+
+**Akkubetrieb „nur Bluetooth“** (Strom → „Akkubetrieb – nur Bluetooth senden“, ESP32-S3/C3/C6 mit Bluetooth):
+- Aufwachen, messen, die Werte 1,5 s lang dicht (alle 100 ms) als BTHome senden, schlafen – ohne WLAN und LoRa.
+- Ein anderes machsdir.io-Gerät mit Funk-Scanner in Reichweite reicht die Werte an machsdir.io weiter; Home Assistant
+  und Shelly-Gateways empfangen sie ebenfalls. Für den Weg über machsdir.io BTHome „offen“ lassen.
+- Melder (Tür, Wasser, Bewegung) an weckfähigen Pins wecken sofort. Nach dem Einschalten oder einem Tastendruck
+  5 Minuten Weboberfläche über WLAN.
+- BTHome enthält jetzt den Akkustand; der Verschlüsselungs-Zähler übersteht Tiefschlaf und Stromausfall.
+
+**Nesso N1 – eingebauter Lagesensor nur bei Bedarf:**
+- Einstellung „Eingebauter Lagesensor“ (Gerät → Allgemein, auch in machsdir.io): Aus (Standard) / Lage – nur
+  Beschleunigung / Lage und Bewegung – mit Drehrate. Vor jedem Tiefschlaf Ruhemodus (wenige µA statt ~1 mA).
+- **Auf/zu-Erkennung** (z. B. Garagentor): „Jetzige Lage als ‚zu‘ merken“ – danach `open` (1 = offen) und `tilt`
+  (Abweichung in Grad), Schwelle einstellbar (Standard 30°).
+- Grove-5 V auch im LoRaWAN-Tiefschlaf aus (außer mit MH-Z19). Laden wird nur noch eingeschaltet, wenn es aus ist.
+
+**Neustartgrund:** als Chip in der Weboberfläche, im WLAN-Bericht (erste 15 Minuten) und als zusätzliches Byte im
+LoRaWAN-Statuspaket. Der Formatter (`public/downloads/fw/lorawan-formatter.js`) zeigt ihn als `reset` – dafür den
+Formatter in TTN einmal neu einfügen.
 
 ## Neu in 1.18.20 – LoRaWAN-Tiefschlaf im richtigen Takt
 

@@ -93,7 +93,11 @@ function mdpStatus(b) {
   i += l; l = b[i++];
   for (k = 0; k < l; k++) board += String.fromCharCode(b[i + k]);
   i += l;
-  return { fw: fw, board: board, interval: b[i] * 256 + b[i + 1], voltage: (b[i + 2] * 256 + b[i + 3]) / 1000 };
+  var st = { fw: fw, board: board, interval: b[i] * 256 + b[i + 1], voltage: (b[i + 2] * 256 + b[i + 3]) / 1000 };
+  // ab Firmware 1.18.21: Grund des letzten Neustarts
+  var R = ["unknown", "poweron", "ext", "sw", "panic", "int_wdt", "task_wdt", "wdt", "deepsleep", "brownout", "sdio", "usb", "jtag", "efuse", "pwr_glitch", "cpu_lockup"];
+  if (b.length > i + 4) st.reset = R[b[i + 4]] || "other";
+  return st;
 }
 
 // TTN (The Things Stack v3) und ChirpStack v4

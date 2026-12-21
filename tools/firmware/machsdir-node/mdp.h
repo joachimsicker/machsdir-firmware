@@ -195,7 +195,7 @@ static int encode(JsonObjectConst live, int battery, int mv, Buf& out, size_t ma
 }
 
 // Status (Port 12)
-static size_t status(Buf& out, const char* fw, const char* board, uint32_t intervalS, int mv) {
+static size_t status(Buf& out, const char* fw, const char* board, uint32_t intervalS, int mv, int reset = -1) {
   out.n = 0;
   out.u8(VERSION);
   size_t a = strlen(fw) > 40 ? 40 : strlen(fw), b = strlen(board) > 30 ? 30 : strlen(board);
@@ -205,6 +205,7 @@ static size_t status(Buf& out, const char* fw, const char* board, uint32_t inter
   for (size_t i = 0; i < b; i++) out.u8((uint8_t)board[i]);
   out.be(intervalS > 65535 ? 65535 : intervalS, 2);
   out.be(mv < 0 ? 0 : mv, 2);
+  if (reset >= 0) out.u8((uint8_t)reset);  // 1.18.21: Grund des letzten Neustarts (esp_reset_reason) – ältere Decoder ignorieren das
   return out.n;
 }
 

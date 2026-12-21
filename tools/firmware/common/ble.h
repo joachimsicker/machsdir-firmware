@@ -25,6 +25,7 @@
 #define MD_BLE 1
 #include <NimBLEDevice.h>
 #include <mbedtls/ccm.h>
+#include <Preferences.h>
 #endif
 #endif
 
@@ -79,7 +80,8 @@ static uint32_t waitSince = 0;
 static int advMode = -1;           // 0 nichts, 1 Improv, 2 BTHome
 static uint8_t bth[31];            // BTHome-Dienstdaten (ohne UUID)
 static size_t bthLen = 0;
-static uint32_t bthCount = 0;      // Zähler für die Verschlüsselung (nie wiederholen)
+RTC_DATA_ATTR static uint32_t bthCount = 0;  // Zähler für die Verschlüsselung (nie wiederholen; übersteht den Tiefschlaf)
+static uint32_t bthSaved = 0;      // im Flash gemerkte Obergrenze (nach Stromausfall geht es dort weiter)
 static bool bthDirty = false;
 
 class RpcCb : public NimBLECharacteristicCallbacks {
@@ -224,7 +226,7 @@ static bool keyBytes(uint8_t* k) {
 }
 
 // Messwerte (liveJson der .ino: {"bme280:0":{"temperature":20.5,…},…}) in ein BTHome-Paket packen
-static void values(const String& json) {
+static void values(const String& json, int bat = -1) {
   if (!started || !cBth) return;
   JsonDocument d;
   if (deserializeJson(d, json)) return;
@@ -232,6 +234,10 @@ static void values(const String& json) {
   size_t room = enc ? 23 - 1 - 8 : 23 - 1;  // 31 − Flags (3) − Kopf Dienstdaten (4) − Geräteinfo (1) [− Zähler + MIC]
   uint8_t obj[24];
   size_t n = 0;
+  if (bat >= 0 && bat <= 100) {  // 1.18.21: Akkustand (Objekt 0x01) – zuerst, BTHome will aufsteigende IDs
+    obj[n++] = 0x01;
+    obj[n++] = (uint8_t)bat;
+  }
   for (const Obj& o : OBJS) {
     bool found = false;
     float f = 0;
@@ -257,6 +263,17 @@ static void values(const String& json) {
     uint8_t mac[6];
     const uint8_t* nm = NimBLEDevice::getAddress().getVal();  // Little Endian
     for (int i = 0; i < 6; i++) mac[i] = nm[5 - i];
+    // Zähler muss immer steigen (Empfänger verwerfen sonst Wiederholungen): im Flash nur alle 1000 Pakete eine Obergrenze
+    if (!bthSaved || bthCount + 1 >= bthSaved) {
+      Preferences p;
+      if (p.begin("mdble", false)) {
+        uint32_t s = p.getUInt("cnt", 0);
+        if (bthCount < s) bthCount = s;  // nach Stromausfall: hinter allem weitermachen, was schon gesendet sein kann
+        bthSaved = bthCount + 1000;
+        p.putUInt("cnt", bthSaved);
+        p.end();
+      }
+    }
     bthCount++;
     uint8_t cnt[4] = {(uint8_t)bthCount, (uint8_t)(bthCount >> 8), (uint8_t)(bthCount >> 16), (uint8_t)(bthCount >> 24)};
     uint8_t nonce[13];
@@ -280,8 +297,28 @@ static void values(const String& json) {
   }
   bthDirty = true;
 }
+// Akkubetrieb „nur Bluetooth“ (1.18.21): die Werte kurz und dicht senden (alle 100 ms), dann Funk aus.
+// Ein Funk-Scanner (machsdir.io-Gerät), Home Assistant oder ein Shelly-Gateway hört dauernd zu und reicht weiter.
+static void burst(uint32_t ms) {
+  if (!started || !bthLen) return;
+  NimBLEAdvertising* a = NimBLEDevice::getAdvertising();
+  a->stop();
+  NimBLEAdvertisementData d;
+  d.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+  d.setServiceData(NimBLEUUID((uint16_t)0xFCD2), bth, bthLen);
+  a->setConnectableMode(BLE_GAP_CONN_MODE_NON);
+  a->setMinInterval(160);  // 100 ms
+  a->setMaxInterval(192);
+  a->setAdvertisementData(d);
+  a->start();
+  delay(ms);
+  a->stop();
+  advMode = -1;
+  bthDirty = false;
+}
 #else
-static void values(const String&) {}
+static void values(const String&, int = -1) {}
+static void burst(uint32_t) {}
 #endif
 
 /** Beim Start: Bluetooth nur, wenn etwas es braucht (Scanner, BTHome oder Einrichtung ohne WLAN). */

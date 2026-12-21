@@ -50,13 +50,22 @@ static void ioOut(uint8_t a, int pin, bool on) {
 // Bit 3 = 1 heißt „Laden aus“. 0xA2 ist die Einstellung, die Arduino/M5Stack zum Reparieren nutzen („fixBMS“): Laden an.
 // Wird alle 60 s geprüft, weil der Baustein nach Ablauf seines Wachhunds auf die Grundeinstellung zurückfällt.
 static bool chargeOk = false;  // Ladegerät antwortet
+static uint32_t chargeFix = 0;  // wie oft das Laden wieder eingeschaltet werden musste (Anzeige)
 static void charge() {
   static uint32_t at = 0;
   if (at && millis() - at < 60000) return;
   at = millis() ? millis() : 1;
   Wire.beginTransmission(0x49);
   chargeOk = Wire.endTransmission() == 0;
-  if (chargeOk && ioRd(0x49, 0x01) != 0xA2) ioWr(0x49, 0x01, 0xA2);
+  // 1.18.21: nur eingreifen, wenn das Laden wirklich aus ist (Bit 3). Vorher wurde bei jeder Abweichung von 0xA2
+  // geschrieben – mit Kabel stehen dort womöglich andere Bits, und jedes Schreiben könnte die Versorgung umschalten.
+  if (chargeOk) {
+    uint8_t v = ioRd(0x49, 0x01);
+    if (v & 0x08) {
+      ioWr(0x49, 0x01, 0xA2);
+      chargeFix++;
+    }
+  }
 }
 static int detect() { return 1; }
 static void begin(int, int) {
@@ -126,10 +135,16 @@ static int batteryMa() {
 #define MD_BAT_GAUGE 1
 // Vor dem Tiefschlaf (1.18.18): Der I/O-Expander behält seine Ausgänge auch im Tiefschlaf – Hintergrundlicht (E1 P6),
 // LED (E1 P7) und LoRa (E0) also ausdrücklich abschalten, sonst leuchtet ein leeres Display die ganze Nacht.
+static bool keepGrove = false;  // 5 V der Grove-Buchse im Tiefschlaf anlassen (MH-Z19 braucht Vorheizen)
 static void sleepPins() {
-  fem(false);
+  fem(false);  // LoRa-Chip bleibt im Reset (E0 P7)
   ioOut(E1, 6, false);
   ioOut(E1, 7, false);
+  if (!keepGrove) ioOut(E1, 2, false);  // 1.18.21: Grove-5 V auch im LoRaWAN-Tiefschlaf aus
+  // 1.18.21: Lagesensor in den Ruhemodus – er ist im Tiefschlaf ohnehin nutzlos (weckt nicht), braucht an aber ~1 mA
+  ioWr(0x68, 0x7D, 0x00);
+  delayMicroseconds(500);
+  ioWr(0x68, 0x7C, 0x03);
 }
 
 }  // namespace board

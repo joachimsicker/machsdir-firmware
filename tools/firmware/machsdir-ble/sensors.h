@@ -984,7 +984,12 @@ static bool mhzRead(int& ppm) {
 }
 
 // ---------------- Nesso N1: eingebauter Lagesensor BMI270 (Neigung, Vibration, Drehung) ----------------
-// Immer aktiv, ohne Modul-Schalter: Er sitzt fest im Gerät (I²C 0x68 am internen Bus 10/8). Meldet „bmi270:0“.
+// Sitzt fest im Gerät (I²C 0x68 am internen Bus 10/8). Meldet „bmi270:0“.
+// 1.18.21: nur noch an, wenn eingeschaltet (cImu) – sonst bleibt er im Ruhemodus (wenige µA statt ~1 mA):
+//   0 = aus, 1 = Lage (nur Beschleunigung, sparsam), 2 = Lage und Bewegung (zusätzlich Drehrate)
+// Auf/zu (z. B. Garagentor): Ist eine „Zu“-Lage gespeichert (cImuZp/cImuZr in Zehntelgrad), meldet er „open“ = 1,
+// sobald die Lage mehr als cImuAng Grad davon abweicht.
+static int cImu = 0, cImuAng = 30, cImuZp = 9999, cImuZr = 9999;
 #if defined(MD_NESSO) && defined(MD_NODE)
 static BMI270 imu;
 static bool imuOk = false;
@@ -996,10 +1001,28 @@ static void imuBegin() {
   if (imuOk || imuTries >= 3) return;
   imuTries++;
   imuOk = imu.beginI2C(0x68, Wire) == BMI2_OK;
+  if (imuOk && cImu == 1) imu.disableFeature(BMI2_GYRO);  // nur Lage: Drehrate aus (spart den größten Teil)
+}
+// Ruhemodus: Beschleunigung und Drehrate aus, erweitertes Stromsparen an (Register PWR_CTRL 0x7D / PWR_CONF 0x7C)
+static void imuOff() {
+  for (uint8_t r : {(uint8_t)0x7D, (uint8_t)0x7C}) {
+    Wire.beginTransmission(0x68);
+    Wire.write(r);
+    Wire.write(r == 0x7D ? 0x00 : 0x03);
+    Wire.endTransmission();
+    delayMicroseconds(500);
+  }
+  imuOk = false;
+  imuN = 0;
 }
 static void imuTick() {  // 50-mal pro Sekunde: Ausschlag und Drehung merken, langsam abklingen lassen (~10 s)
   if (millis() - imuAt < 20) return;
   imuAt = millis();
+  if (!cImu) {  // ausgeschaltet (auch nachträglich): einmal in den Ruhemodus schicken
+    static bool off = false;
+    if (imuOk || !off) { imuOff(); off = true; }
+    return;
+  }
   if (!imuOk) {
     static uint32_t tryAt = 0;  // erster Versuch nach 0,3 s (Tiefschlaf-Runden messen nach 1,5 s), danach höchstens alle 60 s (insgesamt 3)
     if (millis() > 300 && (!tryAt || millis() - tryAt > 60000)) {
@@ -1020,10 +1043,29 @@ static void imuTick() {  // 50-mal pro Sekunde: Ausschlag und Drehung merken, la
 }
 // Lagesensor bereit? Der Start lädt erst eine Konfigurationsdatei in den Sensor (~1 s über I²C), danach braucht er
 // ein paar Messungen. Ohne Sensor (Start gescheitert) nicht warten.
-static bool imuReady() { return imuN >= 5 || (imuTries >= 1 && !imuOk && millis() > 2500); }
+static bool imuReady() { return !cImu || imuN >= 5 || (imuTries >= 1 && !imuOk && millis() > 2500); }
+// Jetzige Lage als „zu“ merken (set) oder löschen. false = kein Messwert
+static bool imuZu(bool set) {
+  if (!set) { cImuZp = cImuZr = 9999; return true; }
+  if (!imuOk || imuN < 5) return false;
+  cImuZp = (int)lroundf(atan2f(-imuX, sqrtf(imuY * imuY + imuZ * imuZ)) * 572.958f);
+  cImuZr = (int)lroundf(atan2f(imuY, imuZ) * 572.958f);
+  return true;
+}
+// Abweichung von der gespeicherten „Zu“-Lage in Grad (Winkel zwischen den Schwerkraft-Richtungen), -1 = keine gespeichert
+static float imuAway() {
+  if (cImuZp == 9999 || cImuZr == 9999) return -1;
+  float p = cImuZp / 572.958f, r = cImuZr / 572.958f;  // Zehntelgrad → Bogenmaß
+  float rx = -sinf(p), ry = cosf(p) * sinf(r), rz = cosf(p) * cosf(r);
+  float n = sqrtf(imuX * imuX + imuY * imuY + imuZ * imuZ);
+  if (n < 0.3f) return -1;
+  float c = (rx * imuX + ry * imuY + rz * imuZ) / n;
+  return acosf(c > 1 ? 1 : (c < -1 ? -1 : c)) * 57.2958f;
+}
 #else
 static void imuTick() {}
 static bool imuReady() { return true; }
+static bool imuZu(bool) { return false; }
 #endif
 
 // ---------------- Impulse: S0-Stromzähler, Durchfluss YF-S201, Regenmesser, Zähler ----------------
@@ -1643,7 +1685,12 @@ static int read(JsonObject o) {
     q["pitch"] = r1(atan2f(-imuX, sqrtf(imuY * imuY + imuZ * imuZ)) * 57.2958f);
     q["roll"] = r1(atan2f(imuY, imuZ) * 57.2958f);
     q["vibration"] = roundf(imuPeak * 1000) / 1000;
-    q["rotation"] = r1(imuRot);  // stärkste Drehung der letzten Sekunden in °/s
+    if (cImu == 2) q["rotation"] = r1(imuRot);  // stärkste Drehung der letzten Sekunden in °/s
+    float a = imuAway();
+    if (a >= 0) {
+      q["open"] = a > cImuAng ? 1 : 0;  // Garagentor, Klappe, Deckel: 1 = offen
+      q["tilt"] = r1(a);                // Abweichung von der „Zu“-Lage in Grad
+    }
     n++;
   }
 #endif
@@ -1713,7 +1760,7 @@ static void info(JsonObject o) {
   if (m.vl) o["vl53"] = vl1 ? "VL53L1X" : (vl0 ? "VL53L0X" : "");
   if (m.mpu) o["mpu6050"] = mpuAddr ? 1 : 0;
 #if defined(MD_NESSO) && defined(MD_NODE)
-  o["bmi270"] = imuOk ? 1 : 0;  // eingebauter Lagesensor
+  if (cImu) o["bmi270"] = imuOk ? 1 : 0;  // eingebauter Lagesensor (nur wenn eingeschaltet)
 #endif
   if (m.sds || m.pms) o[m.sds ? "sds011" : "pms5003"] = pmAt ? 1 : 0;
   if (m.soil) o["soil_mv"] = soilMv;
