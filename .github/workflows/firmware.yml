@@ -64,7 +64,7 @@ jobs:
           arduino-cli lib install "RadioLib@${RADIOLIB}" "ArduinoJson@${ARDUINOJSON}" "OneWire@${ONEWIRE}" "DallasTemperature@${DALLAS}" "VL53L0X@${VL53L0X}" "VL53L1X@${VL53L1X}" "PubSubClient@${PUBSUB}"
           arduino-cli lib install "TinyGSM@${TINYGSM}" "XPowersLib@${XPOWERS}" || echo "::warning::TinyGSM/XPowersLib nicht installiert (nur T-SIM7080G)"
           arduino-cli lib install "NimBLE-Arduino@${NIMBLE}"
-                    arduino-cli lib install "SparkFun BMI270 Arduino Library"  # Nesso N1: eingebauter Lagesensor (ab 1.18.9)
+          arduino-cli lib install "SparkFun BMI270 Arduino Library"  # Nesso N1: eingebauter Lagesensor (ab 1.18.9)
 
       - name: OneWire für ESP32-C6/H2 anpassen
         # OneWire 2.3.8 kennt nur den C3 als RISC-V-Chip (GPIO-Register mit .val). C6/H2/P4 haben dieselbe Registerform.
@@ -91,9 +91,11 @@ jobs:
             FAIL="$FAIL $1"
           }
           set -o pipefail
-          node heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC"
+          # PSRAM: Heltec V4 hat 2 MB (QSPI), der V3 keinen – startet trotzdem, nur ohne PSRAM. S3 N16R8: 8 MB Octal (opi).
+          # Mit PSRAM landen die großen TLS-Puffer dort („SSL - Memory allocation failed“ ist dann weg).
+          node heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB,PSRAM=enabled" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC"
           node esp32  "esp32:esp32:esp32:PartitionScheme=huge_app"
-          node s3     "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app"
+          node s3     "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app,PSRAM=opi"
           node s2     "esp32:esp32:esp32s2:CDCOnBoot=cdc,PartitionScheme=huge_app"
           node c3     "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app"
           node c6     "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app"
