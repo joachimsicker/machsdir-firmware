@@ -10,6 +10,7 @@
 
 class Oled {
  public:
+  bool startDark = false;  // 1.18.27: Messrunde aus dem Tiefschlaf – Display beim Start gar nicht erst einschalten
   bool begin(int, int, int, uint8_t = 0) {
     Wire.beginTransmission(board::E1);
     ok_ = Wire.endTransmission() == 0;  // ohne Expander kein Display (z. B. anderes C6-Board)
@@ -32,10 +33,15 @@ class Oled {
     cmd(0x36, 0x60);  // quer (240×135)
     cmd(0x21);        // invertiert (Panel braucht das für richtige Farben)
     cmd(0x13);
-    cmd(0x29);  // an
     fill(0, 0, W, H, BG);
-    board::ioOut(board::E1, 6, true);  // Hintergrundlicht
-    lit_ = true;
+    if (startDark) {  // dunkel bleiben (kein kurzes Aufblitzen); power(true) schaltet es bei Bedarf ein
+      board::ioOut(board::E1, 6, false);
+      lit_ = false;
+    } else {
+      cmd(0x29);  // an
+      board::ioOut(board::E1, 6, true);  // Hintergrundlicht
+      lit_ = true;
+    }
     for (auto& r : drawn_) r.kind = 255;
     return true;
   }

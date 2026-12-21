@@ -74,6 +74,7 @@ static void begin(int, int) {
   ioWr(E0, 0x03, ioRd(E0, 0x03) & (uint8_t)~0x03);
   ioWr(E0, 0x0D, ioRd(E0, 0x0D) | 0x03);
   ioWr(E0, 0x0B, ioRd(E0, 0x0B) | 0x03);
+  ioOut(E1, 7, true);  // 1.18.27: grüne LED aus (leuchtet bei LOW) – der Expander behält den Zustand über den Tiefschlaf
   charge();
 }
 static void vext(bool) {}
@@ -139,7 +140,7 @@ static bool keepGrove = false;  // 5 V der Grove-Buchse im Tiefschlaf anlassen (
 static void sleepPins() {
   fem(false);  // LoRa-Chip bleibt im Reset (E0 P7)
   ioOut(E1, 6, false);
-  ioOut(E1, 7, false);
+  ioOut(E1, 7, true);  // grüne LED aus: sie leuchtet bei LOW (bis 1.18.25 hier falsch herum – sie leuchtete im Tiefschlaf)
   if (!keepGrove) ioOut(E1, 2, false);  // 1.18.21: Grove-5 V auch im LoRaWAN-Tiefschlaf aus
   // 1.18.21: Lagesensor in den Ruhemodus – er ist im Tiefschlaf ohnehin nutzlos (weckt nicht), braucht an aber ~1 mA
   ioWr(0x68, 0x7D, 0x00);

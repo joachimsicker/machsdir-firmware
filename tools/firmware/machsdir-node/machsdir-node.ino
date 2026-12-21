@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.26";
+static const char* FW = "machsdir-node/1.18.27";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -473,6 +473,7 @@ static void baseDoc(JsonDocument& doc) {
 #if defined(ARDUINO_ARCH_ESP32)
   caps["pwr"] = true;  // Stromsparen/Akkubetrieb aus der Ferne einstellbar (1.18.10)
 #endif
+  caps["reboot"] = true;        // Neustart aus machsdir.io (1.18.27)
   caps["web"] = (bool)MD_WIFI;  // Weboberfläche begrenzbar (1.18.14)
   caps["wband"] = (bool)MD_BAND5;  // WLAN-Band wählbar (1.18.22)
   caps["imu"] = (bool)NESSO;    // eingebauter Lagesensor schaltbar, Auf/zu-Erkennung (1.18.21)
@@ -549,6 +550,7 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
   JsonObjectConst s = set.as<JsonObjectConst>();
   bool restart = false;
   int n = 0;
+  if (s["reboot"] | false) { restart = true; n++; }  // Neustart aus machsdir.io (1.18.27)
   if (s["name"].is<const char*>()) {
     cName = s["name"].as<String>().substring(0, 24);
     store("name", cName);
@@ -2742,6 +2744,7 @@ void setup() {
   boardName = MD_BOARD;
   md_board_init();  // 5 V für die Grove-Buchse
   board::begin(1, -1);
+  oled.startDark = pwrTimerWake();  // 1.18.27: bisher blitzte das Display beim Aufwachen kurz auf (auch am Kabel)
   oled.begin(-1, -1, -1);
 #elif HELTEC
   int v = board::detect();

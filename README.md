@@ -5,7 +5,7 @@ ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.26**
+**Aktuelle Version:** machsdir-node **1.18.27**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.27 – Neustart aus dem Portal, Nesso: Display und LED bleiben aus](#neu-in-11827--neustart-aus-dem-portal-nesso-display-und-led-bleiben-aus)
 - [Neu in 1.18.26 – Uhrzeit auch ohne NTP](#neu-in-11826--uhrzeit-auch-ohne-ntp)
 - [Neu in 1.18.25 – Warnung bei wenig Speicher, Display bleibt in Messrunden dunkel](#neu-in-11825--warnung-bei-wenig-speicher-display-bleibt-in-messrunden-dunkel)
 - [Neu in 1.18.24 – Speicher selbst optimieren, PSRAM automatisch, schwache Boards entfernt](#neu-in-11824--speicher-selbst-optimieren-psram-automatisch-schwache-boards-entfernt)
@@ -76,7 +77,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.26 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.27 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -106,6 +107,14 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.27 – Neustart aus dem Portal, Nesso: Display und LED bleiben aus
+
+- Neustart aus machsdir.io: Knopf „Neu starten“ in der Geräteansicht – das Gerät startet mit seinem nächsten Bericht neu
+  (meldet dafür „reboot“ in caps).
+- Nesso N1: Das Display bleibt beim Aufwachen aus dem Tiefschlaf aus (blitzte bisher beim Start kurz auf, auch am Kabel).
+- Nesso N1: Die grüne LED bleibt aus. Sie leuchtet bei LOW – die Firmware hat sie beim Einschlafen versehentlich
+  eingeschaltet, danach blieb sie an und kostete im Tiefschlaf Akku.
 
 ## Neu in 1.18.26 – Uhrzeit auch ohne NTP
 
