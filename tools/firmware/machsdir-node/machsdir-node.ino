@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.21";
+static const char* FW = "machsdir-node/1.18.22";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -160,6 +160,22 @@ static const char* resetName() {
   }
 #else
   return "unknown";
+#endif
+}
+// WLAN-Band (1.18.22): nur Boards mit 5 GHz (ESP32-C5) – 0 automatisch, 1 nur 2,4 GHz, 2 nur 5 GHz
+#if defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_SOC_WIFI_SUPPORT_5G)
+#include <esp_idf_version.h>
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0)
+#define MD_BAND5 1
+#endif
+#endif
+#ifndef MD_BAND5
+#define MD_BAND5 0
+#endif
+int cWband = 0;
+static void bandApply() {
+#if MD_BAND5
+  esp_wifi_set_band_mode(cWband == 1 ? WIFI_BAND_MODE_2G_ONLY : cWband == 2 ? WIFI_BAND_MODE_5G_ONLY : WIFI_BAND_MODE_AUTO);
 #endif
 }
 int cWeb = 0;           // Weboberfläche (1.18.14): 0 immer an, 1 nur 10 Min. nach dem Start oder einem Tastendruck
@@ -201,6 +217,7 @@ mdcfg::Field FIELDS[] = {
     {"ha", mdcfg::BOOL, &ha::cOn, false},   {"hapre", mdcfg::STR, &ha::cPre, false},
     {"pwr", mdcfg::INT, &cPwr, false},
     {"web", mdcfg::INT, &cWeb, false},
+    {"wband", mdcfg::INT, &cWband, false},
 #if NESSO
     {"imu", mdcfg::INT, &sens::cImu, false}, {"imuang", mdcfg::INT, &sens::cImuAng, false},
     {"imuzp", mdcfg::INT, &sens::cImuZp, false}, {"imuzr", mdcfg::INT, &sens::cImuZr, false},
@@ -419,6 +436,7 @@ static void baseDoc(JsonDocument& doc) {
   c["interval"] = cInterval;
   c["pwr"] = cPwr;
   c["web"] = cWeb;
+  if (MD_BAND5) c["wband"] = cWband;
 #if NESSO
   c["imu"] = sens::cImu;  // eingebauter Lagesensor (1.18.21)
   c["imuang"] = sens::cImuAng;
@@ -456,6 +474,7 @@ static void baseDoc(JsonDocument& doc) {
   caps["pwr"] = true;  // Stromsparen/Akkubetrieb aus der Ferne einstellbar (1.18.10)
 #endif
   caps["web"] = (bool)MD_WIFI;  // Weboberfläche begrenzbar (1.18.14)
+  caps["wband"] = (bool)MD_BAND5;  // WLAN-Band wählbar (1.18.22)
   caps["imu"] = (bool)NESSO;    // eingebauter Lagesensor schaltbar, Auf/zu-Erkennung (1.18.21)
   caps["wifi"] = (bool)MD_WIFI;
   caps["hs"] = (bool)MD_WIFI;     // eigenes WLAN aus der Ferne
@@ -542,6 +561,10 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
   if (s["web"].is<int>()) {  // Weboberfläche aus der Ferne wieder dauerhaft einschalten (oder begrenzen)
     int v = s["web"].as<int>();
     if (v >= 0 && v <= 1) { cWeb = v; storeInt("web", v); n++; }
+  }
+  if (MD_BAND5 && s["wband"].is<int>()) {  // gilt nach dem Neustart
+    int v = s["wband"].as<int>();
+    if (v >= 0 && v <= 2) { cWband = v; storeInt("wband", v); n++; }
   }
 #if NESSO
   if (s["imu"].is<int>()) {
@@ -1621,11 +1644,13 @@ static void connectSta() {
     netOpen = true;
     netOpenAt = millis();
     mdcfg::out.printf("Offenes WLAN: %s (%d dBm)\n", netSsid.c_str(), rs[b]);
+    bandApply();
     WiFi.begin(netSsid.c_str());
     return;
   }
   netSsid = nxt == 0 ? cSsid : nxt == 1 ? cSsid2 : cSsid3;
   const String& pw = nxt == 0 ? cPass : nxt == 1 ? cPass2 : cPass3;
+  bandApply();
   WiFi.begin(netSsid.c_str(), pw.c_str());
 }
 
@@ -1767,7 +1792,8 @@ static void hState() {
 #if defined(ARDUINO_ARCH_ESP32)
   d["pwr_ok"] = true;          // Stromsparen einstellbar (1.18.10)
   d["pwr_deep"] = deepOk();    // Tiefschlaf gerade möglich?
-  d["pwr_ble"] = (bool)BLE_SLEEP;  // Akkubetrieb „nur Bluetooth“ möglich (1.18.21)
+  d["pwr_ble"] = (bool)BLE_SLEEP;
+  d["band5"] = (bool)MD_BAND5;  // WLAN-Band wählbar (1.18.22)  // Akkubetrieb „nur Bluetooth“ möglich (1.18.21)
   d["pwr_chip"] = (bool)MD_DEEP;
   d["reset"] = resetName();  // Grund des letzten Neustarts
 #if defined(MD_NESSO)
@@ -1808,6 +1834,7 @@ static void hState() {
   sta["ssid"] = cSsid;
   sta["ip"] = ok ? WiFi.localIP().toString() : String("");
   sta["rssi"] = ok ? WiFi.RSSI() : 0;
+  if (ok) sta["ch"] = WiFi.channel();  // Kanal > 14 = 5 GHz
   JsonObject r = d["report"].to<JsonObject>();
   r["code"] = lastCode;
   r["msg"] = lastMsg;
@@ -1827,6 +1854,7 @@ static void hState() {
   c["interval"] = cInterval;
   c["pwr"] = cPwr;
   c["web"] = cWeb;
+  if (MD_BAND5) c["wband"] = cWband;
 #if NESSO
   c["imu"] = sens::cImu;  // eingebauter Lagesensor (1.18.21)
   c["imuang"] = sens::cImuAng;
@@ -2082,6 +2110,7 @@ static void hConfig() {
   if (!d["dmode"].isNull()) storeInt("dmode", constrain(d["dmode"].as<int>(), 0, 2));
   if (!d["pwr"].isNull()) storeInt("pwr", constrain(d["pwr"].as<int>(), 0, BLE_SLEEP ? 3 : 2));
   if (!d["web"].isNull()) storeInt("web", constrain(d["web"].as<int>(), 0, 1));
+  if (!d["wband"].isNull()) storeInt("wband", constrain(d["wband"].as<int>(), 0, 2));
 #if NESSO
   if (!d["imu"].isNull()) storeInt("imu", constrain(d["imu"].as<int>(), 0, 2));
   if (!d["imuang"].isNull()) storeInt("imuang", constrain(d["imuang"].as<int>(), 5, 90));
