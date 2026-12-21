@@ -6,7 +6,7 @@ Bei Weitergabe – auch veränderter Fassungen – bitte den Hinweis auf machsdi
 
 | Ordner | Inhalt |
 |---|---|
-| [`firmware/`](firmware/) | Firmware für eigene Geräte: `machsdir-node` (ESP32, Heltec, Raspberry Pi Pico), `machsdir-stm32` (STM32, UNO R4, ESP8266, Mobilfunk), `machsdir-ble` (ESP32-H2, XIAO nRF52840), `machsdir-mini` (Arduino Uno/Nano). Gemeinsame Dateien liegen in `firmware/common/`. |
+| [`firmware/`](firmware/) | Firmware für eigene Geräte: `machsdir-node` – eine Firmware für die ESP32-Familie (ESP32, S2, S3, C3, C5, C6), Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01 und Raspberry Pi Pico W / Pico 2 W. Gemeinsame Dateien liegen in `firmware/common/`. STM32, Arduino Uno/Nano/UNO R4, ESP8266, Pico ohne W, XIAO nRF52840, ESP32-H2 und T-SIM7080G werden nicht mehr unterstützt (ältere Stände in der Git-Historie). |
 | [`cli/`](cli/) | Kommandozeile `machsdir` (Go): Bausteine lesen und schreiben, Funk-Scanner, Gerätebrücke, Raspberry Pi als Sensor. Grundlage der .deb-Pakete und der Programme für Windows und macOS. |
 | [`deb/`](deb/) | Paketbau für Debian, Ubuntu und Raspberry Pi OS (Dienste `machsdir-scan`, `machsdir-bridge`, `machsdir-sensor`) und die signierte Paketquelle. |
 | [`chrome-extension/`](chrome-extension/) | Chrome-Erweiterung: Benachrichtigungen, Werte im Blick, „An machsdir.io senden“. |
