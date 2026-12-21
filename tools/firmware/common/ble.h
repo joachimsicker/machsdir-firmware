@@ -26,6 +26,7 @@
 #include <NimBLEDevice.h>
 #include <mbedtls/ccm.h>
 #include <Preferences.h>
+#include <esp_bt.h>
 #endif
 #endif
 
@@ -334,10 +335,22 @@ static void begin(const String& name, bool haveWifi, bool scanner, uint32_t now)
   (void)name; (void)haveWifi; (void)scanner; (void)now;
 #endif
 }
+static bool memFreed = false;  // Bluetooth-Speicher an den Heap zurückgegeben – bis zum Neustart kein Bluetooth
+/** Bluetooth wird gar nicht gebraucht (auch nicht per Taste): Speicher des Bluetooth-Teils freigeben. Nur einmal nach
+ *  dem Start aufrufen, wenn Scanner und BTHome schon entschieden sind. */
+static bool freeMem() {
+#if MD_BLE && defined(CONFIG_BT_ENABLED)
+  if (started || cImprov || cBth || memFreed) return false;
+  memFreed = esp_bt_mem_release(ESP_BT_MODE_BTDM) == ESP_OK;
+  return memFreed;
+#else
+  return false;
+#endif
+}
 /** Taste gedrückt: Einrichtung per Handy 2 Minuten öffnen. */
 static void authorize(const String& name, uint32_t now) {
 #if MD_BLE
-  if (!cImprov) return;
+  if (!cImprov || memFreed) return;
   if (!started) {
     NimBLEDevice::init(name.c_str());
     started = true;

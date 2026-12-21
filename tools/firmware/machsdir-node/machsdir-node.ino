@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.22";
+static const char* FW = "machsdir-node/1.18.23";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -754,6 +754,8 @@ static void tlsNote(WiFiClientSecure& tls, int code) {
   if (code >= 0) tlsErr = "";
 #endif
 }
+static uint32_t tlsMemN = 0;  // so oft TLS am Speicher gescheitert (Weboberfläche)
+static bool tlsMemErr() { return tlsErr.indexOf("emory") >= 0 || tlsErr.indexOf("alloc") >= 0; }
 // Bericht als JSON an machsdir.io schicken (eigener oder – beim LoRa-Empfänger – weitergereichter)
 static int httpPost(const String& body, String& errMsg, String* respOut = nullptr) {
   String token, secret;
@@ -762,27 +764,34 @@ static int httpPost(const String& body, String& errMsg, String* respOut = nullpt
   String url = cServer;
   if (!url.endsWith("/")) url += "/";
   url += token;
-  HTTPClient http;
-  WiFiClientSecure tls;
-  WiFiClient plain;
-  if (url.startsWith("https")) {
-    tlsSetup(tls, urlHost(url));
-    http.begin(tls, url);
-  } else {
-    http.begin(plain, url);
-  }
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-Machsdir-Secret", secret.c_str());
-  http.setTimeout(8000);  // kürzer: solange gesendet wird, antwortet die Weboberfläche nicht
-  int code;
+  bool https = url.startsWith("https");
+  int code = -1;
   String resp;
-  {
-    Unlocked u;  // MQTT läuft währenddessen weiter (Schaltbefehle)
-    code = http.POST(body);
-    resp = http.getString();
+  for (int attempt = 0; attempt < 2; attempt++) {
+    HTTPClient http;
+    WiFiClientSecure tls;
+    WiFiClient plain;
+    if (https) {
+      tlsSetup(tls, urlHost(url));
+      http.begin(tls, url);
+    } else {
+      http.begin(plain, url);
+    }
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("X-Machsdir-Secret", secret.c_str());
+    http.setTimeout(8000);  // kürzer: solange gesendet wird, antwortet die Weboberfläche nicht
+    {
+      Unlocked u;  // MQTT läuft währenddessen weiter (Schaltbefehle)
+      code = http.POST(body);
+      resp = http.getString();
+    }
+    if (https) tlsNote(tls, code);
+    http.end();
+    // „SSL - Memory allocation failed“: einmal kurz warten und neu versuchen (MQTT bleibt verbunden – Echtzeit)
+    if (!(https && code < 0 && tlsMemErr() && attempt == 0)) break;
+    tlsMemN++;
+    delay(1500);
   }
-  if (url.startsWith("https")) tlsNote(tls, code);
-  http.end();
   if (respOut) *respOut = resp;
   errMsg = "";
   if (code != 200) {
@@ -814,9 +823,12 @@ PubSubClient mq2;
 static String mq2Host = "";
 static int mq2Err = 0;
 static uint32_t mq2TryAt = 0, mq2Wait = 5000;
-static inline bool mq2Up() { return mq2.connected(); }
 #else
 #define MQ2 0
+#endif
+#if MQ2
+static inline bool mq2Up() { return mq2.connected(); }
+#else
 static inline bool mq2Up() { return false; }
 #endif
 
@@ -1774,6 +1786,8 @@ static void hState() {
 #if defined(ARDUINO_ARCH_ESP32)
   d["heap"] = (uint32_t)ESP.getFreeHeap();          // freier Speicher – hilft bei der Fehlersuche
   d["heap_max"] = (uint32_t)ESP.getMaxAllocHeap();  // größter zusammenhängender Block
+  d["tls_mem"] = tlsMemN;  // so oft TLS am Speicher gescheitert (1.18.23)
+  d["bt_freed"] = ble::memFreed;  // Bluetooth-Speicher freigegeben (1.18.23)
 #endif
   d["bat_mv"] = batMv;
   if (batPct >= 0) d["bat_pct"] = batPct;
@@ -2857,6 +2871,9 @@ void setup() {
 #if MD_WIFI
   BOOT("scanner");
   scan::begin(cName.length() ? cName : host);
+  // 1.18.23: Bluetooth ganz aus (kein BTHome, kein Scanner, keine Einrichtung per Handy)? Dann seinen reservierten
+  // Speicher an den Heap zurückgeben – beim klassischen ESP32 mehrere Dutzend KB, Platz für TLS und MQTT.
+  if (ble::freeMem()) mdcfg::out.println("Bluetooth aus: Speicher freigegeben");
   if (scan::active()) mdcfg::out.printf("Betriebsart: %s\n", scan::cMode == 1 ? "Funk-Scanner" : "Sensor + Funk-Scanner");
 #endif
   mdcfg::out.printf("%s %s (%s) bereit\n", FW, nodeId.c_str(), boardName.c_str());
