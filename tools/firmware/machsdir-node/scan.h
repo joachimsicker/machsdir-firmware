@@ -226,6 +226,7 @@ static void begin(const String& name) {
   }
   scanner = NimBLEDevice::getScan();
   scanner->setScanCallbacks(&scanCb, true);
+  scanner->setMaxResults(0);     // 1.18.25: Funde nicht speichern – sie gehen direkt an den Rückruf (spart je Gerät Speicher)
   scanner->setActiveScan(true);  // Scan-Antworten liefern die Namen
   scanner->setInterval(100);     // ms
   scanner->setWindow(50);        // halbe Zeit für WLAN und Weboberfläche

@@ -110,6 +110,7 @@ static int mode = ON;
 static uint32_t sec = 30;
 static uint32_t until = 0;
 static bool lit = true;
+static bool quiet = false;  // aus dem Tiefschlaf geweckt: dunkel bleiben, bis eine Taste/ein Ereignis weckt
 
 /** Beim Start: an (Modus 0/1), aus (Modus 2). */
 static void begin(int m, uint32_t s, uint32_t now) {
@@ -120,11 +121,23 @@ static void begin(int m, uint32_t s, uint32_t now) {
 }
 /** Taste oder Ereignis: Display für sec Sekunden an. */
 static void wake(uint32_t now) {
+  if (quiet) return;  // Messrunde aus dem Tiefschlaf: nur die Taste weckt (button)
   until = now + sec * 1000;
   lit = true;
 }
+/** Taste gedrückt: Display immer wecken, auch in einer Messrunde. */
+static void button(uint32_t now) {
+  quiet = false;
+  wake(now);
+}
+/** Vom Zeitgeber/Melder aus dem Tiefschlaf geweckt: Display bleibt aus (auch im Modus „immer an“). */
+static void stayDark() {
+  quiet = true;
+  lit = false;
+}
 /** Soll das Display jetzt leuchten? */
 static bool on(uint32_t now) {
+  if (quiet) return false;
   if (mode == ON) return true;
   if (lit && (int32_t)(now - until) >= 0) lit = false;
   return lit;

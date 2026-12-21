@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.24";
+static const char* FW = "machsdir-node/1.18.25";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -2728,6 +2728,14 @@ void setup() {
   mdcfg::extra = cfgExtra;
   mdcfg::begin(FIELDS, sizeof(FIELDS) / sizeof(FIELDS[0]), FW, boardName.c_str());
   disp::begin(cDmode, cDsec, millis());
+#if HELTEC
+  // 1.18.25: Vom Zeitgeber oder einem Melder aus dem Tiefschlaf geweckt (Messen und Senden): Display bleibt dunkel –
+  // sonst leuchtet es bei jeder Runde auf, auch am Ladekabel. Eine Taste weckt es wie gewohnt.
+  if (pwrTimerWake()) {
+    disp::stayDark();
+    oled.power(false);
+  }
+#endif
   if (MD_BTN >= 0) pinMode(MD_BTN, INPUT_PULLUP);
 
   uint64_t mac = md_chip_id();
@@ -3129,6 +3137,9 @@ static void loopBody() {
   if (buttonDown()) {
     if (!btnAt) {
       btnAt = millis();
+#if HELTEC
+      disp::button(millis());  // weckt auch in einer Messrunde aus dem Tiefschlaf
+#endif
       wakeDisplay();
 #if MD_WIFI
       webWakeAt = millis();  // Weboberfläche für 10 Minuten öffnen

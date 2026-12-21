@@ -70,6 +70,7 @@ static JsonArray fill(JsonObject o, bool local = false) {
   o["ram_kb"] = (uint32_t)(ESP.getHeapSize() / 1024);
   o["free_kb"] = (uint32_t)(ESP.getFreeHeap() / 1024);     // jetzt frei
   o["min_kb"] = (uint32_t)(ESP.getMinFreeHeap() / 1024);   // Tiefstwert seit dem Start (unter ~20 KB wird es kritisch)
+  o["max_kb"] = (uint32_t)(ESP.getMaxAllocHeap() / 1024);  // größter Block am Stück (HTTPS braucht ~40 KB)
   o["sdk"] = ESP.getSdkVersion();
   o["reset"] = resetReason();
 #if defined(SOC_WIFI_SUPPORTED) && SOC_WIFI_SUPPORTED
