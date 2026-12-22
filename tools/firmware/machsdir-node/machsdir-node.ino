@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.30";
+static const char* FW = "machsdir-node/1.18.31";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -2536,6 +2536,7 @@ static void relayCfg(const String& req, const String& resp) {
   c["s"] = a["cfg"]["seq"] | 0u;
   for (const char* k : {"name", "interval", "dmode", "dsec", "ldbm", "wopen"})
     if (!a["cfg"]["set"][k].isNull()) c[k] = a["cfg"]["set"][k];
+  if (a["cfg"]["set"]["reboot"] | false) c["reboot"] = true;  // Neustart aus machsdir.io (1.18.31; Sender ab 1.18.27 führen ihn aus)
   String out;
   serializeJson(c, out);
   int r = lora::queueCfg(to, out, c["s"] | 0u);

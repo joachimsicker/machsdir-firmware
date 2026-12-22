@@ -254,6 +254,15 @@ static int sendMsg(uint32_t to, String text) {
   return r;
 }
 
+// Firmware-Stand eines Senders („1.18.27“) mindestens a.b.c? Leer = älter als 1.12.1
+static bool fwAtLeast(const String& v, int a, int b, int c) {
+  int x = 0, y = 0, z = 0;
+  if (sscanf(v.c_str(), "%d.%d.%d", &x, &y, &z) < 2) return false;
+  if (x != a) return x > a;
+  if (y != b) return y > b;
+  return z >= c;
+}
+
 static int sendReq(uint32_t to) { return tx(p2p::REQ, to, "{}"); }
 
 // Einstellungen aus machsdir.io an einen Sender funken (Empfänger nach der Serverantwort)
@@ -617,6 +626,8 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
             caps["lora"] = true;
             caps["oled"] = true;
             caps["wifi"] = p.mode == AUTO;
+            // Neustart aus machsdir.io über die Funkstrecke (1.18.31): Sender ab 1.18.27 verstehen „reboot“ im CFG-Rahmen
+            caps["reboot"] = fwAtLeast(p.fw, 1, 18, 27);
           }
         }
         String s;
