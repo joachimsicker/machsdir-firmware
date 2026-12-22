@@ -51,6 +51,15 @@ static void ioOut(uint8_t a, int pin, bool on) {
 // Wird alle 60 s geprüft, weil der Baustein nach Ablauf seines Wachhunds auf die Grundeinstellung zurückfällt.
 static bool chargeOk = false;  // Ladegerät antwortet
 static uint32_t chargeFix = 0;  // wie oft das Laden wieder eingeschaltet werden musste (Anzeige)
+// 1.18.28: Wachhund des Ladegeräts aus (Register 0x05, Bits 6–5 = 00 – so macht es auch die Arduino-Bibliothek
+// Arduino_Nesso_N1, NessoBattery::begin). Ab Werk läuft er 160 s; ungefüttert setzt der Baustein sich zurück und das
+// Gerät startet neu oder geht ganz aus – im Tiefschlaf (10 Min. ohne Fütterung) blieb der Nesso so dauerhaft aus.
+static void chargeWdOff() {
+  Wire.beginTransmission(0x49);
+  if (Wire.endTransmission() != 0) return;
+  uint8_t v = ioRd(0x49, 0x05);
+  if (v & 0x60) ioWr(0x49, 0x05, (uint8_t)(v & ~0x60));
+}
 static void charge() {
   static uint32_t at = 0;
   if (at && millis() - at < 60000) return;
@@ -60,6 +69,7 @@ static void charge() {
   // 1.18.21: nur eingreifen, wenn das Laden wirklich aus ist (Bit 3). Vorher wurde bei jeder Abweichung von 0xA2
   // geschrieben – mit Kabel stehen dort womöglich andere Bits, und jedes Schreiben könnte die Versorgung umschalten.
   if (chargeOk) {
+    chargeWdOff();  // fällt der Baustein auf die Grundeinstellung zurück, läuft auch der Wachhund wieder
     uint8_t v = ioRd(0x49, 0x01);
     if (v & 0x08) {
       ioWr(0x49, 0x01, 0xA2);
@@ -138,6 +148,7 @@ static int batteryMa() {
 // LED (E1 P7) und LoRa (E0) also ausdrücklich abschalten, sonst leuchtet ein leeres Display die ganze Nacht.
 static bool keepGrove = false;  // 5 V der Grove-Buchse im Tiefschlaf anlassen (MH-Z19 braucht Vorheizen)
 static void sleepPins() {
+  chargeWdOff();  // 1.18.28: sicher aus, bevor das Gerät für Minuten niemanden mehr füttert
   fem(false);  // LoRa-Chip bleibt im Reset (E0 P7)
   ioOut(E1, 6, false);
   ioOut(E1, 7, true);  // grüne LED aus: sie leuchtet bei LOW (bis 1.18.25 hier falsch herum – sie leuchtete im Tiefschlaf)

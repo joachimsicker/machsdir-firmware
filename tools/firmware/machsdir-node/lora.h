@@ -57,6 +57,12 @@ struct Peer {
   uint32_t cfgS = 0, cfgAt = 0;
   uint8_t cfgTries = 0;
   uint32_t cs = 0;  // Zähler der übernommenen Einstellungen
+  // Aktoren des Senders (1.18.29): zuletzt gemeldet {"key":[art,wert,seq]} und Befehle aus machsdir.io, die er noch nicht
+  // bestätigt hat {"key":[wert,seq,alter,ms]} – Bestätigung = gemeldeter seq ≥ Befehls-seq
+  String acts;
+  String actOut;
+  uint32_t actAt = 0, actGot = 0, actTx = 0;
+  uint8_t actTries = 0;
 };
 static Peer peers[12];
 
@@ -94,6 +100,9 @@ static String (*myNode)() = nullptr;      // Gerätekennung (machsdir-xxxxxx), d
 static String (*myCfg)() = nullptr;       // kleine Einstellungen für HELLO: {"i":…,"d":…,"ds":…,"p":…,"w":…,"s":…}
 static uint32_t (*myCfgSeq)() = nullptr;
 static void (*onCfg)(const JsonDocument& d) = nullptr;  // Einstellungen aus machsdir.io angekommen
+static String (*myActs)() = nullptr;      // eigene Aktoren kurz {"key":[art,wert,seq]} (1.18.29) – geht mit den Werten mit
+static void (*onAct)(const JsonDocument& d) = nullptr;  // Schaltbefehl aus machsdir.io über den Empfänger angekommen
+static void (*onHeard)() = nullptr;       // gültiger Rahmen aus dem eigenen Netz empfangen (Kontakt für die Aktor-Abschaltung)
 // Sind wir gerade Empfänger (geben Werte anderer ins WLAN)?
 static bool gateway() { return cMode == RECEIVER || (cMode == AUTO && online && online()); }
 // Funken wir gerade eigene Werte?
@@ -263,6 +272,41 @@ static int queueCfg(uint32_t to, const String& json, uint32_t s) {
   return sendCfg(to, json);
 }
 
+// Schaltbefehle an einen Sender (1.18.29): sofort funken; danach nach jedem seiner Rahmen erneut, bis er den Zustand mit
+// passender Nummer meldet. Höchstens 8 Versuche je Befehl und höchstens alle 10 s (Sendezeit-Grenze) – danach erst wieder bei
+// einem neuen Befehl. Das Alter wächst mit – zu alte Impulse verwirft der Sender selbst.
+static bool actDone(const Peer& p) {
+  JsonDocument o, r;
+  if (deserializeJson(o, p.actOut)) return true;
+  deserializeJson(r, p.acts);
+  for (JsonPair kv : o.as<JsonObject>())
+    if ((r[kv.key().c_str()][2] | 0u) < (kv.value()[1] | 0u)) return false;
+  return true;
+}
+static int sendAct(Peer& p) {
+  JsonDocument c;
+  if (deserializeJson(c, p.actOut)) return -1;
+  uint32_t el = (millis() - p.actGot) / 1000;
+  for (JsonPair kv : c.as<JsonObject>()) kv.value()[2] = (kv.value()[2] | 0u) + el;
+  String s;
+  serializeJson(c, s);
+  p.actTries++;
+  p.actAt = 0;
+  p.actTx = millis() ? millis() : 1;
+  return tx(p2p::ACT, p.id, s);
+}
+static int queueAct(uint32_t to, const String& json) {
+  Peer& p = peer(to);
+  if (p.actOut != json) {
+    p.actOut = json;
+    p.actGot = millis() ? millis() : 1;
+    p.actTries = 0;
+  } else if (p.actTries >= 8 || (p.actTx && millis() - p.actTx < 10000)) {
+    return 0;  // aufgegeben bzw. gerade erst gesendet
+  }
+  return sendAct(p);
+}
+
 // Funk-Kennung zu einer Gerätekennung aus machsdir.io („lora-xxxxxxxx“ oder „machsdir-xxxxxx“ eines Automatik-Geräts); 0 = unbekannt
 static uint32_t idOfNode(const String& node) {
   for (const Peer& p : peers)
@@ -287,9 +331,12 @@ static int sendData() {
   String head;
   serializeJson(hd, head);
   head.remove(head.length() - 1);  // schließende Klammer, es folgt "s"
+  // Aktoren (1.18.29) nur im ersten Rahmen: Zustand und Nummer – so sieht machsdir.io sie und der Empfänger die Bestätigung
+  String acts = myActs ? myActs() : "";
+  String headA = acts.length() > 2 && acts.length() <= 140 ? head + ",\"a\":" + acts : head;
   String chunk;
   auto flush = [&]() {
-    int r = tx(p2p::DATA, p2p::ALL, head + ",\"s\":{" + chunk + "}}");
+    int r = tx(p2p::DATA, p2p::ALL, (parts == 0 ? headA : head) + ",\"s\":{" + chunk + "}}");
     if (r) res = r;
     parts++;
     chunk = "";
@@ -298,8 +345,9 @@ static int sendData() {
     String v;
     serializeJson(p.value(), v);
     String item = "\"" + String(p.key().c_str()) + "\":" + v;
-    if (chunk.length() && chunk.length() + item.length() + head.length() + 8 > p2p::MAXPLAIN) flush();
-    if (item.length() + head.length() + 8 > p2p::MAXPLAIN) continue;  // einzelner Sensor zu groß
+    size_t hl = parts == 0 ? headA.length() : head.length();
+    if (chunk.length() && chunk.length() + item.length() + hl + 8 > p2p::MAXPLAIN) { flush(); hl = head.length(); }
+    if (item.length() + hl + 8 > p2p::MAXPLAIN) continue;  // einzelner Sensor zu groß
     if (chunk.length()) chunk += ",";
     chunk += item;
   }
@@ -495,6 +543,20 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
     serializeJson(d["c"], p.cfg);
     if (!d["c"]["s"].isNull()) p.cs = d["c"]["s"] | 0;
   }
+  if (onHeard) onHeard();
+  if (d["a"].is<JsonObject>()) {  // Aktoren des Senders (1.18.29)
+    p.acts = "";
+    serializeJson(d["a"], p.acts);
+  }
+  if (p.actOut.length()) {
+    if (actDone(p)) {
+      p.actOut = "";  // bestätigt
+      p.actAt = 0;
+    } else if (p.actTries < 8) {
+      p.actAt = millis() + 900;  // nach seinem Rahmen erneut (nach einer CFG-Wiederholung)
+      if (!p.actAt) p.actAt = 1;
+    }
+  }
   if (p.cfgS) {
     if (p.cs >= p.cfgS) {
       p.cfgS = 0;  // vom Sender bestätigt
@@ -521,6 +583,19 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
         r["fw"] = p.fw.length() ? "machsdir-node/" + p.fw : String("machsdir-node/lora");
         r["board"] = "heltec";
         r["sensors"] = d["s"];
+        if (d["a"].is<JsonObject>()) {  // Aktoren in der Form, die machsdir.io von WLAN-Geräten kennt
+          static const char* tn[] = {"relay", "pulse", "pwm"};
+          JsonObject ao = r["actuators"].to<JsonObject>();
+          for (JsonPair a : d["a"].as<JsonObject>()) {
+            int t = a.value()[0] | 0;
+            if (t < 0 || t > 2 || strlen(a.key().c_str()) > 24) continue;
+            JsonObject o = ao[a.key().c_str()].to<JsonObject>();
+            o["t"] = tn[t];
+            if (t == 2) o["val"] = a.value()[1] | 0;
+            else o["on"] = (a.value()[1] | 0) != 0;
+            o["seq"] = a.value()[2] | 0u;
+          }
+        }
         if (p.mv) r["bat"]["mv"] = p.mv;
         r["lora"]["rssi"] = rssi;
         r["lora"]["snr"] = roundf(snr * 10) / 10;
@@ -574,6 +649,9 @@ static void handle(const uint8_t* f, size_t n, int rssi, float snr) {
       break;
     case p2p::CFG:
       if (h.dst == myId && onCfg) onCfg(d);
+      break;
+    case p2p::ACT:
+      if (h.dst == myId && onAct) onAct(d);
       break;
     default:
       break;  // HELLO: Name/Art oben schon übernommen
@@ -637,6 +715,7 @@ static void loop(uint32_t intervalS) {
   pairLoop();
   if (!keys.ok) return;
   for (Peer& p : peers) {
+    if (p.id && p.actAt && p.actOut.length() && (int32_t)(millis() - p.actAt) >= 0) sendAct(p);
     if (p.id && p.cfgAt && (int32_t)(millis() - p.cfgAt) >= 0) {
       p.cfgAt = 0;
       p.cfgTries++;

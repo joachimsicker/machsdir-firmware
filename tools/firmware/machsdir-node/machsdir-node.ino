@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.27";
+static const char* FW = "machsdir-node/1.18.29";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1230,6 +1230,7 @@ static void mqttLoop() {
 }
 
 static void actFlush(bool http = true);
+static bool loraActDue = false;  // LoRa-Sender: Aktor-Zustand bald funken (Bestätigung/Änderung, 1.18.29)
 // Warum gerade kein MQTT? (1.18.7) – Klartext in Weboberfläche und machsdir.io statt nur „HTTP alle 10 s“
 static const char* mqWhy() {
   if (!MD_MQTT) return "nolib";                 // ohne Bibliothek PubSubClient gebaut
@@ -1269,6 +1270,7 @@ static void mqTaskStart() {
 // Ohne MQTT von machsdir.io: alle 10 s neue Befehle abholen (GET …/in/<token>/act?node=…).
 // Auch mit EIGENEM Broker (Einstellung „mqtt“ = host:port): machsdir.io kann dort nichts hineinschicken – sonst kämen
 // Befehle aus machsdir.io (Regeln, Dashboard) erst mit dem nächsten Bericht an.
+static int actGet(const String& node, String& resp);
 static void actPoll() {
   // Mit dem Broker von machsdir.io trotzdem jede Minute nachfragen: erreicht machsdir.io den Broker gerade nicht,
   // schickt es Befehle nur per HTTP – das Gerät bekäme sie sonst erst mit dem nächsten Bericht.
@@ -1278,11 +1280,19 @@ static void actPoll() {
   if (!live && actFastUntil && (int32_t)(millis() - actFastUntil) < 0) every = 2000;
   if (!act::n || !netUp() || millis() - actPollAt < every || tlsWait()) return;
   actPollAt = millis();
+  String resp;
+  if (actGet(nodeId, resp) == 200) {
+    actResponse(resp);
+    act::contact(millis());
+  }
+}
+// Sollwerte eines Geräts abholen (eigene oder – als LoRa-Empfänger – die eines Senders, 1.18.29)
+static int actGet(const String& node, String& resp) {
   String token, secret;
-  if (!keyParts(token, secret)) return;
+  if (!keyParts(token, secret)) return -1;
   String url = cServer;
   if (!url.endsWith("/")) url += "/";
-  url += token + "/act?node=" + nodeId;
+  url += token + "/act?node=" + node;
   HTTPClient http;
   WiFiClientSecure tls;
   WiFiClient plain;
@@ -1295,17 +1305,13 @@ static void actPoll() {
   http.addHeader("X-Machsdir-Secret", secret.c_str());
   http.setTimeout(6000);
   int code;
-  String resp;
   {
     Unlocked u;
     code = http.GET();
     resp = http.getString();
   }
   http.end();
-  if (code == 200) {
-    actResponse(resp);
-    act::contact(millis());
-  }
+  return code;
 }
 
 static int report();
@@ -1316,6 +1322,9 @@ static bool actHttpDue = false;
 static void actFlush(bool http) {
   if (act::dirty) {
     act::dirty = false;
+#if HELTEC
+    if (lora::sending()) loraActDue = true;  // LoRa-Sender: neuen Zustand funken (1.18.29)
+#endif
     if (mq.connected()) mqPublishStates();
     if (!mq.connected() || mqOwn() || act::tell) actHttpDue = true;
     act::tell = false;
@@ -2532,11 +2541,66 @@ static void relayCfg(const String& req, const String& resp) {
   int r = lora::queueCfg(to, out, c["s"] | 0u);
   mdcfg::out.printf("Einstellungen per Funk an %s: %s\n", lora::nameOf(to).c_str(), r == 0 ? "gesendet" : "nicht gesendet");
 }
+// Schaltbefehle aus machsdir.io für einen LoRa-Sender (1.18.29): nur die, die er noch nicht gemeldet hat, kurz per Funk
+// {"key":[wert,seq,alter,ms]}. Kommen mit der Antwort auf seinen weitergereichten Bericht oder aus der Abfrage alle 5 s.
+static void relayAct(lora::Peer& p, const String& resp) {
+  JsonDocument a, rep, out;
+  if (deserializeJson(a, resp) || !a["act"].is<JsonObject>()) return;
+  deserializeJson(rep, p.acts);
+  for (JsonPair kv : a["act"].as<JsonObject>()) {
+    uint32_t seq = kv.value()["seq"] | 0u;
+    if (!seq || seq <= (rep[kv.key().c_str()][2] | 0u)) continue;  // schon übernommen
+    JsonVariant v = kv.value()["v"];
+    JsonArray x = out[kv.key().c_str()].to<JsonArray>();
+    x.add(v.is<bool>() ? (v.as<bool>() ? 1 : 0) : (v | 0));
+    x.add(seq);
+    x.add(kv.value()["age"] | 0u);
+    x.add(kv.value()["ms"] | 0);
+  }
+  if (!out.size()) return;
+  String s;
+  serializeJson(out, s);
+  if (s.length() > 200) return;
+  int r = lora::queueAct(p.id, s);
+  if (r) mdcfg::out.printf("Schaltbefehl per Funk an %s: nicht gesendet (%d)\n", lora::nameOf(p.id).c_str(), r);
+}
+static lora::Peer* peerOf(const String& req) {
+  JsonDocument q;
+  if (deserializeJson(q, req)) return nullptr;
+  uint32_t id = strtoul(q["lora"]["id"] | "0", nullptr, 16);
+  if (!id) id = lora::idOfNode(q["node"] | "");
+  if (!id) return nullptr;
+  for (lora::Peer& p : lora::peers)
+    if (p.id == id) return &p;
+  return nullptr;
+}
+// Empfänger: Sollwerte der Sender mit Aktoren reihum abholen (alle 5 s einer) – so schaltet ein Sender nach wenigen Sekunden
+static uint32_t peerPollAt = 0;
+static int peerPollI = 0;
+static void actPollPeers() {
+  if (!lora::gateway() || !netUp() || !cKey.length() || fwdN || millis() - peerPollAt < 5000 || tlsWait()) return;
+  int found = -1;
+  for (int k = 0; k < 12; k++) {
+    int i = (peerPollI + k) % 12;
+    if (lora::peers[i].id && lora::peers[i].acts.length() > 2) {
+      found = i;
+      break;
+    }
+  }
+  if (found < 0) return;
+  peerPollI = found + 1;
+  peerPollAt = millis();
+  lora::Peer& p = lora::peers[found];
+  String resp;
+  if (actGet(p.node.length() ? p.node : "lora-" + lora::idHex(p.id), resp) == 200) relayAct(p, resp);
+}
 static void forwardLoop() {
   if (!fwdN || !netUp()) return;
   String err, resp;
   int c = httpPost(fwdQ[0], err, &resp);
   if (c == 200 && resp.indexOf("\"cfg\"") >= 0) relayCfg(fwdQ[0], resp);
+  if (c == 200 && resp.indexOf("\"act\"") >= 0)
+    if (lora::Peer* p = peerOf(fwdQ[0])) relayAct(*p, resp);
   if (c != 200) mdcfg::out.printf("LoRa weiterreichen: HTTP %d %s\n", c, err.c_str());
   if (c == 200 || c > 0) {  // Serverantwort (auch Fehler): nicht endlos wiederholen
     for (int i = 1; i < fwdN; i++) fwdQ[i - 1] = fwdQ[i];
@@ -2886,6 +2950,37 @@ void setup() {
     lora::hello();
     lora::wantData = true;
   };
+  // Aktoren über die Funkstrecke (1.18.29): Zustand mit den Werten funken, Befehle vom Empfänger übernehmen und gleich bestätigen
+  lora::myActs = []() -> String {
+    if (!act::n) return "";
+    JsonDocument d;
+    for (int i = 0; i < act::n; i++) {
+      const act::Act& a = act::list[i];
+      JsonArray x = d[a.key].to<JsonArray>();
+      x.add((int)a.type);
+      x.add(a.type == act::PWM ? a.val : (a.on ? 1 : 0));
+      x.add(act::reportSeq(a));
+    }
+    String s;
+    serializeJson(d, s);
+    return s;
+  };
+  lora::onAct = [](const JsonDocument& d) {
+    for (JsonPairConst kv : d.as<JsonObjectConst>()) {
+      const act::Act* a = act::find(kv.key().c_str());
+      if (!a) continue;
+      JsonDocument c;
+      if (a->type == act::PWM) c["v"] = kv.value()[0] | 0;
+      else c["v"] = (kv.value()[0] | 0) != 0;
+      c["seq"] = kv.value()[1] | 0u;
+      c["age"] = kv.value()[2] | 0u;
+      if ((kv.value()[3] | 0) > 0) c["ms"] = kv.value()[3] | 0;
+      actCommand(kv.key().c_str(), c.as<JsonVariantConst>(), 0);
+    }
+    act::contact(millis());
+    loraActDue = true;  // Zustand gleich zurückfunken = Bestätigung
+  };
+  lora::onHeard = []() { if (lora::sending()) act::contact(millis()); };  // Sender: Funkkontakt zählt wie Kontakt zu machsdir.io
   BOOT("lora");
   // LoRa-Kennung aus den hinteren 4 Byte der MAC: Die vorderen 3 sind die Herstellerkennung (bei allen Heltecs gleich).
   // Bis 1.3.3 wurden die vorderen 4 Byte genommen – zwei Boards einer Charge hatten dann dieselbe Kennung
@@ -3165,6 +3260,9 @@ static void loopBody() {
 #endif
   actPoll();
   actFlush();
+#if HELTEC
+  actPollPeers();
+#endif
   claimLoop();
 #endif
 
@@ -3234,6 +3332,14 @@ static void loopBody() {
   bool viaLora = lora::sending() || lw::cMode == lw::ONLY;
 #else
   bool viaLora = false;
+#endif
+#if HELTEC
+  // Aktor geschaltet (Befehl über Funk, Taste, Impulsende): Zustand funken – frühestens 2 s nach dem letzten Rahmen
+  if (viaLora && loraActDue && lora::ok && millis() - lora::lastData > 2000) {
+    loraActDue = false;
+    readLive();
+    lora::wantData = true;
+  }
 #endif
   // Bewegung/Tür sofort melden (höchstens alle 3 s)
   if (scan::sensors() && sens::changed() && millis() - lastEvent > 3000) {
