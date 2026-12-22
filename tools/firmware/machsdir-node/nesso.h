@@ -8,6 +8,8 @@
 #pragma once
 #include <Arduino.h>
 #include <Wire.h>
+#include <Preferences.h>
+#include <esp_system.h>
 
 namespace board {
 
@@ -147,13 +149,60 @@ static int batteryMa() {
 // Vor dem Tiefschlaf (1.18.18): Der I/O-Expander behält seine Ausgänge auch im Tiefschlaf – Hintergrundlicht (E1 P6),
 // LED (E1 P7) und LoRa (E0) also ausdrücklich abschalten, sonst leuchtet ein leeres Display die ganze Nacht.
 static bool keepGrove = false;  // 5 V der Grove-Buchse im Tiefschlaf anlassen (MH-Z19 braucht Vorheizen)
+
+// ---- Grüne LED im Tiefschlaf (1.18.33): ausprobieren statt raten ----
+// Bis 1.18.26 leuchtete sie im Tiefschlaf (versehentlich, ein paar mA Dauerlast). 1.18.27 schaltete sie aus – danach
+// wachte der Nesso nicht mehr auf. 1.18.28 schaltete aber auch den Wachhund des Ladegeräts ab, der wahrscheinlicher
+// schuld war; seit 1.18.30 leuchtet sie wieder. Jetzt prüft das Gerät selbst: Es schläft mit LED aus und merkt sich das
+// im Flash. Wacht es danach vom Zeitgeber auf, hat es geklappt (nach 5 Mal steht es fest, danach kein Schreiben mehr).
+// Startet es stattdessen „frisch“ (Strom war weg), schläft es künftig mit LED an. Einstellung „nled“: 0 automatisch,
+// 1 immer an, 2 immer aus. Zustand „nledst“: 0 wird geprüft, 1 aus klappt, 2 an nötig.
+static int ledMode = 0, ledState = 0;
+static bool ledProbe = false;  // dieser Schlaf ist ein Versuch mit LED aus
+static void ledLearn(int mode) {
+  ledMode = mode;
+  Preferences p;
+  p.begin("mdcfg", false);
+  ledState = p.getInt("nledst", 0);
+  if (p.getBool("nledzz", false)) {  // letzter Schlaf war ein Versuch
+    esp_reset_reason_t r = esp_reset_reason();
+    if (r == ESP_RST_DEEPSLEEP) {
+      int ok = p.getInt("nledok", 0) + 1;
+      p.putInt("nledok", ok);
+      if (ok >= 5) ledState = 1;
+    } else if (r == ESP_RST_POWERON || r == ESP_RST_BROWNOUT) {
+      ledState = 2;  // Versorgung ist im Tiefschlaf weggefallen
+    }
+    p.putBool("nledzz", false);
+    p.putInt("nledst", ledState);
+  }
+  p.end();
+}
+// Automatik zurücksetzen (Einstellung neu auf „automatisch“ gestellt): wieder prüfen
+static void ledRelearn() {
+  Preferences p;
+  p.begin("mdcfg", false);
+  p.putInt("nledst", 0);
+  p.putInt("nledok", 0);
+  p.putBool("nledzz", false);
+  p.end();
+  ledState = 0;
+}
+static bool ledOnInSleep() { return ledMode == 1 || (ledMode == 0 && ledState == 2); }
+
 static void sleepPins() {
   chargeWdOff();  // 1.18.28: sicher aus, bevor das Gerät für Minuten niemanden mehr füttert
   fem(false);  // LoRa-Chip bleibt im Reset (E0 P7)
   ioOut(E1, 6, false);
-  // 1.18.30: grüne LED im Tiefschlaf wieder AN (LOW) wie bis 1.18.26. Seit sie in 1.18.27 aus war, wachte der Nesso nicht mehr
-  // auf („Strom eingeschaltet“ nach Tastendruck). Vermutung: ohne die paar mA Last schaltet die Versorgung ab – Test.
-  ioOut(E1, 7, false);
+  // Grüne LED (leuchtet bei LOW): siehe ledLearn()
+  bool led = ledOnInSleep();
+  ioOut(E1, 7, !led);
+  if (!led && ledMode == 0 && ledState == 0) {  // Versuch: vor dem Schlaf merken
+    Preferences p;
+    p.begin("mdcfg", false);
+    p.putBool("nledzz", true);
+    p.end();
+  }
   if (!keepGrove) ioOut(E1, 2, false);  // 1.18.21: Grove-5 V auch im LoRaWAN-Tiefschlaf aus
   // 1.18.21: Lagesensor in den Ruhemodus – er ist im Tiefschlaf ohnehin nutzlos (weckt nicht), braucht an aber ~1 mA
   ioWr(0x68, 0x7D, 0x00);

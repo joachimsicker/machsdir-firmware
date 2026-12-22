@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.32";
+static const char* FW = "machsdir-node/1.18.33";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -141,6 +141,7 @@ String cMqUser = "", cMqPass = "";  // Anmeldung am EIGENEN Broker (leer = Schl�
 int cPwr = 0;           // Strom (1.18.10): 0 automatisch (sparen, solange keine Ausgänge), 1 volle Leistung, 2 Akkubetrieb (Tiefschlaf),
                         // 3 Akkubetrieb nur Bluetooth (1.18.21): messen, per BTHome senden, schlafen – WLAN nur zur Einrichtung
 int pwrSleep = -1;      // eingestellter WLAN-Schlaf (-1 = neu einstellen)
+int cNled = 0;          // Nesso: grüne LED im Tiefschlaf (1.18.33) – 0 automatisch (aus, wenn das Gerät zuverlässig aufwacht), 1 an, 2 aus
 // Grund des letzten Neustarts (1.18.21) – zeigt, ob das Gerät durch einen Spannungseinbruch, einen Absturz oder einen
 // Wächter neu gestartet ist. ESP32: esp_reset_reason(), sonst „unbekannt“.
 static const char* resetName() {
@@ -221,6 +222,7 @@ mdcfg::Field FIELDS[] = {
 #if NESSO
     {"imu", mdcfg::INT, &sens::cImu, false}, {"imuang", mdcfg::INT, &sens::cImuAng, false},
     {"imuzp", mdcfg::INT, &sens::cImuZp, false}, {"imuzr", mdcfg::INT, &sens::cImuZr, false},
+    {"nled", mdcfg::INT, &cNled, false},
 #endif
     {"dmode", mdcfg::INT, &cDmode, false},  {"dsec", mdcfg::INT, &cDsec, false},
     {"ssid2", mdcfg::STR, &cSsid2, false},  {"pass2", mdcfg::STR, &cPass2, true},
@@ -441,6 +443,8 @@ static void baseDoc(JsonDocument& doc) {
 #if NESSO
   c["imu"] = sens::cImu;  // eingebauter Lagesensor (1.18.21)
   c["imuang"] = sens::cImuAng;
+  c["nled"] = cNled;                 // grüne LED im Tiefschlaf (1.18.33)
+  c["nledst"] = board::ledState;     // 0 wird geprüft, 1 aus klappt, 2 an nötig
 #endif
 #if HELTEC
   c["dmode"] = cDmode;
@@ -478,6 +482,7 @@ static void baseDoc(JsonDocument& doc) {
   caps["web"] = (bool)MD_WIFI;  // Weboberfläche begrenzbar (1.18.14)
   caps["wband"] = (bool)MD_BAND5;  // WLAN-Band wählbar (1.18.22)
   caps["imu"] = (bool)NESSO;    // eingebauter Lagesensor schaltbar, Auf/zu-Erkennung (1.18.21)
+  caps["nled"] = (bool)NESSO;   // grüne LED im Tiefschlaf einstellbar (1.18.33)
   caps["wifi"] = (bool)MD_WIFI;
   caps["hs"] = (bool)MD_WIFI;     // eigenes WLAN aus der Ferne
   caps["hsrep"] = (bool)MD_NAPT;  // … auch als Repeater
@@ -577,6 +582,13 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
   if (s["imuang"].is<int>()) {
     int v = s["imuang"].as<int>();
     if (v >= 5 && v <= 90) { sens::cImuAng = v; storeInt("imuang", v); n++; }
+  }
+  if (s["nled"].is<int>()) {  // gilt ab dem nächsten Tiefschlaf; „automatisch“ prüft neu
+    int v = s["nled"].as<int>();
+    if (v >= 0 && v <= 2) {
+      if (v == 0 && cNled != 0) board::ledRelearn();
+      cNled = v; board::ledMode = v; storeInt("nled", v); n++;
+    }
   }
   if (s["imuzp"].is<int>() && s["imuzr"].is<int>()) {  // 9999 löscht die „Zu“-Lage
     int p = s["imuzp"].as<int>(), r = s["imuzr"].as<int>();
@@ -2868,6 +2880,10 @@ void setup() {
   BOOT("einstellungen");
   mdcfg::extra = cfgExtra;
   mdcfg::begin(FIELDS, sizeof(FIELDS) / sizeof(FIELDS[0]), FW, boardName.c_str());
+#if NESSO
+  board::ledLearn(cNled);  // LED im Tiefschlaf: hat der letzte Versuch mit LED aus geklappt? (1.18.33)
+  if (board::ledState == 2 && cNled == 0) mdcfg::out.println("Nesso: Strom war im Tiefschlaf weg - LED bleibt dort an");
+#endif
   disp::begin(cDmode, cDsec, millis());
 #if HELTEC
   // 1.18.25: Vom Zeitgeber oder einem Melder aus dem Tiefschlaf geweckt (Messen und Senden): Display bleibt dunkel –
