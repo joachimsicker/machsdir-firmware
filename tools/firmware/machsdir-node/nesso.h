@@ -151,7 +151,9 @@ static void sleepPins() {
   chargeWdOff();  // 1.18.28: sicher aus, bevor das Gerät für Minuten niemanden mehr füttert
   fem(false);  // LoRa-Chip bleibt im Reset (E0 P7)
   ioOut(E1, 6, false);
-  ioOut(E1, 7, true);  // grüne LED aus: sie leuchtet bei LOW (bis 1.18.25 hier falsch herum – sie leuchtete im Tiefschlaf)
+  // 1.18.30: grüne LED im Tiefschlaf wieder AN (LOW) wie bis 1.18.26. Seit sie in 1.18.27 aus war, wachte der Nesso nicht mehr
+  // auf („Strom eingeschaltet“ nach Tastendruck). Vermutung: ohne die paar mA Last schaltet die Versorgung ab – Test.
+  ioOut(E1, 7, false);
   if (!keepGrove) ioOut(E1, 2, false);  // 1.18.21: Grove-5 V auch im LoRaWAN-Tiefschlaf aus
   // 1.18.21: Lagesensor in den Ruhemodus – er ist im Tiefschlaf ohnehin nutzlos (weckt nicht), braucht an aber ~1 mA
   ioWr(0x68, 0x7D, 0x00);
