@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.31";
+static const char* FW = "machsdir-node/1.18.32";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -426,6 +426,7 @@ static void baseDoc(JsonDocument& doc) {
   if (batMv) doc["bat"]["mv"] = batMv;
   if (batMv && batPct >= 0) doc["bat"]["pct"] = batPct;   // Nesso N1: Ladestand aus der Ladestandsanzeige
   if (batMv && batMa > 20) doc["bat"]["charging"] = true;
+  if (batMv && batMa) doc["bat"]["ma"] = batMa;  // 1.18.32: Strom laut Ladestandsanzeige (< 0 = Verbrauch aus dem Akku)
   JsonDocument live;
   deserializeJson(live, liveJson);
   doc["sensors"] = live.as<JsonObject>();
@@ -1324,6 +1325,7 @@ static void actFlush(bool http) {
     act::dirty = false;
 #if HELTEC
     if (lora::sending()) loraActDue = true;  // LoRa-Sender: neuen Zustand funken (1.18.29)
+    if (lw::cMode == lw::ONLY) lw::wantData = true;  // nur LoRaWAN: mit der nächsten Nachricht melden (1.18.32)
 #endif
     if (mq.connected()) mqPublishStates();
     if (!mq.connected() || mqOwn() || act::tell) actHttpDue = true;
@@ -1729,6 +1731,7 @@ static bool ethLoop() {
 }
 #endif
 
+static bool apQuiet();
 static void wifiLoop() {
 #if MD_ETH
   // Kabel steckt und kein WLAN eingetragen: nichts weiter zu tun
@@ -1774,8 +1777,15 @@ static void wifiLoop() {
     if (!staLostAt) staLostAt = millis();
     if (wifiTryAt && millis() - wifiTryAt > 25000) wifiFail = true;
     // Mit LAN-Anschluss: Einrichtungs-WLAN erst, wenn nach 30 s weder Kabel noch WLAN da ist
-    if (!(MD_ETH && (ethUp() || millis() < 30000)) && (!anySaved() || millis() - staLostAt > 60000)) startAp();
-    if ((anySaved() || cWopen) && millis() - wifiTryAt > route::TRY_MS) connectSta();  // nächstes WLAN versuchen
+    // 1.18.32: Auf Akku oder mit Funk als Weg ins Internet das Einrichtungs-WLAN nicht dauerhaft offen halten – es
+    // brauchte ständig rund 100 mA (Nesso, Heltec als LoRa-Sender ohne WLAN in Reichweite). Taste drücken öffnet es wieder.
+    bool quiet = apQuiet();
+    if (quiet) {
+      if (apOn && !apHs && WiFi.softAPgetStationNum() == 0) stopAp();
+    } else if (!(MD_ETH && (ethUp() || millis() < 30000)) && (!anySaved() || millis() - staLostAt > 60000)) startAp();
+    // dazu seltener nach dem WLAN suchen: nach 5 Min. ohne Verbindung nur noch alle 5 Min. statt alle 20 s
+    uint32_t tryMs = quiet && millis() - staLostAt > 300000UL ? 300000UL : route::TRY_MS;
+    if ((anySaved() || cWopen) && millis() - wifiTryAt > tryMs) connectSta();  // nächstes WLAN versuchen
   }
 }
 
@@ -1785,6 +1795,18 @@ static uint32_t webAt = 0;  // letzte Anfrage an die Weboberfläche (LoRaWAN-Tie
 // auch länger; im Einrichtungsmodus (eigenes WLAN „machsdir-…“) immer. Danach ist Port 80 zu – das Gerät meldet
 // nur noch an machsdir.io. Wieder an: Taste drücken, Gerät neu starten oder in machsdir.io umstellen.
 static uint32_t webWakeAt = 0;
+// 1.18.32: Strom sparen ohne WLAN – eingerichtetes Gerät auf Akku (Akkubetrieb gewählt, Ladestandsanzeige meldet Entladen)
+// oder mit Funk als Weg ins Internet: Einrichtungs-WLAN nur 10 Min. nach dem Start oder einem Tastendruck
+static bool apQuiet() {
+#if HELTEC
+  bool radio = lw::cMode == lw::ONLY || lora::cMode == lora::SENDER || lora::cMode == lora::REPEATER;
+#else
+  bool radio = false;
+#endif
+  bool battery = cPwr >= 2 || radio || (batMv && batMa < -5);
+  bool configured = cKey.length() > 0 || radio;
+  return battery && configured && millis() > 600000UL && millis() - webWakeAt > 600000UL;
+}
 static bool webOn = true;
 static void webTick() {
   bool want = cWeb == 0 || apOn || millis() - webWakeAt < 600000UL || (webAt && millis() - webAt < 120000UL);
@@ -2387,11 +2409,30 @@ static void lwSetup() {
     if (i >= 0 && i < act::n) {
       act::local(act::list[i].key, v, millis());
       act::contact(millis());
+      lw::wantData = true;  // 1.18.32: neuen Zustand mit der nächsten Nachricht bestätigen (frühestens nach 15 s)
     }
   };
   lw::onActKey = [](const String& k, int v) {
-    if (act::local(k.c_str(), v, millis())) act::contact(millis());
+    if (act::local(k.c_str(), v, millis())) {
+      act::contact(millis());
+      lw::wantData = true;
+    }
   };
+  // 1.18.32: Zustand der Ausgänge in jeder LoRaWAN-Nachricht (als Eintrag „act“ vor den Sensoren)
+  lw::myActs = []() {
+    String s;
+    if (!act::n) return s;
+    JsonDocument d;
+    for (int i = 0; i < act::n; i++) {
+      if (act::list[i].type == act::PWM) d[act::list[i].key] = act::list[i].val;
+      else d[act::list[i].key] = act::list[i].on;
+    }
+    serializeJson(d, s);
+    return s;
+  };
+#if defined(MD_BAT_GAUGE)
+  lw::myPct = []() { return batPct; };  // Ladestandsanzeige statt Schätzung aus der Spannung
+#endif
   // Heltec V4: Verstärker auf der Platine (+FEM_GAIN_DB) – höchste Leistung am Chip so senken, dass an der Antenne
   // nicht mehr als erlaubt ankommt (EU868/IN865 16 dBm EIRP, US915/AU915 30 dBm)
   int limit = (lora::cRegion == "US915" || lora::cRegion == "CA915" || lora::cRegion == "AU915") ? 30 : 16;
@@ -2429,6 +2470,7 @@ static void lwSleepCycle() {
 #if NESSO
   board::keepGrove = sens::m.mhz;  // MH-Z19 braucht die 5 V zum Vorheizen
 #endif
+  oled.power(false);
   lw::sleep(iv);
 }
 static void hLorawan() {
@@ -3309,7 +3351,8 @@ static void loopBody() {
       lastPath = "lorawan"; lastCode = 200; lastMsg = ""; lastSend = millis();
     }
     // Tiefschlaf: nach dem Einrichtungsfenster (5 Min., 2 Min. ohne Zugriff auf die Weboberfläche) und erster Nachricht
-    if ((lw::cSleep || cPwr == 2) && lw::joined && lw::dataCount && millis() > 300000UL && millis() - webAt > 120000UL && millis() - lw::lastUp > 3000) {
+    // 1.18.32: nicht mit Ausgängen – im Tiefschlaf fielen Relais/Dimmer ab, und Schaltbefehle kämen nie an
+    if ((lw::cSleep || cPwr == 2) && act::n == 0 && lw::joined && lw::dataCount && millis() > 300000UL && millis() - webAt > 120000UL && millis() - lw::lastUp > 3000) {
       mdcfg::out.println("LoRaWAN: Tiefschlaf");
       uint32_t iv = (uint32_t)cInterval < lw::minIntervalS() ? lw::minIntervalS() : (uint32_t)cInterval;
       // Bis zur nächsten fälligen Messung schlafen – gerechnet ab dem letzten Paket, nicht ab jetzt (1.18.20).
@@ -3318,6 +3361,7 @@ static void loopBody() {
 #if NESSO
       board::keepGrove = sens::m.mhz;  // MH-Z19 braucht die 5 V zum Vorheizen
 #endif
+      oled.power(false);  // 1.18.32: Display schlafen legen (Nesso: sonst lief der Treiber die ganze Nacht)
       lw::sleep(iv > since + 30 ? iv - since : 30);
     }
   } else if (lw::cMode == lw::FALLBACK && lw::wantData && lwFallbackNow()) {

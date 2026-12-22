@@ -5,7 +5,7 @@ ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.31**
+**Aktuelle Version:** machsdir-node **1.18.32**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN](#neu-in-11832--akku-hält-länger-ausgänge-über-lorawan)
 - [Neu in 1.18.31 – Neustart aus der Ferne auch über die LoRa-Funkstrecke](#neu-in-11831--neustart-aus-der-ferne-auch-über-die-lora-funkstrecke)
 - [Neu in 1.18.30 – Nesso: LED im Tiefschlaf wieder an (Test)](#neu-in-11830--nesso-led-im-tiefschlaf-wieder-an-test)
 - [Neu in 1.18.29 – Aktoren über die LoRa-Funkstrecke](#neu-in-11829--aktoren-über-die-lora-funkstrecke)
@@ -81,7 +82,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.31 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.32 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -111,6 +112,26 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN
+
+- **Nesso N1: Display schläft wirklich.** „Aus“ schaltete bisher nur das Bild und das Hintergrundlicht ab. Der
+  Display-Treiber (ST7789) lief mit Spannungswandler und Taktgeber weiter, auch die ganze Zeit im Tiefschlaf (mehrere mA).
+  Jetzt geht er in den Schlafmodus (0x10, wenige µA), ebenso beim Start einer Messrunde aus dem Tiefschlaf.
+- **Kein dauerhaft offenes Einrichtungs-WLAN auf Akku.** Fand ein eingerichtetes Gerät sein WLAN nicht, öffnete es nach
+  60 s das Einrichtungs-WLAN „machsdir-…“ und ließ es offen (rund 100 mA), dazu alle 20 s eine WLAN-Suche. Auf Akku
+  (Akkubetrieb gewählt oder die Ladestandsanzeige meldet Entladen) oder mit LoRa-Funkstrecke bzw. „nur LoRaWAN“ als Weg
+  ins Internet ist es jetzt nur 10 Minuten nach dem Start oder einem Tastendruck offen. Nach 5 Minuten ohne Verbindung
+  sucht das Gerät nur noch alle 5 Minuten nach seinem WLAN.
+- **LoRaWAN-Tiefschlaf nicht mit Ausgängen.** Im Tiefschlaf fallen Relais und Dimmer ab, und Schaltbefehle kämen nie an.
+  Mit Ausgängen bleibt ein LoRaWAN-Gerät deshalb wach.
+- **Ausgänge über LoRaWAN schalten.** Jede LoRaWAN-Nachricht (Port 11) enthält jetzt den Zustand der Ausgänge, als
+  Eintrag „act“ direkt nach „sys“. Ältere Decoder zeigen ihn als unbekannten Sensor. machsdir.io schaltet über einen
+  Downlink (Port 13, Befehl 0x06). Nach dem Schalten bestätigt das Gerät mit der nächsten Nachricht, frühestens nach 15 s.
+  LoRaWAN Klasse A: Der Befehl kommt an, sobald das Gerät das nächste Mal sendet.
+- LoRaWAN: Ladestand aus der Ladestandsanzeige (Nesso) statt geschätzt aus der Spannung.
+- Bericht über WLAN: Strom laut Ladestandsanzeige (`bat.ma`, < 0 = Verbrauch aus dem Akku). machsdir.io zeigt damit, was
+  das Gerät gerade braucht.
 
 ## Neu in 1.18.31 – Neustart aus der Ferne auch über die LoRa-Funkstrecke
 

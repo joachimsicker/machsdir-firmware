@@ -36,7 +36,9 @@ class Oled {
     fill(0, 0, W, H, BG);
     if (startDark) {  // dunkel bleiben (kein kurzes Aufblitzen); power(true) schaltet es bei Bedarf ein
       board::ioOut(board::E1, 6, false);
+      cmd(0x10);  // 1.18.32: Schlafmodus – „Display aus“ (0x28) allein lässt den Treiber im Betrieb (mehrere mA)
       lit_ = false;
+      asleep_ = true;
     } else {
       cmd(0x29);  // an
       board::ioOut(board::E1, 6, true);  // Hintergrundlicht
@@ -46,11 +48,33 @@ class Oled {
     return true;
   }
   bool ok() const { return ok_; }
+  // 1.18.32: Aus heißt jetzt auch Schlafmodus (0x10, wenige µA). Bisher nur „Display aus“ (0x28) plus Hintergrundlicht
+  // aus – der Treiber mit Spannungswandler und Taktgeber lief weiter, auch die ganze Zeit im Tiefschlaf. Der Bildspeicher
+  // bleibt im Schlafmodus erhalten und darf weiter beschrieben werden.
   void power(bool on) {
-    if (!ok_ || on == lit_) return;
-    cmd(on ? 0x29 : 0x28);
-    board::ioOut(board::E1, 6, on);
-    lit_ = on;
+    if (!ok_) return;
+    if (on) {
+      if (asleep_) {
+        cmd(0x11);  // Schlaf aus
+        delay(120);
+        asleep_ = false;
+      }
+      if (lit_) return;
+      cmd(0x29);
+      board::ioOut(board::E1, 6, true);
+      lit_ = true;
+      return;
+    }
+    if (lit_) {
+      cmd(0x28);
+      board::ioOut(board::E1, 6, false);
+      lit_ = false;
+    }
+    if (!asleep_) {
+      cmd(0x10);
+      delay(5);
+      asleep_ = true;
+    }
   }
   void clear() {
     for (auto& r : rows_) {
@@ -101,7 +125,7 @@ class Oled {
     int pct = -1;
   };
   Row rows_[6], drawn_[6];
-  bool ok_ = false, lit_ = false;
+  bool ok_ = false, lit_ = false, asleep_ = false;
   uint8_t buf_[W * LH * 2 * 2];  // bis zu zwei Zeilen (Großschrift)
 
   void begin_() {

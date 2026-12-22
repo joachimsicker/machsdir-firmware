@@ -13,6 +13,8 @@
 // Port 12: [0x01][Länge][Firmware][Länge][Board][Intervall s, 2 Byte][Akku mV, 2 Byte]
 // Port 13 (Befehle, hintereinander): 0x01 Intervall [2 Byte s] · 0x02 Neustart · 0x03 Status senden · 0x04 Ausgang [Nr][Wert 0–100]
 //   · 0x05 Messwerte senden · 0x06 Ausgang über Schlüssel [Länge][Schlüssel][Wert 0–100]
+// Ausgänge (ab 1.18.32): auf Port 11 direkt nach „sys“ als Sensor „act“ (Typ 0xFF, Name „act“), je Ausgang ein Feld mit
+//   seinem Namen (0xFF + Name) und dem Zustand (Ja/Nein bzw. 0–100). Ältere Decoder zeigen ihn als unbekannten Sensor.
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -88,7 +90,9 @@ static size_t valSize(JsonVariantConst v, uint8_t& tag, int64_t& iv, float& fv, 
 
 // Sensoren ab Position *from kodieren (Rotation: was nicht passt, kommt beim nächsten Mal).
 // sys: Akku in % (−1 = keiner) und Spannung in mV (0 = keine). Rückgabe: Anzahl kodierter Sensoren.
-static int encode(JsonObjectConst live, int battery, int mv, Buf& out, size_t max, int& from) {
+static void encodeSensor(const char* type, size_t tl, const char* inst, JsonObjectConst so, Buf& out);
+static size_t sensorSize(size_t tl, int tid, JsonObjectConst so, uint8_t& cnt);
+static int encode(JsonObjectConst live, int battery, int mv, Buf& out, size_t max, int& from, JsonObjectConst acts = JsonObjectConst()) {
   out.n = 0;
   out.u8(VERSION);
   int done = 0, idx = 0, total = 0;
@@ -112,6 +116,12 @@ static int encode(JsonObjectConst live, int battery, int mv, Buf& out, size_t ma
       out.u8(0x23);  // int16, 3 Stellen: Volt
       out.be(mv, 2);
     }
+  }
+  // Ausgänge (1.18.32) immer mit – vor der Rotation der Sensoren, damit eine Schaltbestätigung nie herausfällt
+  if (!acts.isNull() && acts.size()) {
+    uint8_t cnt = 0;
+    size_t need = sensorSize(3, 0, acts, cnt);
+    if (cnt && out.room(need, max)) encodeSensor("act", 3, "0", acts, out);
   }
   if (total == 0) return 0;
   if (from >= total) from = 0;
@@ -192,6 +202,64 @@ static int encode(JsonObjectConst live, int battery, int mv, Buf& out, size_t ma
   }
   from = 0;  // alles drin
   return done;
+}
+
+// Größe eines Sensors (Kopf + Werte) und Zahl seiner kodierbaren Werte
+static size_t sensorSize(size_t tl, int tid, JsonObjectConst so, uint8_t& cnt) {
+  size_t need = 3 + (tid ? 0 : 1 + tl);
+  cnt = 0;
+  for (JsonPairConst f : so) {
+    uint8_t tag;
+    int64_t iv;
+    float fv;
+    const char* fn = f.key().c_str();
+    size_t vs = valSize(f.value(), tag, iv, fv, fn);
+    if (!vs || cnt == 255) continue;
+    int fid = find(FIELDS, NFIELDS, fn, strlen(fn));
+    need += 1 + (fid ? 0 : 1 + strlen(fn)) + vs;
+    cnt++;
+  }
+  return need;
+}
+// Einen Sensor schreiben (Platz vorher mit sensorSize prüfen)
+static void encodeSensor(const char* type, size_t tl, const char* inst, JsonObjectConst so, Buf& out) {
+  int tid = find(TYPES, NTYPES, type, tl);
+  uint8_t cnt = 0;
+  sensorSize(tl, tid, so, cnt);
+  if (tid) {
+    out.u8((uint8_t)tid);
+  } else {
+    out.u8(0xFF);
+    out.u8((uint8_t)tl);
+    for (size_t c = 0; c < tl; c++) out.u8((uint8_t)type[c]);
+  }
+  out.u8(crc8(inst, strlen(inst)));
+  out.u8(cnt);
+  for (JsonPairConst f : so) {
+    uint8_t tag;
+    int64_t iv = 0;
+    float fv = 0;
+    const char* fn = f.key().c_str();
+    size_t vs = valSize(f.value(), tag, iv, fv, fn);
+    if (!vs) continue;
+    int fid = find(FIELDS, NFIELDS, fn, strlen(fn));
+    if (fid) {
+      out.u8((uint8_t)fid);
+    } else {
+      out.u8(0xFF);
+      out.u8((uint8_t)strlen(fn));
+      for (size_t c = 0; c < strlen(fn); c++) out.u8((uint8_t)fn[c]);
+    }
+    out.u8(tag);
+    int kind = tag >> 4;
+    if (kind >= 1 && kind <= 4) {
+      out.be(iv, kind);
+    } else if (kind == 6) {
+      uint32_t u;
+      memcpy(&u, &fv, 4);
+      out.be(u, 4);
+    }
+  }
 }
 
 // Status (Port 12)

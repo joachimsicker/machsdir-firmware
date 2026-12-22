@@ -52,6 +52,8 @@ static uint32_t dataCount = 0;  // seit dem Start gesendete Messwert-Pakete (Tie
 // Rückrufe der .ino
 static String (*myValues)() = nullptr;     // eigene Messwerte (JSON)
 static int (*myBattery)() = nullptr;       // mV (0 = kein Akku)
+static String (*myActs)() = nullptr;       // 1.18.32: Zustand der Ausgänge (JSON {"name": an/aus bzw. 0–100})
+static int (*myPct)() = nullptr;           // 1.18.32: Ladestand in % aus der Ladestandsanzeige (−1 = keine)
 static void (*onInterval)(int s) = nullptr;
 static void (*onAct)(int index, int value) = nullptr;
 static void (*onActKey)(const String& key, int value) = nullptr;
@@ -348,12 +350,18 @@ static int sendData() {
   if (deserializeJson(d, myValues())) return -1;
   int mv = myBattery ? myBattery() : 0;
   int pct = mv > 0 ? constrain((mv - 3300) * 100 / (4150 - 3300), 0, 100) : -1;
+  if (mv > 0 && myPct && myPct() >= 0) pct = myPct();
+  JsonDocument a;
+  if (myActs) {
+    String js = myActs();
+    if (js.length()) deserializeJson(a, js);
+  }
   static mdp::Buf b;
   size_t max = node ? node->getMaxPayloadLen() : 51;
   if (max < 11) max = 11;
   if (max > sizeof(b.b)) max = sizeof(b.b);
   int from = nextFrom;
-  mdp::encode(d.as<JsonObjectConst>(), pct, mv, b, max, from);
+  mdp::encode(d.as<JsonObjectConst>(), pct, mv, b, max, from, a.as<JsonObjectConst>());
   nextFrom = from;
   int r = send(mdp::PORT_DATA, b.b, b.n);
   if (r == 0) dataCount++;
