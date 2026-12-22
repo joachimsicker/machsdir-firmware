@@ -73,16 +73,17 @@ jobs:
           node() {
             if arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node 2>&1 | tee build.log; then return; fi
             E=$(grep -m1 -E ': (fatal )?error: ' build.log | sed -E 's#^.*/(tools/firmware/)#\1#' | cut -c1-300 || true)
+            [ -n "$QUIET" ] && { FAIL="$FAIL $1"; return; }   # erster Versuch mit PSRAM: still, der Rückfall meldet sich
             case "$1" in heltec|esp32) echo "::error title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}";; *) echo "::warning title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}";; esac
             FAIL="$FAIL $1"
           }
           # Mit PSRAM bauen (die Firmware erkennt beim Start selbst, ob welcher verbaut ist, und läuft sonst ohne).
-          # Passt der Bau nicht (z. B. IRAM beim klassischen ESP32), automatisch ohne PSRAM bauen – mit Warnung.
+          # Passt der Bau nicht, automatisch ohne PSRAM bauen – als Hinweis, nicht als Fehler.
           nodep() {
-            node "$1" "$2,PSRAM=$4" "$3"
+            QUIET=1 node "$1" "$2,PSRAM=$4" "$3"
             case " $FAIL " in *" $1 "*)
               FAIL=$(echo "$FAIL" | sed "s/ $1\b//")
-              echo "::warning title=machsdir Sensor $1 ohne PSRAM::Bau mit PSRAM=$4 ging nicht – ohne PSRAM gebaut"
+              echo "::notice title=machsdir Sensor $1 ohne PSRAM::Mit PSRAM zu groß – ohne PSRAM gebaut"
               node "$1" "$2" "$3";;
             esac
           }
@@ -90,7 +91,8 @@ jobs:
           # PSRAM: Heltec V4 hat 2 MB (QSPI), der V3 keinen – startet trotzdem, nur ohne PSRAM. S3 N16R8: 8 MB Octal (opi).
           # Mit PSRAM landen die großen TLS-Puffer dort („SSL - Memory allocation failed“ ist dann weg).
           nodep heltec "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB" "--build-property compiler.cpp.extra_flags=-DMD_HELTEC" enabled
-          nodep esp32  "esp32:esp32:esp32:PartitionScheme=huge_app" "" enabled      # WROVER: 4/8 MB, WROOM: ohne
+          # Klassischer ESP32 ohne PSRAM: mit PSRAM läuft der IRAM über (Core 3.x, um gut 500 Byte) – das geht nie, daher gar nicht erst versuchen
+          node esp32  "esp32:esp32:esp32:PartitionScheme=huge_app"
           nodep s3     "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" "" opi   # N8R8/N16R8 (Octal)
           nodep s2     "esp32:esp32:esp32s2:CDCOnBoot=cdc,PartitionScheme=huge_app" "" enabled   # z. B. S2 mini (2 MB)
           node c3     "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app"
@@ -108,7 +110,8 @@ jobs:
       - name: machsdir Sensor – ESP32-P4 (vorbereitet)
         run: |
           bash tools/dev/ci-try.sh "ESP32-P4 (vorbereitet)" <<'EOS'
-          arduino-cli compile --fqbn esp32:esp32:esp32p4 --export-binaries --output-dir out/node-p4 tools/firmware/machsdir-node
+          # Programm passt nicht in die Standard-Aufteilung („text section exceeds available space“) – große App-Partition wie bei den anderen
+          arduino-cli compile --fqbn "esp32:esp32:esp32p4:PartitionScheme=huge_app" --export-binaries --output-dir out/node-p4 tools/firmware/machsdir-node
           EOS
 
       - name: boot_app0.bin sichern (der ESP32-Core wird später ersetzt und gelöscht)
