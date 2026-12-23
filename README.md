@@ -5,7 +5,7 @@ ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.33**
+**Aktuelle Version:** machsdir-node **1.18.34**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung](#neu-in-11834--nur-lorawan-wlan-wirklich-nur-zur-einrichtung)
 - [Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht](#neu-in-11833--nesso-led-im-tiefschlaf-aus-wenn-es-sicher-geht)
 - [Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN](#neu-in-11832--akku-hält-länger-ausgänge-über-lorawan)
 - [Neu in 1.18.31 – Neustart aus der Ferne auch über die LoRa-Funkstrecke](#neu-in-11831--neustart-aus-der-ferne-auch-über-die-lora-funkstrecke)
@@ -83,7 +84,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.33 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.34 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -113,6 +114,12 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung
+
+- **WLAN aus im Betrieb „Nur LoRaWAN“ (Heltec, Nesso N1):** Bisher blieb das Gerät mit eingetragenem Heim-WLAN dauerhaft verbunden. Es holte die Uhrzeit per NTP, fragte ohne NTP-Antwort alle 5 Min. bei api.machsdir.io nach der Uhrzeit und, ohne Geräteschlüssel, alle paar Sekunden nach der Kopplung. Das kostete Akku und widersprach „WLAN nur zur Einrichtung“.
+- Jetzt ist das WLAN nur noch an: in den ersten 10 Min. nach dem Start, 10 Min. nach einem Tastendruck, solange die Weboberfläche benutzt wird oder jemand im Einrichtungs-WLAN hängt. Danach schaltet das Gerät das WLAN ganz ab (Meldung „Nur LoRaWAN: WLAN aus“ auf der seriellen Konsole).
+- Ausnahme: Mit eigenem WLAN (Insel-Hotspot oder Repeater) bleibt es an.
 
 ## Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht
 

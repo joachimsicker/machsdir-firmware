@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.33";
+static const char* FW = "machsdir-node/1.18.34";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1744,7 +1744,33 @@ static bool ethLoop() {
 #endif
 
 static bool apQuiet();
+static bool lwWifiOff();
 static void wifiLoop() {
+#if HELTEC
+  // 1.18.34: „Nur LoRaWAN“ – WLAN nur zur Einrichtung. Vorher blieb das Gerät dauerhaft im Heim-WLAN, holte die
+  // Uhrzeit (NTP) und fragte ohne Geräteschlüssel ständig bei machsdir.io nach der Kopplung.
+  static bool lwOff = false;
+  if (lwWifiOff()) {
+    if (!lwOff) {
+      lwOff = true;
+      mdcfg::out.println("Nur LoRaWAN: WLAN aus (Taste druecken oeffnet es 10 Min. zur Einrichtung)");
+      if (mdnsOn) MDNS.end();
+      mdnsOn = false;
+      if (apOn) stopAp();
+      WiFi.disconnect(true);
+      WiFi.mode(WIFI_OFF);
+      staOkAt = 0;
+      staLostAt = 0;
+      viaNode = "";
+    }
+    return;
+  }
+  if (lwOff) {
+    lwOff = false;
+    mdcfg::out.println("Nur LoRaWAN: WLAN zur Einrichtung an");
+    wifiTryAt = 0;
+  }
+#endif
 #if MD_ETH
   // Kabel steckt und kein WLAN eingetragen: nichts weiter zu tun
   if (ethLoop() && !anySaved() && !cWopen) return;
@@ -1818,6 +1844,18 @@ static bool apQuiet() {
   bool battery = cPwr >= 2 || radio || (batMv && batMa < -5);
   bool configured = cKey.length() > 0 || radio;
   return battery && configured && millis() > 600000UL && millis() - webWakeAt > 600000UL;
+}
+// 1.18.34: „Nur LoRaWAN“ braucht kein WLAN – nur in den ersten 10 Min. nach dem Start, 10 Min. nach einem Tastendruck,
+// solange die Weboberfläche benutzt wird oder jemand im Einrichtungs-WLAN hängt. Eigenes WLAN (Hotspot) bleibt an.
+static bool lwWifiOff() {
+#if HELTEC
+  if (lw::cMode != lw::ONLY || cHs != 0) return false;
+  if (millis() < 600000UL || millis() - webWakeAt < 600000UL || (webAt && millis() - webAt < 120000UL)) return false;
+  if (apOn && WiFi.softAPgetStationNum() > 0) return false;
+  return true;
+#else
+  return false;
+#endif
 }
 static bool webOn = true;
 static void webTick() {
