@@ -100,6 +100,9 @@ jobs:
           # Arduino-Boards mit ESP32: gleiche Firmware, eigene Pins (common/boards.h)
           node nano-esp32 "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_NANO_ESP32"
           node nesso      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_NESSO"
+          # Akku-Boards mit ESP32-C6 (1.18.38): eigene Standard-Pins, XIAO mit Antennenschalter, FireBeetle mit Akkumessung
+          node xiao-c6    "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
+          node fb-c6      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_FB_C6"
           # Olimex ESP32-POE-ISO: ESP32 mit Ethernet (LAN8720)
           node poe        "esp32:esp32:esp32:PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_POE"
           # WT32-ETH01: ESP32 mit Ethernet (LAN8720, Takt vom Oszillator an GPIO 0)
@@ -171,7 +174,7 @@ jobs:
           # Einzelteile für „Im Browser installieren“: Bootloader, Partitionstabelle, boot_app0 und Programm.
           # Der Bereich mit den Einstellungen (NVS, 0x9000) bleibt so bei einem Update erhalten – das Gesamtabbild
           # (.merged.bin) würde ihn überschreiben. Es liegt nur noch zum Herunterladen bei (esptool, eigene Werkzeuge).
-          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso poe wt32; do
+          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso xiao-c6 fb-c6 poe wt32; do
             d=out/node-$f
             [ -f $d/machsdir-node.ino.merged.bin ] && cp $d/machsdir-node.ino.merged.bin fw/machsdir-node-$f.bin
             [ -f $d/machsdir-node.ino.bin ] && cp $d/machsdir-node.ino.bin fw/machsdir-node-$f.app.bin
