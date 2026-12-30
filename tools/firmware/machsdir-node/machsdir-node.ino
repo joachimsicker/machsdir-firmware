@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.34";
+static const char* FW = "machsdir-node/1.18.35";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1684,6 +1684,14 @@ static int wifiScan() {
 #endif
 }
 
+// 1.18.35: Schnell wieder ins WLAN nach dem Aufwachen (Akkubetrieb): Kanal und Zugangspunkt der letzten Verbindung
+// im RTC-Speicher merken und damit direkt verbinden – ohne die Suche über alle Kanäle (spart pro Runde 1–3 s Funk).
+// Klappt das nicht (Router umgezogen, anderer Kanal), geht der nächste Versuch wieder den normalen Weg.
+#if defined(ARDUINO_ARCH_ESP32)
+RTC_DATA_ATTR static uint8_t rtcBssid[6];
+RTC_DATA_ATTR static int8_t rtcCh = 0, rtcNet = -1;
+static bool fastTried = false;
+#endif
 static void connectSta() {
   bool have[route::SAVED] = {cSsid.length() > 0, cSsid2.length() > 0, cSsid3.length() > 0};
   int nxt = route::next(have, cWopen, netIdx);
@@ -1719,6 +1727,14 @@ static void connectSta() {
   netSsid = nxt == 0 ? cSsid : nxt == 1 ? cSsid2 : cSsid3;
   const String& pw = nxt == 0 ? cPass : nxt == 1 ? cPass2 : cPass3;
   bandApply();
+#if defined(ARDUINO_ARCH_ESP32)
+  if (!fastTried && pwrTimerWake() && rtcCh > 0 && rtcNet == nxt) {
+    fastTried = true;
+    WiFi.begin(netSsid.c_str(), pw.c_str(), rtcCh, rtcBssid);
+    return;
+  }
+  if (fastTried) rtcCh = 0;  // schneller Weg hat nicht geklappt: beim nächsten Aufwachen normal suchen
+#endif
   WiFi.begin(netSsid.c_str(), pw.c_str());
 }
 
@@ -1780,6 +1796,13 @@ static void wifiLoop() {
   if (ok) {
     if (!staOkAt) {
       staOkAt = millis();
+#if defined(ARDUINO_ARCH_ESP32)
+      if (!netOpen && WiFi.channel() > 0) {  // für das schnelle Wiederverbinden nach dem Tiefschlaf
+        rtcCh = (int8_t)WiFi.channel();
+        memcpy(rtcBssid, WiFi.BSSID(), 6);
+        rtcNet = (int8_t)netIdx;
+      }
+#endif
       mdcfg::out.printf("WLAN verbunden (%s%s): http://%s (oder http://%s.local)\n", netSsid.c_str(), netOpen ? ", offen" : "", WiFi.localIP().toString().c_str(), host.c_str());
       // Uhrzeit für nachgesendete Messungen
 #if defined(ARDUINO_ARCH_RP2040)
@@ -2490,7 +2513,31 @@ static void lwSetup() {
   lw::begin(lora::radio, lora::cRegion, md_chip_id(), maxDbm);
 }
 // Tiefschlaf-Betrieb: geweckt vom Zeitgeber → messen, senden, schlafen (kommt nicht zurück)
+// 1.18.35: „Nur LoRaWAN“ mit Strom „automatisch“ (Standard): auf Akku von selbst Tiefschlaf zwischen den Messungen.
+// Bisher schlief das Gerät nur, wenn „Tiefschlaf“ bzw. „Akkubetrieb“ eigens gewählt war – sonst lief es dauernd wach
+// (Nesso: nach 18–24 Stunden leer). Akku erkennt die Ladestandsanzeige (Strom fließt aus dem Akku); am Ladekabel
+// bleibt es wach wie bisher. Ausgänge (Relais, Dimmer) halten es ebenfalls wach.
+RTC_DATA_ATTR static bool lwAutoSlept = false;
+static bool lwAutoSleep() {
+#if defined(MD_BAT_GAUGE)
+  return cPwr == 0 && batMv && batMa < -5;
+#else
+  return false;
+#endif
+}
 static void lwSleepCycle() {
+#if defined(MD_BAT_GAUGE)
+  // automatisch eingeschlafen, inzwischen hängt das Ladekabel dran: normal starten (Weboberfläche, Einrichtung)
+  if (!lw::cSleep && cPwr != 2) {
+    batMv = board::batteryMv();
+    batMa = batMv ? board::batteryMa() : 0;
+    if (!lwAutoSleep()) {
+      lwAutoSlept = false;
+      mdcfg::out.println("LoRaWAN: Ladekabel erkannt - kein Tiefschlaf");
+      return;
+    }
+  }
+#endif
 #if NESSO
   oled.power(false);  // kurze Mess-Runde ohne Display (sonst leuchtet es leer, bis der Nesso wieder schläft)
 #endif
@@ -2521,6 +2568,8 @@ static void lwSleepCycle() {
   board::keepGrove = sens::m.mhz;  // MH-Z19 braucht die 5 V zum Vorheizen
 #endif
   oled.power(false);
+  sens::sleepAll();  // 1.18.35: Sensoren in den Ruhemodus
+  lwAutoSlept = !lw::cSleep && cPwr != 2;
   lw::sleep(iv);
 }
 static void hLorawan() {
@@ -2964,7 +3013,7 @@ void setup() {
 #endif
 #if HELTEC
   // LoRaWAN mit Tiefschlaf, vom Zeitgeber geweckt: messen, senden, wieder schlafen – ohne WLAN und Weboberfläche
-  if (lw::cMode == lw::ONLY && (lw::cSleep || cPwr == 2) && lw::wokeByTimer()) lwSleepCycle();
+  if (lw::cMode == lw::ONLY && (lw::cSleep || cPwr == 2 || (cPwr == 0 && lwAutoSlept)) && lw::wokeByTimer()) lwSleepCycle();
 #endif
 #if MD_WIFI
   actSetup();
@@ -3257,7 +3306,7 @@ static void bleSleepCycle(bool woke) {
   uint32_t iv = (uint32_t)cInterval, awake = (millis() - t0) / 1000;
   if (!woke) awake = 0;
   uint32_t sec = iv > awake + 5 ? iv - awake : 5;
-  sens::heavySleep();
+  sens::sleepAll();  // 1.18.35: alle Sensoren in den Ruhemodus
   mdcfg::out.printf("Bluetooth-Akkubetrieb: Tiefschlaf fuer %u s\n", (unsigned)sec);
   mdcfg::out.flush();
 #if HELTEC
@@ -3305,7 +3354,7 @@ static void deepTick() {
   uint32_t iv = (uint32_t)cInterval, awake = millis() / 1000;
   uint32_t sec = iv > awake + 5 ? iv - awake : 5;
   if (!sent || lastCode != 200) sec = iv < 300 ? 300 : iv;  // Fehler: frühestens in 5 Min. wieder versuchen
-  sens::heavySleep();  // Lüfter aus, CO₂-Messung anhalten
+  sens::sleepAll();  // 1.18.35: alle Sensoren in den Ruhemodus (vorher nur Lüfter aus, CO₂-Messung anhalten)
   mdcfg::out.printf("Akkubetrieb: Tiefschlaf fuer %u s\n", (unsigned)sec);
   mdcfg::out.flush();
 #if HELTEC
@@ -3406,7 +3455,7 @@ static void loopBody() {
     }
     // Tiefschlaf: nach dem Einrichtungsfenster (5 Min., 2 Min. ohne Zugriff auf die Weboberfläche) und erster Nachricht
     // 1.18.32: nicht mit Ausgängen – im Tiefschlaf fielen Relais/Dimmer ab, und Schaltbefehle kämen nie an
-    if ((lw::cSleep || cPwr == 2) && act::n == 0 && lw::joined && lw::dataCount && millis() > 300000UL && millis() - webAt > 120000UL && millis() - lw::lastUp > 3000) {
+    if ((lw::cSleep || cPwr == 2 || lwAutoSleep()) && act::n == 0 && lw::joined && lw::dataCount && millis() > 300000UL && millis() - webAt > 120000UL && millis() - lw::lastUp > 3000) {
       mdcfg::out.println("LoRaWAN: Tiefschlaf");
       uint32_t iv = (uint32_t)cInterval < lw::minIntervalS() ? lw::minIntervalS() : (uint32_t)cInterval;
       // Bis zur nächsten fälligen Messung schlafen – gerechnet ab dem letzten Paket, nicht ab jetzt (1.18.20).
@@ -3416,6 +3465,8 @@ static void loopBody() {
       board::keepGrove = sens::m.mhz;  // MH-Z19 braucht die 5 V zum Vorheizen
 #endif
       oled.power(false);  // 1.18.32: Display schlafen legen (Nesso: sonst lief der Treiber die ganze Nacht)
+      sens::sleepAll();   // 1.18.35: Sensoren in den Ruhemodus (vorher liefen sie im LoRaWAN-Tiefschlaf weiter)
+      lwAutoSlept = !lw::cSleep && cPwr != 2;
       lw::sleep(iv > since + 30 ? iv - since : 30);
     }
   } else if (lw::cMode == lw::FALLBACK && lw::wantData && lwFallbackNow()) {

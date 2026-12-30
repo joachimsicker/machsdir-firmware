@@ -5,7 +5,7 @@ ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.34**
+**Aktuelle Version:** machsdir-node **1.18.35**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,6 +17,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.35 – Tiefschlaf: Sensoren schlafen mit, Nesso schläft auf Akku von selbst](#neu-in-11835--tiefschlaf-sensoren-schlafen-mit-nesso-schläft-auf-akku-von-selbst)
 - [Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung](#neu-in-11834--nur-lorawan-wlan-wirklich-nur-zur-einrichtung)
 - [Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht](#neu-in-11833--nesso-led-im-tiefschlaf-aus-wenn-es-sicher-geht)
 - [Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN](#neu-in-11832--akku-hält-länger-ausgänge-über-lorawan)
@@ -84,7 +85,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.34 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.35 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -114,6 +115,20 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.35 – Tiefschlaf: Sensoren schlafen mit, Nesso schläft auf Akku von selbst
+
+- **Sensoren im Tiefschlaf aus:** Vor jedem Tiefschlaf (Akkubetrieb WLAN, nur Bluetooth, LoRaWAN) gehen jetzt alle Sensoren in ihren Ruhemodus. Sie hängen an 3,3 V und liefen bisher weiter, während der ESP32 schlief:
+  - VL53L0X/VL53L1X maßen alle 100 ms (rund 10 mA),
+  - MPU6050 rund 3,5 mA,
+  - MAX31865 hielt die Vorspannung am Fühler (PT100 rund 4 mA),
+  - HX711 rund 1,5 mA (Takt wird im Schlaf HIGH gehalten),
+  - INA219 rund 1 mA, INA226, BH1750, TSL2561/2591, APDS, VEML7700 und BME280 je bis 0,3 mA,
+  - SGP40-Heizung aus, Heltec V4: GNSS-Modul stromlos.
+  
+  Beim Aufwachen stellt die Firmware jeden Sensor wie bisher neu ein.
+- **„Nur LoRaWAN“ schläft auf Akku von selbst:** Mit Strom „automatisch“ (Standard) schläft ein Gerät mit Ladestandsanzeige (Nesso N1) zwischen den Messungen, sobald es aus dem Akku läuft. Bisher blieb es wach, wenn nicht eigens „Tiefschlaf“ oder „Akkubetrieb“ gewählt war – der Nesso war so nach 18–24 Stunden leer. Am Ladekabel bleibt es wach; wird das Kabel im Schlaf angesteckt, startet es beim nächsten Aufwachen normal. Mit Ausgängen (Relais, Dimmer) schläft es weiterhin nicht.
+- **Schneller zurück ins WLAN (Akkubetrieb):** Kanal und Zugangspunkt der letzten Verbindung bleiben im RTC-Speicher. Nach dem Aufwachen verbindet sich das Gerät direkt, ohne alle Kanäle abzusuchen – das spart pro Runde 1–3 s Funk. Klappt es nicht, sucht der nächste Versuch wie bisher.
 
 ## Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung
 

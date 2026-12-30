@@ -745,6 +745,7 @@ static void inaBegin() {
     inaAddr = a;
     ina226 = reg16(a, 0xFE, id) && id == 0x5449;
     if (ina226) wreg16(a, 0x00, 0x4527);  // 16-fach mitteln
+    else wreg16(a, 0x00, 0x399F);  // INA219: Grundeinstellung (vor dem Tiefschlaf abgeschaltet)
     return;
   }
 }
@@ -1270,6 +1271,7 @@ static void gpsBegin() {
   if (gnssBuiltin) {
     rx = 39;  // GNSS_TX des Moduls → ESP32
     tx = 38;
+    gpio_hold_dis((gpio_num_t)34);  // im Tiefschlaf stromlos gehalten (sleepAll)
     pinMode(34, OUTPUT);
     digitalWrite(34, LOW);   // VGNSS_Ctrl: Strom an
     pinMode(42, OUTPUT);
@@ -1354,6 +1356,9 @@ static void begin() {
     pTickAt = millis();
   }
   if (m.hx) {
+#if defined(ARDUINO_ARCH_ESP32)
+    gpio_hold_dis((gpio_num_t)m.hxSck);  // im Tiefschlaf festgehalten (sleepAll)
+#endif
     pinMode(m.hxDt, INPUT);
     pinMode(m.hxSck, OUTPUT);
     digitalWrite(m.hxSck, LOW);
@@ -1396,6 +1401,42 @@ static uint32_t heavyWaitMs() {  // längste Wartezeit dieser Runde (für die Sc
 static void heavySleep() {
   if (m.sds || m.pms) pmPower(false);
   if (m.scd && scdOk) cmd16(0x62, 0x3F86);
+}
+
+// 1.18.35: vor dem Tiefschlaf ALLE Sensoren in ihren Ruhemodus. Sie hängen an 3,3 V und laufen sonst im Schlaf des
+// ESP32 weiter: VL53 misste alle 100 ms (~10 mA), MPU6050 ~3,5 mA, MAX31865 hielt die Vorspannung am Fühler
+// (PT100 ~4 mA), HX711 ~1,5 mA, INA219 ~1 mA, Helligkeitssensoren je 0,1–0,3 mA. Beim Aufwachen stellt begin() alles
+// wieder ein (jede Begin-Funktion schreibt ihren Betriebsmodus neu).
+static void sleepAll() {
+  heavySleep();
+  if (vl1) vl1->stopContinuous();
+  if (vl0) vl0->stopContinuous();
+  if (mpuAddr) i2cWrite(mpuAddr, 0x6B, 0x40);  // SLEEP-Bit
+  if (inaAddr) wreg16(inaAddr, 0x00, ina226 ? 0x4520 : 0x0000);  // Betriebsart 000 = Abschalten
+  if (bhAddr) {
+    if (luxChip == 0) { bus->beginTransmission(bhAddr); bus->write(0x00); bus->endTransmission(); }  // BH1750: Power Down
+    else if (luxChip == 4) i2cWrite16(0x10, 0x00, 0x0001);  // VEML7700: ALS_SD
+    else i2cWrite(bhAddr, 0x80, 0x00);  // TSL2561 / APDS: aus
+  }
+  if (tslOk) i2cWrite(0x29, 0xA0, 0x00);  // TSL2591: aus
+  if (bmeAddr) i2cWrite(bmeAddr, 0xF4, 0x24);  // BME280: Schlafmodus (Messbits bleiben)
+  if (sgpAddr == 0x59) cmd16(0x59, 0x3615);  // SGP40: Heizung aus
+  if (m.rtd) rtdWrite(0x00, (uint8_t)(rtdCfg() & ~0xC0));  // MAX31865: Vorspannung und Dauerwandlung aus
+  if (m.hx) {  // HX711: Takt länger als 60 µs HIGH = Abschalten; im Tiefschlaf so halten
+    digitalWrite(m.hxSck, HIGH);
+#if defined(ARDUINO_ARCH_ESP32)
+    gpio_hold_en((gpio_num_t)m.hxSck);
+#endif
+  }
+#if defined(MD_HELTEC)
+  if (m.gps && gnssBuiltin) {  // Heltec V4: GNSS-Modul stromlos
+    digitalWrite(34, HIGH);
+    gpio_hold_en((gpio_num_t)34);
+  }
+#endif
+#if defined(ARDUINO_ARCH_ESP32) && defined(SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP) && !SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP
+  if (m.hx || m.gps) gpio_deep_sleep_hold_en();  // ESP32 (klassisch): Halten gilt im Tiefschlaf erst damit
+#endif
 }
 
 // Laufende Arbeit zwischen den Messungen (wird aus changed() bei jedem Schleifendurchlauf aufgerufen)
