@@ -5,7 +5,7 @@ ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.37**
+**Aktuelle Version:** machsdir-node **1.18.38**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,11 +17,11 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.38 – Akku-Boards: Seeed XIAO ESP32-C6 und DFRobot FireBeetle 2 ESP32-C6](#neu-in-11838--akku-boards-seeed-xiao-esp32-c6-und-dfrobot-firebeetle-2-esp32-c6)
 - [Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell](#neu-in-11837--nur-lorawan-strom-modus-und-intervall-auch-in-machsdirio-aktuell)
 - [Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku](#neu-in-11836--funkstrecke-sender-schlafen-auf-akku)
 - [Neu in 1.18.35 – Tiefschlaf: Sensoren schlafen mit, Nesso schläft auf Akku von selbst](#neu-in-11835--tiefschlaf-sensoren-schlafen-mit-nesso-schläft-auf-akku-von-selbst)
 - [Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung](#neu-in-11834--nur-lorawan-wlan-wirklich-nur-zur-einrichtung)
-- [Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht](#neu-in-11833--nesso-led-im-tiefschlaf-aus-wenn-es-sicher-geht)
 - [Ältere Versionen](#ältere-versionen)
 - [Ausgänge (Aktoren)](#ausgänge-aktoren)
 - [Ohne Cloud steuern](#ohne-cloud-steuern)
@@ -37,7 +37,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.37 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.38 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Seeed XIAO ESP32-C6, DFRobot FireBeetle 2 ESP32-C6, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -67,6 +67,20 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.38 – Akku-Boards: Seeed XIAO ESP32-C6 und DFRobot FireBeetle 2 ESP32-C6
+
+Zwei verbreitete Boards, die für Akkubetrieb gebaut sind (Tiefschlaf laut Hersteller 15 µA bzw. 16–36 µA statt einiger mA bei einfachen DevKits). Beide sind **vorbereitet, aber noch nicht auf echter Hardware erprobt**.
+
+- **Seeed XIAO ESP32-C6** (`machsdir-node-xiao-c6`, gebaut mit `-DMD_XIAO_C6`):
+  - Standard-Pins: I²C D4/D5 (GPIO 22/23), 1-Wire D3 (GPIO 21), PIR D0 (GPIO 0), Kontakt D1 (GPIO 1), Bodenfeuchte und Fotowiderstand D2 (GPIO 2, geteilt – nur D0–D2 können messen), Ultraschall/UART D6/D7 (GPIO 16/17).
+  - Beim Start schaltet die Firmware den Antennenschalter ein (GPIO 3 LOW) und wählt die eingebaute Antenne (GPIO 14 LOW).
+  - Akkuspannung nur mit eigenem Spannungsteiler (noch nicht ausgelesen).
+- **DFRobot FireBeetle 2 ESP32-C6** (`machsdir-node-fb-c6`, gebaut mit `-DMD_FB_C6`):
+  - Standard-Pins: I²C GPIO 19/20 (wie die GDI-Buchse), 1-Wire 18, PIR 1, Kontakt 7, Bodenfeuchte 2, Fotowiderstand 3, Ultraschall/UART 23/21.
+  - Akkuspannung über den Spannungsteiler 1:2 an GPIO 0 – erscheint wie beim Heltec auf der Geräteseite.
+- PIR-Melder und Türkontakt liegen bei beiden auf Pins, die das Gerät aus dem Tiefschlaf wecken (LP-GPIO 0–7).
+- Belegung abgelesen aus den Pinout-Bildern im Seeed-Wiki und im DFRobot-Wiki (30.12.2026).
 
 ## Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell
 
@@ -105,19 +119,19 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - Jetzt ist das WLAN nur noch an: in den ersten 10 Min. nach dem Start, 10 Min. nach einem Tastendruck, solange die Weboberfläche benutzt wird oder jemand im Einrichtungs-WLAN hängt. Danach schaltet das Gerät das WLAN ganz ab (Meldung „Nur LoRaWAN: WLAN aus“ auf der seriellen Konsole).
 - Ausnahme: Mit eigenem WLAN (Insel-Hotspot oder Repeater) bleibt es an.
 
-## Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht
+## Ältere Versionen
+
+<!-- aeltere-versionen:start -->
+<details>
+<summary>Frühere Versionen aufklappen (52)</summary>
+
+### Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht
 
 - **Grüne LED im Tiefschlaf (Arduino Nesso N1):** Die LED (Ausgang E1 P7, leuchtet bei LOW) braucht im Tiefschlaf dauerhaft ein paar mA. 1.18.27 hatte sie schon einmal abgeschaltet – danach wachte der Nesso nicht mehr auf. 1.18.28 schaltete aber zusätzlich den Wachhund des Ladegeräts (AW32001) ab, der wahrscheinlicher schuld war. Statt zu raten, prüft das Gerät jetzt selbst:
   - Es schläft mit LED aus und merkt sich das vorher im Flash.
   - Wacht es danach vom Zeitgeber auf, hat es geklappt. Nach fünf erfolgreichen Schlafphasen steht das fest, danach wird nichts mehr geschrieben.
   - Startet es stattdessen „frisch“ (Strom war weg), schläft es künftig mit LED an. Einmal die Taste drücken genügt, dann merkt es sich das.
 - **Neue Einstellung `nled`** (machsdir.io → Gerät → Einstellungen, nur Nesso): 0 automatisch (Standard, wie oben), 1 immer an, 2 immer aus. Wer wieder auf „automatisch“ stellt, startet die Prüfung neu. Den Stand meldet das Gerät als `nledst` (0 wird geprüft, 1 aus klappt, 2 an nötig).
-
-## Ältere Versionen
-
-<!-- aeltere-versionen:start -->
-<details>
-<summary>Frühere Versionen aufklappen (51)</summary>
 
 ### Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN
 

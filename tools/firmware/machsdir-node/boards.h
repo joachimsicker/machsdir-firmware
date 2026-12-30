@@ -105,6 +105,39 @@ static const int MD_ADC[] = {2, 4, 5, 6};
 static const int MD_RES[] = {3, 8, 9, 10, 11, 12, 13, 15, 16, 17, 19, 20, 21, 22, 23};
 static const int MD_BTN = -1;  // Tasten hängen am I/O-Expander
 
+// ---------- Seeed XIAO ESP32-C6 (1.18.38) – gebaut wie C6 mit -DMD_XIAO_C6 ----------
+// Quelle: wiki.seeedstudio.com/xiao_esp32c6_getting_started (Pinout-Bild, Pin-Map). 7 + 7 Stifte, USB oben.
+// Links D0–D6 = GPIO 0, 1, 2, 21, 22 (SDA), 23 (SCL), 16 (TX); rechts 5V, GND, 3V3, D10–D7 = GPIO 18, 20, 19, 17 (RX).
+// Funkschalter: GPIO 3 LOW = Schalter an, GPIO 14 LOW = eingebaute Antenne (HIGH = externe). LED GPIO 15, BOOT GPIO 9.
+// Nur GPIO 0–2 können messen (ADC) – Fotowiderstand und Bodenfeuchte teilen sich GPIO 2. PIR und Kontakt auf GPIO 0/1 wecken aus dem Tiefschlaf.
+#elif defined(MD_XIAO_C6)
+#define MD_FW_ID "xiao-c6"
+#define MD_BOARD "xiao-esp32-c6"
+#define MD_TITLE "Seeed XIAO ESP32-C6"
+#define MD_WIFI 1
+static const int MD_DEF[9] = {22, 23, 21, 0, 1, 2, 2, 16, 17};  // board:xiaoc6
+static const int MD_DIG[] = {0, 1, 2, 16, 17, 18, 19, 20, 21, 22, 23};
+static const int MD_ADC[] = {0, 1, 2};
+static const int MD_RES[] = {3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15};
+static const int MD_BTN = 9;
+
+// ---------- DFRobot FireBeetle 2 ESP32-C6 (1.18.38) – gebaut wie C6 mit -DMD_FB_C6 ----------
+// Quelle: wiki.dfrobot.com/SKU_DFR1075_FireBeetle_2_Board_ESP32_C6 (Pinout-Bild). Links 18, rechts 14 Stifte, USB oben.
+// I²C wie die GDI-Buchse auf GPIO 19/20. Akku über Spannungsteiler 1:2 an GPIO 0. LED GPIO 15, BOOT GPIO 9.
+// PIR und Kontakt auf GPIO 1/7 wecken aus dem Tiefschlaf (LP-GPIO 0–7).
+#elif defined(MD_FB_C6)
+#define MD_FW_ID "fb-c6"
+#define MD_BOARD "firebeetle2-esp32-c6"
+#define MD_TITLE "FireBeetle 2 ESP32-C6"
+#define MD_WIFI 1
+#define MD_BAT_ADC 0   // Akkuspannung über Teiler 1:2 (DFRobot-Wiki: analogReadMilliVolts(0) * 2)
+#define MD_BAT_MUL 2
+static const int MD_DEF[9] = {19, 20, 18, 1, 7, 2, 3, 23, 21};  // board:fbc6
+static const int MD_DIG[] = {1, 2, 3, 6, 7, 14, 16, 17, 18, 19, 20, 21, 22, 23};
+static const int MD_ADC[] = {1, 2, 3, 6};
+static const int MD_RES[] = {0, 4, 5, 8, 9, 12, 13, 15};
+static const int MD_BTN = 9;
+
 // ---------- ESP32-C5 (DevKitC-1: 2,4 + 5 GHz WLAN, Wi-Fi 6) – braucht Arduino-Core ab 3.3 ----------
 #elif defined(CONFIG_IDF_TARGET_ESP32C5)
 #define MD_FW_ID "c5"
@@ -346,6 +379,14 @@ static void md_board_init() {
   md_x_wr(0x05, md_x_rd(0x05) | 0x04);         // Ausgang P2 = an
   md_x_wr(0x03, md_x_rd(0x03) | 0x04);         // P2 als Ausgang
   md_x_wr(0x07, md_x_rd(0x07) & (uint8_t)~0x04);  // P2 nicht hochohmig
+}
+#elif defined(MD_XIAO_C6)
+// XIAO ESP32-C6: Funkschalter einschalten und die eingebaute Antenne wählen (sonst kein bzw. schwaches WLAN)
+static void md_board_init() {
+  pinMode(3, OUTPUT);
+  digitalWrite(3, LOW);   // Funkschalter an
+  pinMode(14, OUTPUT);
+  digitalWrite(14, LOW);  // eingebaute Keramikantenne (HIGH = externe Antenne am U.FL-Anschluss)
 }
 #else
 static inline void md_board_init() {}

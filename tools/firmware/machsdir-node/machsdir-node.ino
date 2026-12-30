@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.37";
+static const char* FW = "machsdir-node/1.18.38";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -380,6 +380,11 @@ static void readLive() {
   batPct = batMv ? board::batteryPct() : -1;
   batMa = batMv ? board::batteryMa() : 0;
 #endif
+#elif defined(MD_BAT_ADC)
+  {  // 1.18.38: Akku über Spannungsteiler (FireBeetle 2 ESP32-C6); unplausible Werte = kein Akku
+    int mv = analogReadMilliVolts(MD_BAT_ADC) * MD_BAT_MUL;
+    batMv = mv > 2500 && mv < 4500 ? mv : 0;
+  }
 #endif
   ble::values(liveJson, batPct);  // BTHome: aktuelle Werte senden (mit Akkustand, wenn bekannt)
   lastRead = millis();
