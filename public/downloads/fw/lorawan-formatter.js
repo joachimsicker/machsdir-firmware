@@ -97,6 +97,8 @@ function mdpStatus(b) {
   // ab Firmware 1.18.21: Grund des letzten Neustarts
   var R = ["unknown", "poweron", "ext", "sw", "panic", "int_wdt", "task_wdt", "wdt", "deepsleep", "brownout", "sdio", "usb", "jtag", "efuse", "pwr_glitch", "cpu_lockup"];
   if (b.length > i + 4) st.reset = R[b[i + 4]] || "other";
+  // ab Firmware 1.18.37: Strom-Modus (0 automatisch, 1 voll, 2 Akkubetrieb, 3 nur Bluetooth)
+  if (b.length > i + 5 && b[i + 5] <= 3) st.power = ["auto", "full", "battery", "ble"][b[i + 5]];
   return st;
 }
 

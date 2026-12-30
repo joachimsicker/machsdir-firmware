@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.36";
+static const char* FW = "machsdir-node/1.18.37";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -2473,6 +2473,7 @@ static void lwSetup() {
   lw::myFw = []() { return FW; };
   lw::myBoard = []() { return boardName.c_str(); };
   lw::myInterval = []() { return cInterval; };
+  lw::myPwr = []() { return cPwr; };  // 1.18.37: Strom-Modus im Status (machsdir.io zeigt ihn sonst ohne WLAN veraltet)
   lw::onInterval = [](int sec) {  // Downlink: neues Intervall
     cInterval = sec;
     storeInt("interval", sec);
@@ -2553,7 +2554,7 @@ static void lwSleepCycle() {
     readLive();
     if (lw::join()) {
       // Status nach dem Anmelden und etwa einmal am Tag – die Messwerte gehen trotzdem in jeder Runde raus (1.18.19)
-      if (lw::wantStatus || lw::rtcBoots % 96 == 1) {
+      if (lw::wantStatus || lw::cfgChanged() || lw::rtcBoots % 96 == 1) {  // 1.18.37: auch nach geänderten Einstellungen
         lw::sendStatus();
         delay(3000);
       }

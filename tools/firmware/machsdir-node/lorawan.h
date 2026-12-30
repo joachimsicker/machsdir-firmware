@@ -61,6 +61,11 @@ static void (*onRestart)() = nullptr;
 static const char* (*myFw)() = nullptr;
 static const char* (*myBoard)() = nullptr;
 static int (*myInterval)() = nullptr;
+static int (*myPwr)() = nullptr;  // Strom-Modus (1.18.37) – geht im Status mit, damit machsdir.io ihn auch ohne WLAN kennt
+// Zuletzt im Status gemeldet (über den Tiefschlaf): ändert sich Intervall oder Strom-Modus, geht gleich ein neuer Status raus
+RTC_DATA_ATTR static int32_t rtcSentIv = -1;
+RTC_DATA_ATTR static int8_t rtcSentPwr = -1;
+static bool cfgChanged() { return (myInterval && myInterval() != rtcSentIv) || (myPwr && myPwr() != rtcSentPwr); }
 
 // Sitzung über den Tiefschlaf retten
 RTC_DATA_ATTR static uint8_t rtcSession[RADIOLIB_LORAWAN_SESSION_BUF_SIZE];
@@ -369,9 +374,12 @@ static int sendData() {
 }
 static int sendStatus() {
   static mdp::Buf b;
-  size_t n = mdp::status(b, myFw ? myFw() : "", myBoard ? myBoard() : "", myInterval ? myInterval() : 0, myBattery ? myBattery() : 0, (int)esp_reset_reason());
+  int iv = myInterval ? myInterval() : 0, pw = myPwr ? myPwr() : -1;
+  size_t n = mdp::status(b, myFw ? myFw() : "", myBoard ? myBoard() : "", iv, myBattery ? myBattery() : 0, (int)esp_reset_reason(), pw);
   int r = send(mdp::PORT_STATUS, b.b, n);
   if (r == 0) {
+    rtcSentIv = iv;
+    rtcSentPwr = (int8_t)pw;
     lastStatus = millis();
     wantStatus = false;
   }
@@ -387,7 +395,7 @@ static void loop(uint32_t intervalS, bool due) {
   }
   uint32_t iv = intervalS < minIntervalS() ? minIntervalS() : intervalS;
   bool timeUp = lastUp == 0 || millis() - lastUp > iv * 1000UL;
-  if (wantStatus || (lastStatus == 0 && upCount == 0) || millis() - lastStatus > 86400000UL) {
+  if (wantStatus || cfgChanged() || (lastStatus == 0 && upCount == 0) || millis() - lastStatus > 86400000UL) {
     if (!lastUp || millis() - lastUp > 30000UL) {
       // Das Statuspaket (Board, Firmware, Intervall, Akku) enthält keine Messwerte – danach gleich die Werte senden,
       // statt ein ganzes Intervall zu warten (1.18.19)

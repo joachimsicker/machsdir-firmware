@@ -5,7 +5,7 @@ ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.36**
+**Aktuelle Version:** machsdir-node **1.18.37**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,11 +17,11 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell](#neu-in-11837--nur-lorawan-strom-modus-und-intervall-auch-in-machsdirio-aktuell)
 - [Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku](#neu-in-11836--funkstrecke-sender-schlafen-auf-akku)
 - [Neu in 1.18.35 – Tiefschlaf: Sensoren schlafen mit, Nesso schläft auf Akku von selbst](#neu-in-11835--tiefschlaf-sensoren-schlafen-mit-nesso-schläft-auf-akku-von-selbst)
 - [Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung](#neu-in-11834--nur-lorawan-wlan-wirklich-nur-zur-einrichtung)
 - [Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht](#neu-in-11833--nesso-led-im-tiefschlaf-aus-wenn-es-sicher-geht)
-- [Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN](#neu-in-11832--akku-hält-länger-ausgänge-über-lorawan)
 - [Ältere Versionen](#ältere-versionen)
 - [Ausgänge (Aktoren)](#ausgänge-aktoren)
 - [Ohne Cloud steuern](#ohne-cloud-steuern)
@@ -37,7 +37,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.36 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.37 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -67,6 +67,12 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell
+
+- Im Betrieb „Nur LoRaWAN“ meldet das Gerät nicht mehr per WLAN, also auch keine Einstellungen. machsdir.io zeigte deshalb dauerhaft den Stand des letzten WLAN-Berichts – etwa „Automatisch, 5 Min.“, obwohl am Gerät „Akkubetrieb, 15 Min.“ eingestellt war, samt falscher Warnung „bleibt dauerhaft wach“.
+- Die Statusmeldung (Port 12) trägt jetzt zusätzlich den Strom-Modus (ein Byte nach dem Neustartgrund; ältere Decoder ignorieren es). Ändern sich Intervall oder Strom-Modus, geht gleich mit dem nächsten Senden ein neuer Status raus – auch im Tiefschlaf (zuletzt gemeldete Werte im RTC-Speicher).
+- Formatter für TTN/ChirpStack: Feld `power` (auto, full, battery, ble).
 
 ## Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku
 
@@ -107,7 +113,13 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
   - Startet es stattdessen „frisch“ (Strom war weg), schläft es künftig mit LED an. Einmal die Taste drücken genügt, dann merkt es sich das.
 - **Neue Einstellung `nled`** (machsdir.io → Gerät → Einstellungen, nur Nesso): 0 automatisch (Standard, wie oben), 1 immer an, 2 immer aus. Wer wieder auf „automatisch“ stellt, startet die Prüfung neu. Den Stand meldet das Gerät als `nledst` (0 wird geprüft, 1 aus klappt, 2 an nötig).
 
-## Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN
+## Ältere Versionen
+
+<!-- aeltere-versionen:start -->
+<details>
+<summary>Frühere Versionen aufklappen (51)</summary>
+
+### Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN
 
 - **Nesso N1: Display schläft wirklich.** „Aus“ schaltete bisher nur das Bild und das Hintergrundlicht ab. Der
   Display-Treiber (ST7789) lief mit Spannungswandler und Taktgeber weiter, auch die ganze Zeit im Tiefschlaf (mehrere mA).
@@ -126,12 +138,6 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - LoRaWAN: Ladestand aus der Ladestandsanzeige (Nesso) statt geschätzt aus der Spannung.
 - Bericht über WLAN: Strom laut Ladestandsanzeige (`bat.ma`, < 0 = Verbrauch aus dem Akku). machsdir.io zeigt damit, was
   das Gerät gerade braucht.
-
-## Ältere Versionen
-
-<!-- aeltere-versionen:start -->
-<details>
-<summary>Frühere Versionen aufklappen (50)</summary>
 
 ### Neu in 1.18.31 – Neustart aus der Ferne auch über die LoRa-Funkstrecke
 

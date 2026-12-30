@@ -4,7 +4,7 @@
 // public/downloads/fw/lorawan-formatter.js (TTN/ChirpStack, wer die Firmware ohne machsdir.io nutzt).
 // Gemeinsame Datei: tools/firmware/common → mit tools/dev/sync-firmware.sh in die Sketches kopieren.
 //
-// Ports:  11 = Messwerte · 12 = Gerätestatus (Firmware, Board, Intervall) · 13 = Befehle an das Gerät (Downlink)
+// Ports:  11 = Messwerte · 12 = Gerätestatus (Firmware, Board, Intervall, Strom-Modus) · 13 = Befehle an das Gerät (Downlink)
 // Port 11: [0x01 Version] dann Sensoren: [Typ][Instanz-CRC8][Anzahl] und je Wert [Feld][Kennbyte][Bytes]
 //   Typ/Feld 0xFF = nicht in der Tabelle: danach [Länge][Name in ASCII]
 //   Kennbyte: obere 4 Bit Art (1 = int8, 2 = int16, 3 = int24, 4 = int32, 5 = Ja/Nein, 6 = float32), untere 4 Bit
@@ -263,7 +263,7 @@ static void encodeSensor(const char* type, size_t tl, const char* inst, JsonObje
 }
 
 // Status (Port 12)
-static size_t status(Buf& out, const char* fw, const char* board, uint32_t intervalS, int mv, int reset = -1) {
+static size_t status(Buf& out, const char* fw, const char* board, uint32_t intervalS, int mv, int reset = -1, int pwr = -1) {
   out.n = 0;
   out.u8(VERSION);
   size_t a = strlen(fw) > 40 ? 40 : strlen(fw), b = strlen(board) > 30 ? 30 : strlen(board);
@@ -274,6 +274,7 @@ static size_t status(Buf& out, const char* fw, const char* board, uint32_t inter
   out.be(intervalS > 65535 ? 65535 : intervalS, 2);
   out.be(mv < 0 ? 0 : mv, 2);
   if (reset >= 0) out.u8((uint8_t)reset);  // 1.18.21: Grund des letzten Neustarts (esp_reset_reason) – ältere Decoder ignorieren das
+  if (reset >= 0 && pwr >= 0) out.u8((uint8_t)pwr);  // 1.18.37: Strom-Modus (0 automatisch, 1 voll, 2 Akkubetrieb, 3 nur Bluetooth)
   return out.n;
 }
 
