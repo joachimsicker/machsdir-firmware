@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.35";
+static const char* FW = "machsdir-node/1.18.36";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -1955,6 +1955,7 @@ static void hState() {
 #endif
 #if HELTEC
   d["pwr_lw"] = lw::cMode == lw::ONLY;  // „Nur LoRaWAN“: Akkubetrieb = LoRaWAN-Tiefschlaf
+  d["pwr_lora"] = lw::cMode == 0 && lora::cMode == lora::SENDER;  // 1.18.36: Sender der Funkstrecke schläft im Akkubetrieb
 #endif  // kann dieser Chip/Build überhaupt Tiefschlaf (klassischer ESP32: nein)
   d["pwr_save"] = pwrSave();
   d["pwr_wake"] = deepWakeChoice();  // Melder-Pin, der im Tiefschlaf weckt (-1 = keiner)
@@ -2572,6 +2573,64 @@ static void lwSleepCycle() {
   lwAutoSlept = !lw::cSleep && cPwr != 2;
   lw::sleep(iv);
 }
+
+// ---- Tiefschlaf für Sender der LoRa-Funkstrecke (1.18.36) ----
+// Bisher blieb ein Sender dauernd wach (Funkchip auf Empfang, ESP32 an). Jetzt schläft er zwischen den Messungen,
+// wenn Strom „Akkubetrieb“ gewählt ist – oder bei „automatisch“, sobald die Ladestandsanzeige Akkubetrieb meldet
+// (Nesso). Ein Repeater muss dauernd zuhören und schläft nie; mit Ausgängen oder eigenem WLAN auch nicht.
+// Nach dem Aufwachen: messen, Werte funken, 2,5 s zuhören (Einstellungen kommen dann an), weiterschlafen – ohne WLAN.
+// Was in der Schlafzeit an den Sender gefunkt wird (Kurznachrichten, „Werte anfordern“), kommt nicht an.
+RTC_DATA_ATTR static bool loraSlept = false;
+static bool loraSleepOn() {
+  if (lw::cMode || lora::cMode != lora::SENDER || cHs != 0 || cActs.length() > 0) return false;
+  if (cPwr == 2) return true;
+#if defined(MD_BAT_GAUGE)
+  if (cPwr == 0) {
+    if (!batMv) {
+      batMv = board::batteryMv();
+      batMa = batMv ? board::batteryMa() : 0;
+    }
+    return batMv && batMa < -5;
+  }
+#endif
+  return false;
+}
+static void loraSleep(uint32_t sec) {
+  if (sec < 30) sec = 30;
+  mdcfg::out.printf("LoRa-Sender: Tiefschlaf fuer %u s\n", (unsigned)sec);
+  mdcfg::out.flush();
+  lora::sleepSave(sec);
+  loraSlept = true;
+  oled.power(false);
+#if NESSO
+  board::keepGrove = sens::m.mhz;  // MH-Z19 braucht die 5 V zum Vorheizen
+#endif
+  sens::sleepAll();
+#if MD_WIFI
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+#endif
+  board::sleepPins();  // Funkchip schlafen bzw. im Reset, Display und Zusatzstrom aus
+  esp_sleep_enable_timer_wakeup((uint64_t)sec * 1000000ULL);
+  deepWakePin();  // Melder (Tür, Wasser, Bewegung) wecken sofort
+#if !defined(MD_NESSO)
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)board::BUTTON, 0);  // Taste PRG: normal starten (Weboberfläche)
+#endif
+  esp_deep_sleep_start();
+}
+// vom Zeitgeber oder einem Melder geweckt: eine Runde ohne WLAN
+static void loraSleepCycle() {
+  uint32_t t0 = millis();
+  while ((millis() - t0 < 1200 || !sens::heavyReady()) && millis() - t0 < 60000) {
+    sens::tick();
+    delay(10);
+  }
+  readLive();
+  lora::sleepRound();
+  if (restartAt) md_restart();  // übernommene Einstellungen, die einen Neustart brauchen
+  uint32_t iv = (uint32_t)cInterval, awake = millis() / 1000;
+  loraSleep(iv > awake + 5 ? iv - awake : 5);
+}
 static void hLorawan() {
   if (!auth()) return;
   JsonDocument d;
@@ -2941,6 +3000,7 @@ static void wakeDisplay() {
 #endif
 
 void setup() {
+  bool loraCycle = false;  // 1.18.36: Sender der Funkstrecke, aus dem Tiefschlaf geweckt – Runde ohne WLAN
 #if defined(ARDUINO_ARCH_ESP32)
   Serial0.setRxBufferSize(4096);  // vor begin(), sonst bleibt der Puffer klein (Einrichtung über USB braucht 4 KB)
   Serial0.begin(115200);
@@ -3014,6 +3074,8 @@ void setup() {
 #if HELTEC
   // LoRaWAN mit Tiefschlaf, vom Zeitgeber geweckt: messen, senden, wieder schlafen – ohne WLAN und Weboberfläche
   if (lw::cMode == lw::ONLY && (lw::cSleep || cPwr == 2 || (cPwr == 0 && lwAutoSlept)) && lw::wokeByTimer()) lwSleepCycle();
+  loraCycle = loraSlept && pwrTimerWake() && loraSleepOn();
+  if (!loraCycle) loraSlept = false;
 #endif
 #if MD_WIFI
   actSetup();
@@ -3055,11 +3117,13 @@ void setup() {
   ETH.begin(ETH_PHY_LAN8720, MD_ETH_ADDR, 23, 18, MD_ETH_POWER, MD_ETH_CLK);
   ETH.setHostname(host.c_str());
 #endif
-  if (anySaved() || cWopen) connectSta();
-  if (!anySaved() && !MD_ETH) startAp();
-  BOOT("web");
-  webBegin();
-  improvSetup();
+  if (!loraCycle) {  // Sender-Runde aus dem Tiefschlaf: kein WLAN, keine Weboberfläche
+    if (anySaved() || cWopen) connectSta();
+    if (!anySaved() && !MD_ETH) startAp();
+    BOOT("web");
+    webBegin();
+    improvSetup();
+  }
 #endif
   readLive();
 #if HELTEC
@@ -3140,6 +3204,7 @@ void setup() {
     else mdcfg::out.printf("LoRaWAN aus: %s\n", lw::lastErr.c_str());
   } else if (lora::begin(loraId)) mdcfg::out.printf("LoRa: %s, %s, %d dBm\n", lora::modeName(lora::cMode), lora::cRegion.c_str(), lora::dbm);
   else if (lora::cMode) mdcfg::out.printf("LoRa aus: %s\n", lora::lastErr.c_str());
+  if (loraCycle) loraSleepCycle();  // kehrt nicht zurück
 #endif
   // Bluetooth (NimBLE, ab 1.17): Einrichtung per Handy, BTHome, Grundlage für den Scanner – nur wenn etwas es braucht
   {
@@ -3447,6 +3512,13 @@ static void loopBody() {
     if (was != lora::autoSend) mdcfg::out.printf("Weg ins Internet: %s\n", lora::autoSend ? "LoRa-Funkstrecke" : "WLAN");
   }
   lora::loop(cInterval);
+  // 1.18.36: Sender auf Akku – nach dem Einrichtungsfenster (5 Min., 2 Min. ohne Weboberfläche) und dem ersten
+  // Funken schlafen; vorher 3 s zuhören, ob der Empfänger Einstellungen schickt
+  if (lora::cMode == lora::SENDER && act::n == 0 && lora::ok && lora::keys.ok && !lora::pairMode && lora::lastData
+      && millis() - lora::lastData > 3000 && millis() > 300000UL && millis() - webAt > 120000UL && !restartAt && loraSleepOn()) {
+    uint32_t iv = (uint32_t)cInterval, since = (millis() - lora::lastData) / 1000;
+    loraSleep(iv > since + 30 ? iv - since : 30);
+  }
   if (lw::cMode == lw::ONLY) {
     lw::loop(cInterval, scan::sensors());
     if (lw::upCount != lwSeen) {  // gesendet: Statuszeile

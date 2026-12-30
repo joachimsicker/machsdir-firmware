@@ -177,7 +177,15 @@ static void newNet() {
 }
 
 // ---------- Senden ----------
-static uint32_t nowMin() { return millis() / 60000; }
+// Tiefschlaf der Sender (1.18.36): Zähler, Sendezeit-Konto und Uhr überstehen den Schlaf im RTC-Speicher. Ohne das
+// begann der Rahmenzähler nach jedem Aufwachen wieder beim selben Wert (der Empfänger hätte die Rahmen als Wiederholung
+// verworfen), und die Sendezeit-Grenze hätte nach jedem Aufwachen bei null angefangen.
+RTC_DATA_ATTR static bool rtcOk = false;
+RTC_DATA_ATTR static uint32_t rtcSeq = 0, rtcClockMs = 0, rtcHelloMs = 0;
+RTC_DATA_ATTR static p2p::Duty rtcDuty;
+static uint32_t clockBase = 0;  // Millisekunden vor diesem Start (Summe der Wach- und Schlafzeiten seit dem Einschalten)
+static uint32_t clockMs() { return clockBase + millis(); }
+static uint32_t nowMin() { return clockMs() / 60000; }
 
 // 0 = gesendet, -1 = Sendezeit erschöpft, -2 = Funkfehler, -3 = zu groß/kein Schlüssel
 static int txRaw(const uint8_t* f, size_t n) {
@@ -382,6 +390,7 @@ static void hello() {
   serializeJson(d, s);
   tx(p2p::HELLO, p2p::ALL, s);
   lastHello = millis();
+  rtcHelloMs = clockMs() ? clockMs() : 1;  // Tiefschlaf: nächstes HELLO erst nach 15 Min. (1.18.36)
 }
 
 // ---------- Kopplung ----------
@@ -675,6 +684,13 @@ static bool begin(uint32_t id) {
   Preferences pr;
   pr.begin("mdcfg", true);
   seq = pr.getUInt("lseq", 0) + 64;  // nach Neustart nie einen Zähler doppelt verwenden
+  // aus dem Tiefschlaf geweckt: genau dort weiterzählen (lseq wird nur alle 32 Rahmen geschrieben)
+  if (rtcOk && esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_UNDEFINED && rtcSeq + 64 >= seq) {
+    seq = rtcSeq;
+    duty = rtcDuty;
+    clockBase = rtcClockMs;
+  }
+  rtcOk = false;
   if (cNet.length() == 0) cNet = pr.getString("lnet", String());
   pr.end();
   if (cNet.length()) parseNet(cNet);
@@ -740,6 +756,30 @@ static void loop(uint32_t intervalS) {
     wantData = false;
     sendData();
   }
+}
+
+// ---------- Tiefschlaf der Sender (1.18.36) ----------
+// Eine Runde nach dem Aufwachen: HELLO nur alle 15 Min. (Uhr läuft über den Schlaf weiter), Werte funken, danach kurz
+// zuhören – der Empfänger schickt Einstellungen 0,4 s und Schaltbefehle 0,9 s nach jedem Rahmen des Senders.
+static void sleepRound() {
+  if (!ok || !keys.ok) return;
+  if (!rtcHelloMs || clockMs() - rtcHelloMs > 15UL * 60000) hello();
+  else lastHello = millis();  // sonst schickt loop() gleich eins hinterher
+  sendData();
+  uint32_t t0 = millis(), last = millis();
+  while (millis() - last < 2500 && millis() - t0 < 10000) {
+    uint32_t tx0 = txCount;
+    loop(4000000UL);  // empfängt und beantwortet; Intervall riesig = keine eigenen Werte nebenbei
+    if (txCount != tx0) last = millis();  // selbst gefunkt (Antwort, neue Werte): weiter zuhören
+    delay(5);
+  }
+}
+// vor dem Tiefschlaf: Stand merken; sec = geplante Schlafdauer (für die Uhr)
+static void sleepSave(uint32_t sec) {
+  rtcSeq = seq;
+  rtcDuty = duty;
+  rtcClockMs = clockMs() + sec * 1000UL;
+  rtcOk = true;
 }
 
 // Ereignis (Bewegung, Tür): sofort funken, wenn die Sendezeit reicht

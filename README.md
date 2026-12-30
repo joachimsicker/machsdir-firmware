@@ -5,7 +5,7 @@ ESP32-Familie, Heltec, Arduino Nano ESP32/Nesso N1 und Raspberry Pi Pico W. Eine
 Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 auch als **LoRaWAN-Gerät**
 (TTN, ChirpStack) – auf Wunsch ganz ohne WLAN und ohne machsdir.io.
 
-**Aktuelle Version:** machsdir-node **1.18.35**
+**Aktuelle Version:** machsdir-node **1.18.36**
 **Lizenz:** MIT (siehe [`LICENSE`](LICENSE))
 
 > **Wichtig:** Die Steuerung von Geräten (Relais, Impuls, Dimmer) ist **experimentell** und **nicht für
@@ -17,60 +17,12 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku](#neu-in-11836--funkstrecke-sender-schlafen-auf-akku)
 - [Neu in 1.18.35 – Tiefschlaf: Sensoren schlafen mit, Nesso schläft auf Akku von selbst](#neu-in-11835--tiefschlaf-sensoren-schlafen-mit-nesso-schläft-auf-akku-von-selbst)
 - [Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung](#neu-in-11834--nur-lorawan-wlan-wirklich-nur-zur-einrichtung)
 - [Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht](#neu-in-11833--nesso-led-im-tiefschlaf-aus-wenn-es-sicher-geht)
 - [Neu in 1.18.32 – Akku hält länger, Ausgänge über LoRaWAN](#neu-in-11832--akku-hält-länger-ausgänge-über-lorawan)
-- [Neu in 1.18.31 – Neustart aus der Ferne auch über die LoRa-Funkstrecke](#neu-in-11831--neustart-aus-der-ferne-auch-über-die-lora-funkstrecke)
-- [Neu in 1.18.30 – Nesso: LED im Tiefschlaf wieder an (Test)](#neu-in-11830--nesso-led-im-tiefschlaf-wieder-an-test)
-- [Neu in 1.18.29 – Aktoren über die LoRa-Funkstrecke](#neu-in-11829--aktoren-über-die-lora-funkstrecke)
-- [Neu in 1.18.28 – Nesso bleibt im Tiefschlaf an](#neu-in-11828--nesso-bleibt-im-tiefschlaf-an)
-- [Neu in 1.18.27 – Neustart aus dem Portal, Nesso: Display und LED bleiben aus](#neu-in-11827--neustart-aus-dem-portal-nesso-display-und-led-bleiben-aus)
-- [Neu in 1.18.26 – Uhrzeit auch ohne NTP](#neu-in-11826--uhrzeit-auch-ohne-ntp)
-- [Neu in 1.18.25 – Warnung bei wenig Speicher, Display bleibt in Messrunden dunkel](#neu-in-11825--warnung-bei-wenig-speicher-display-bleibt-in-messrunden-dunkel)
-- [Neu in 1.18.24 – Speicher selbst optimieren, PSRAM automatisch, schwache Boards entfernt](#neu-in-11824--speicher-selbst-optimieren-psram-automatisch-schwache-boards-entfernt)
-- [Neu in 1.18.23 – mehr Speicher für TLS, MQTT bleibt verbunden](#neu-in-11823--mehr-speicher-für-tls-mqtt-bleibt-verbunden)
-- [Neu in 1.18.22 – Funk an/aus mit klaren Schaltern, WLAN-Band](#neu-in-11822--funk-anaus-mit-klaren-schaltern-wlan-band)
-- [Neu in 1.18.21 – Akkubetrieb nur Bluetooth, Nesso-Lagesensor mit Auf/zu, Neustartgrund](#neu-in-11821--akkubetrieb-nur-bluetooth-nesso-lagesensor-mit-aufzu-neustartgrund)
-- [Neu in 1.18.20 – LoRaWAN-Tiefschlaf im richtigen Takt](#neu-in-11820--lorawan-tiefschlaf-im-richtigen-takt)
-- [Neu in 1.18.19 – LoRaWAN: ein Paket pro Intervall, immer mit Messwerten](#neu-in-11819--lorawan-ein-paket-pro-intervall-immer-mit-messwerten)
-- [Neu in 1.18.18 – Nesso: Display aus im Tiefschlaf, Lagewerte im Paket](#neu-in-11818--nesso-display-aus-im-tiefschlaf-lagewerte-im-paket)
-- [Neu in 1.18.17 – LoRaWAN: Sendezeit als Tagesbudget](#neu-in-11817--lorawan-sendezeit-als-tagesbudget)
-- [Neu in 1.18.16 – Heltec: Funkchip schläft mit](#neu-in-11816--heltec-funkchip-schläft-mit)
-- [Neu in 1.18.15 – LoRaWAN: Spreizfaktor und Leistung](#neu-in-11815--lorawan-spreizfaktor-und-leistung)
-- [Neu in 1.18.14 – Weboberfläche abschaltbar](#neu-in-11814--weboberfläche-abschaltbar)
-- [Neu in 1.18.13 – Nesso N1 lädt den Akku](#neu-in-11813--nesso-n1-lädt-den-akku)
-- [Neu in 1.18.12 – Messintervall als Auswahl, CO₂/Feinstaub/GPS seltener messen](#neu-in-11812--messintervall-als-auswahl-co₂feinstaubgps-seltener-messen)
-- [Neu in 1.18.11 – Melder wecken aus dem Tiefschlaf](#neu-in-11811--melder-wecken-aus-dem-tiefschlaf)
-- [Neu in 1.18.10 – Strom sparen und Akkubetrieb](#neu-in-11810--strom-sparen-und-akkubetrieb)
-- [Neu in 1.18.9 – Arduino Nesso N1: Display, LoRa, Lagesensor, Akku](#neu-in-1189--arduino-nesso-n1-display-lora-lagesensor-akku)
-- [Neu in 1.18.8 – MQTT wirklich eingebaut](#neu-in-1188--mqtt-wirklich-eingebaut)
-- [Neu in 1.18.7 – Grund, warum kein MQTT](#neu-in-1187--grund-warum-kein-mqtt)
-- [Neu in 1.18.6 – MQTT stabiler, Selbstdiagnose](#neu-in-1186--mqtt-stabiler-selbstdiagnose)
-- [Neu in 1.18.5 – Name überall „machsdir.io“](#neu-in-1185--name-überall-machsdirio)
-- [Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir.io trotzdem sofort](#neu-in-1184--eigener-broker-befehle-aus-machsdir-trotzdem-sofort)
-- [Neu in 1.18.3 – Schaltbefehle sofort: MQTT in eigener Aufgabe](#neu-in-1183--schaltbefehle-sofort-mqtt-in-eigener-aufgabe)
-- [Neu in 1.18.2 – Helligkeit: unplausible Werte von APDS-9960-Nachbauten verwerfen](#neu-in-1182--helligkeit-unplausible-werte-von-apds-9960-nachbauten-verwerfen)
-- [Neu in 1.18.1 – Funkstrecke: Spreizfaktor beim Koppeln angleichen](#neu-in-1181--funkstrecke-spreizfaktor-beim-koppeln-angleichen)
-- [Neu in 1.18.0 – Weboberfläche mit Reitern und Home Assistant](#neu-in-1180--weboberfläche-mit-reitern-und-home-assistant)
-- [Neu in 1.17.0 – Bluetooth mit NimBLE: Einrichtung per Handy und BTHome](#neu-in-1170--bluetooth-mit-nimble-einrichtung-per-handy-und-bthome)
-- [Neu in 1.16.0 – WLAN und eigenes WLAN aus machsdir.io](#neu-in-1160--wlan-und-eigenes-wlan-aus-machsdir)
-- [Neu in 1.15.1 – weniger Speicherbedarf](#neu-in-1151--weniger-speicherbedarf)
-- [Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater](#neu-in-1150--eigenes-wlan-insel-hotspot-und-repeater)
-- [Neu in 1.14.0 – Zertifikat immer prüfen](#neu-in-1140--zertifikat-immer-prüfen)
-- [Neu in 1.13.0 und machsdir-stm32 1.2 – Board-Infos](#neu-in-1130-und-machsdir-stm32-12--board-infos)
-- [Neu in 1.12.3](#neu-in-1123)
-- [Neu in machsdir-stm32 1.1.1 und beim Bauen](#neu-in-machsdir-stm32-111-und-beim-bauen)
-- [Neu in 1.12.2](#neu-in-1122)
-- [Neu in 1.12.1](#neu-in-1121)
-- [Neu in 1.12.0 – LoRaWAN](#neu-in-1120--lorawan)
-- [Neu in 1.11.5](#neu-in-1115)
-- [Neu in 1.11.4](#neu-in-1114)
-- [Neu in 1.11.3](#neu-in-1113)
-- [Neu in 1.11.2](#neu-in-1112)
-- [Neu in 1.11.1](#neu-in-1111)
-- [Neu in 1.11.0](#neu-in-1110)
-- [Neu in 1.10.0](#neu-in-1100)
+- [Ältere Versionen](#ältere-versionen)
 - [Ausgänge (Aktoren)](#ausgänge-aktoren)
 - [Ohne Cloud steuern](#ohne-cloud-steuern)
 - [Aufbau des Repositorys](#aufbau-des-repositorys)
@@ -85,7 +37,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.18.35 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
+| `machsdir-node` | 1.18.36 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -115,6 +67,17 @@ unter „LoRaWAN“ Betriebsart „Nur LoRaWAN“ und Region wählen, AppKey erz
 ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](#neu-in-1120--lorawan).
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
+
+## Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku
+
+- **Tiefschlaf für Sender der LoRa-Funkstrecke:** Bisher blieb ein Sender dauernd wach (Funkchip auf Empfang, ESP32 an). Jetzt schläft er zwischen den Messungen, wenn Strom „Akkubetrieb“ gewählt ist – oder bei „automatisch“, sobald die Ladestandsanzeige Akkubetrieb meldet (Nesso N1).
+  - Nach dem Aufwachen: messen, Werte funken, 2,5 s zuhören (in dieser Zeit schickt der Empfänger neue Einstellungen), weiterschlafen – ganz ohne WLAN.
+  - Das HELLO mit Name, Version und Einstellungen geht nur noch alle 15 Minuten mit.
+  - Rahmenzähler, Sendezeit-Konto und Uhr bleiben im RTC-Speicher. Sonst hätte der Zähler nach jedem Aufwachen wieder beim selben Wert begonnen und der Empfänger die Rahmen als Wiederholung verworfen.
+  - Türkontakt, Wasser- und Bewegungsmelder wecken sofort; Taste PRG (Heltec) startet normal mit Weboberfläche.
+  - Nach dem Einschalten bleibt der Sender wie bisher 5 Minuten wach (Einrichtung).
+- **Grenzen:** Ein Repeater muss dauernd zuhören und schläft nie. Mit Ausgängen oder eigenem WLAN schläft ein Sender ebenfalls nicht. Was in der Schlafzeit an ihn gefunkt wird (Kurznachrichten, „Werte anfordern“), kommt nicht an.
+- Weboberfläche: Hinweis zum Akkubetrieb passend für Sender der Funkstrecke und für den Nesso.
 
 ## Neu in 1.18.35 – Tiefschlaf: Sensoren schlafen mit, Nesso schläft auf Akku von selbst
 
@@ -164,7 +127,13 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - Bericht über WLAN: Strom laut Ladestandsanzeige (`bat.ma`, < 0 = Verbrauch aus dem Akku). machsdir.io zeigt damit, was
   das Gerät gerade braucht.
 
-## Neu in 1.18.31 – Neustart aus der Ferne auch über die LoRa-Funkstrecke
+## Ältere Versionen
+
+<!-- aeltere-versionen:start -->
+<details>
+<summary>Frühere Versionen aufklappen (50)</summary>
+
+### Neu in 1.18.31 – Neustart aus der Ferne auch über die LoRa-Funkstrecke
 
 - Geräte, die über die LoRa-Funkstrecke melden (Sender), lassen sich jetzt aus machsdir.io neu starten. Der Empfänger
   meldet die Fähigkeit für Sender ab 1.18.27 und funkt den Befehl im CFG-Rahmen weiter. Der Sender bestätigt ihn wie
@@ -172,13 +141,13 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - Nur der **Empfänger** braucht 1.18.31. Sender ab 1.18.27 verstehen den Befehl schon. Sender im Tiefschlaf starten
   beim nächsten Aufwachen neu, wenn sie wieder zuhören.
 
-## Neu in 1.18.30 – Nesso: LED im Tiefschlaf wieder an (Test)
+### Neu in 1.18.30 – Nesso: LED im Tiefschlaf wieder an (Test)
 
 - Nesso N1: Die grüne LED bleibt im Tiefschlaf wieder an wie bis 1.18.26. Seit sie in 1.18.27 aus war, wachte der Nesso
   nicht mehr aus dem Tiefschlaf auf (danach „Strom eingeschaltet“). Vermutung: Ohne die paar mA Last schaltet die
   Versorgung ab. Wach bleibt die LED aus.
 
-## Neu in 1.18.29 – Aktoren über die LoRa-Funkstrecke
+### Neu in 1.18.29 – Aktoren über die LoRa-Funkstrecke
 
 - Ein Gerät, das über die Funkstrecke meldet (Sender), funkt seine Aktoren mit den Werten (Art, Zustand, Nummer). Der
   Empfänger meldet sie für ihn an machsdir.io – dort erscheinen sie wie bei einem WLAN-Gerät und lassen sich schalten.
@@ -189,13 +158,13 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
   funken spätestens alle 15 Min. – die Abschaltzeit daher auf mindestens 20 Min. stellen.
 - Empfänger und Sender brauchen beide 1.18.29.
 
-## Neu in 1.18.28 – Nesso bleibt im Tiefschlaf an
+### Neu in 1.18.28 – Nesso bleibt im Tiefschlaf an
 
 - Nesso N1: Im Akkubetrieb ging er im Tiefschlaf aus und meldete sich nicht mehr. Ursache war vermutlich der Wachhund des
   Ladegeräts AW32001 (ab Werk 160 s): ungefüttert setzt er den Baustein zurück. Er wird jetzt beim Start und vor jedem
   Tiefschlaf abgeschaltet (Register 0x05, Bits 6–5 = 00 – wie in der Arduino-Bibliothek Arduino_Nesso_N1).
 
-## Neu in 1.18.27 – Neustart aus dem Portal, Nesso: Display und LED bleiben aus
+### Neu in 1.18.27 – Neustart aus dem Portal, Nesso: Display und LED bleiben aus
 
 - Neustart aus machsdir.io: Knopf „Neu starten“ in der Geräteansicht – das Gerät startet mit seinem nächsten Bericht neu
   (meldet dafür „reboot“ in caps).
@@ -203,14 +172,14 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - Nesso N1: Die grüne LED bleibt aus. Sie leuchtet bei LOW – die Firmware hat sie beim Einschlafen versehentlich
   eingeschaltet, danach blieb sie an und kostete im Tiefschlaf Akku.
 
-## Neu in 1.18.26 – Uhrzeit auch ohne NTP
+### Neu in 1.18.26 – Uhrzeit auch ohne NTP
 
 - Antwortet NTP nicht (z. B. abgeschottete IoT-WLANs, die nur HTTP/HTTPS ins Internet lassen), stellt die Firmware die
   Uhr über den „Date“-Kopf einer einfachen HTTP-Anfrage an den Server (15 s nach dem Verbinden, danach alle 5 Min.).
   Ohne Uhrzeit wartete sie bisher je Verbindung 60 s und pufferte die Messwerte.
 - Weboberfläche: „warte auf die Uhrzeit (NTP)“ statt „Fehler -2 · kein WLAN“, wenn genau das der Grund ist.
 
-## Neu in 1.18.25 – Warnung bei wenig Speicher, Display bleibt in Messrunden dunkel
+### Neu in 1.18.25 – Warnung bei wenig Speicher, Display bleibt in Messrunden dunkel
 
 - Weboberfläche: Hat das Board keinen PSRAM, läuft Bluetooth und wird der Speicher knapp (größter freier Block unter
   45 KB, Tiefstwert unter 25 KB oder HTTPS schon am Speicher gescheitert), zeigen „Funk an/aus“ und „Board“ einen
@@ -220,7 +189,7 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - Display (Nesso N1, Heltec): Vom Zeitgeber oder einem Melder aus dem Tiefschlaf geweckt, bleibt es dunkel – auch im
   Modus „immer an“ und am Ladekabel. Nur die Taste weckt es in dieser Runde.
 
-## Neu in 1.18.24 – Speicher selbst optimieren, PSRAM automatisch, schwache Boards entfernt
+### Neu in 1.18.24 – Speicher selbst optimieren, PSRAM automatisch, schwache Boards entfernt
 
 - Bluetooth-Speicher wird automatisch freigegeben, sobald nach dem Start nichts Bluetooth braucht (kein BTHome, kein
   Funk-Scanner, Einrichtung per Handy nicht offen). Für die Einrichtung per Handy die Taste 2–5 s halten: kurzer
@@ -231,7 +200,7 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - Nicht mehr gebaut: STM32, Arduino Uno/Nano/UNO R4, ESP8266, Pico/Pico 2 ohne W, XIAO nRF52840, ESP32-H2,
   T-SIM7080G-S3 (siehe „Firmwares und Boards“).
 
-## Neu in 1.18.23 – mehr Speicher für TLS, MQTT bleibt verbunden
+### Neu in 1.18.23 – mehr Speicher für TLS, MQTT bleibt verbunden
 
 - Gegen „SSL - Memory allocation failed“ auf ESP32 ohne PSRAM: Ist Bluetooth ganz aus (kein BTHome, kein
   Funk-Scanner, keine Einrichtung per Handy), gibt die Firmware den Bluetooth-Speicher nach dem Start frei – beim
@@ -239,7 +208,7 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 - Scheitert TLS trotzdem am Speicher, folgt nach 1,5 s ein zweiter Versuch.
 - Board-Tabelle der Weboberfläche zeigt immer eine PSRAM-Zeile – so sieht man, ob die Firmware PSRAM nutzt.
 
-## Neu in 1.18.22 – Funk an/aus mit klaren Schaltern, WLAN-Band
+### Neu in 1.18.22 – Funk an/aus mit klaren Schaltern, WLAN-Band
 
 - Weboberfläche, Reiter „Verbindungen“: neue Karte **„Funk an/aus“** ganz oben. Jede Verbindung hat einen Schalter,
   einen Status und einen Link zu ihren Einstellungen: WLAN, WLAN 5 GHz, Bluetooth – Messwerte senden (BTHome),
@@ -250,7 +219,7 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
   LoRa und LoRaWAN schließen sich sichtbar aus (gemeinsamer Funkchip).
 - **WLAN-Band** wählbar auf Boards mit 5 GHz (ESP32-C5): automatisch / nur 2,4 GHz / nur 5 GHz.
 
-## Neu in 1.18.21 – Akkubetrieb nur Bluetooth, Nesso-Lagesensor mit Auf/zu, Neustartgrund
+### Neu in 1.18.21 – Akkubetrieb nur Bluetooth, Nesso-Lagesensor mit Auf/zu, Neustartgrund
 
 **Akkubetrieb „nur Bluetooth“** (Strom → „Akkubetrieb – nur Bluetooth senden“, ESP32-S3/C3/C6 mit Bluetooth):
 - Aufwachen, messen, die Werte 1,5 s lang dicht (alle 100 ms) als BTHome senden, schlafen – ohne WLAN und LoRa.
@@ -271,7 +240,7 @@ Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https:/
 LoRaWAN-Statuspaket. Der Formatter (`public/downloads/fw/lorawan-formatter.js`) zeigt ihn als `reset` – dafür den
 Formatter in TTN einmal neu einfügen.
 
-## Neu in 1.18.20 – LoRaWAN-Tiefschlaf im richtigen Takt
+### Neu in 1.18.20 – LoRaWAN-Tiefschlaf im richtigen Takt
 
 - Nach dem Start bleibt das Gerät 5 Minuten wach und geht dann in den LoRaWAN-Tiefschlaf. Die Schlafzeit wurde ab dem
   Einschlafen gerechnet – bis zum nächsten Paket vergingen so bis zu 15 statt 10 Minuten. Jetzt zählt sie ab dem
@@ -279,7 +248,7 @@ Formatter in TTN einmal neu einfügen.
 - Weboberfläche: Mit aktivem LoRaWAN tauchte der Bereich „Funkstrecke“ alle 4 Sekunden kurz auf und verschob die Seite
   („Zucken“) – er bleibt jetzt verborgen.
 
-## Neu in 1.18.19 – LoRaWAN: ein Paket pro Intervall, immer mit Messwerten
+### Neu in 1.18.19 – LoRaWAN: ein Paket pro Intervall, immer mit Messwerten
 
 - „Nur LoRaWAN“ hat zwei Pakete pro Intervall geschickt (die normale Meldeschleife und die LoRaWAN-Planung) – bei
   10 Min. also etwa alle 5 Min. Jetzt plant nur noch LoRaWAN; Melder-Ereignisse und „Jetzt senden“ gehen weiter sofort.
@@ -292,13 +261,13 @@ Formatter in TTN einmal neu einfügen.
 - Weboberfläche: neuer Bereich **„Allgemein“** unter „Gerät“ mit Name, Messintervall (gilt für alle Wege und Sensoren),
   Strom und Weboberfläche. Die LoRaWAN-Einstellungen zeigen den Status nur beim Öffnen – nichts springt mehr.
 
-## Neu in 1.18.18 – Nesso: Display aus im Tiefschlaf, Lagewerte im Paket
+### Neu in 1.18.18 – Nesso: Display aus im Tiefschlaf, Lagewerte im Paket
 
 - Der I/O-Expander des Nesso behält seine Ausgänge auch im Tiefschlaf. Die Firmware schaltet vor dem Schlafen jetzt
   Display-Licht und LED ab – bisher leuchtete das Display leer weiter (und kostete Akku).
 - Die kurzen Mess-Runden im LoRaWAN-Tiefschlaf laufen ohne Display.
 
-## Neu in 1.18.17 – LoRaWAN: Sendezeit als Tagesbudget
+### Neu in 1.18.17 – LoRaWAN: Sendezeit als Tagesbudget
 
 - Die Fair-Use-Grenze von TTN (30 s Sendezeit am Tag) zählt die Firmware jetzt als **Budget der letzten 24 Stunden**
   (24 Stundenfächer, übersteht den Tiefschlaf). Bisher wurde jede Nachricht abgelehnt, die kürzer als der hochgerechnete
@@ -310,13 +279,13 @@ Formatter in TTN einmal neu einfügen.
 - Der LoRaWAN-Status (gesendet, empfangen, Empfang, FCnt, Sendezeit der letzten 24 h, kürzestes Intervall) steht jetzt
   als Tabelle auf der **Übersicht**. Im Einstellungsbereich bleibt nur der Verbindungszustand – das Formular springt nicht mehr.
 
-## Neu in 1.18.16 – Heltec: Funkchip schläft mit
+### Neu in 1.18.16 – Heltec: Funkchip schläft mit
 
 - Vor jedem Tiefschlaf (Akkubetrieb und LoRaWAN-Tiefschlaf) schickt die Firmware den LoRa-Chip SX1262 in den Schlaf
   („SetSleep“). Bisher blieb er im Bereitschaftsmodus und zog rund 0,6 mA – ein Vielfaches des ESP32 im Tiefschlaf.
   Beim nächsten Start wird er wie gewohnt neu eingestellt.
 
-## Neu in 1.18.15 – LoRaWAN: Spreizfaktor und Leistung
+### Neu in 1.18.15 – LoRaWAN: Spreizfaktor und Leistung
 
 - Im LoRaWAN-Bereich der Weboberfläche gibt es jetzt **Reichweite (Spreizfaktor)** – „Automatisch (ADR, empfohlen)“
   oder fest SF7 … SF12 – und **Leistung (dBm)** – „Höchste erlaubte“ oder 14 … 2 dBm an der Antenne. Bisher gab es das
@@ -325,21 +294,21 @@ Formatter in TTN einmal neu einfügen.
   bei hohem SF entsprechend seltener. Die Leistung geht nie über das Erlaubte (EU868: 16 dBm EIRP; Heltec V4 rechnet
   den Verstärker ab).
 
-## Neu in 1.18.14 – Weboberfläche abschaltbar
+### Neu in 1.18.14 – Weboberfläche abschaltbar
 
 - Neue Einstellung **Weboberfläche**: „Immer an“ (wie bisher) oder „Nur 10 Minuten nach dem Start oder einem
   Tastendruck“. Danach ist die Seite im Heimnetz zu (Port 80), das Gerät meldet weiter an machsdir.io. Solange jemand
   sie benutzt, bleibt sie offen; im Einrichtungsmodus (eigenes WLAN „machsdir-…“) immer.
 - Wieder öffnen: Taste kurz drücken, Gerät neu starten oder auf der Geräteseite in machsdir.io umstellen.
 
-## Neu in 1.18.13 – Nesso N1 lädt den Akku
+### Neu in 1.18.13 – Nesso N1 lädt den Akku
 
 - Das Ladegerät des Nesso N1 (AW32001) lädt nach dem Start nicht von selbst. Die Firmware schaltet das Laden jetzt ein
   und prüft es jede Minute (der Baustein fällt sonst nach Ablauf seines Wachhunds zurück).
 - Weboberfläche: Liefert die Ladestandsanzeige noch keinen Wert (Akku leer), steht dort „Akku: kein Wert – leer? Wird
   jetzt geladen“. Ein leerer Akku braucht am Netzteil etwa eine Stunde.
 
-## Neu in 1.18.12 – Messintervall als Auswahl, CO₂/Feinstaub/GPS seltener messen
+### Neu in 1.18.12 – Messintervall als Auswahl, CO₂/Feinstaub/GPS seltener messen
 
 - **Messintervall** in der Weboberfläche als Auswahl (30 Sek., 1, 2, 5, 10, 15, 30 Min., 1, 2, 3, 6, 12, 24 Std.).
   Ein früher frei eingetragener Wert bleibt als eigene Option erhalten.
@@ -349,14 +318,14 @@ Formatter in TTN einmal neu einfügen.
   Messwert), CO₂ wartet auf die erste Messung (~5 s), GPS auf eine Position (höchstens 90 s). Vor dem Tiefschlaf gehen
   Lüfter und CO₂-Messung aus. Weckt ein Türkontakt das Gerät, meldet es sofort, ohne auf diese Sensoren zu warten.
 
-## Neu in 1.18.11 – Melder wecken aus dem Tiefschlaf
+### Neu in 1.18.11 – Melder wecken aus dem Tiefschlaf
 
 - Im **Akkubetrieb** wecken Türkontakt, Wassermelder oder Bewegungsmelder das Gerät sofort – bei jedem Wechsel
   (Tür auf **und** zu). Die Meldung ist nach etwa 2–4 s (WLAN-Verbindung) in machsdir.io. Der Pull-up bleibt im Schlaf an.
 - Geht an Pins, die im Tiefschlaf wecken können: ESP32 25–27 und 32–39, S2/S3 0–21, C6/Nesso 0–7, C3 0–5. Die
   Weboberfläche zeigt, ob der Melder wecken kann. Bei mehreren Meldern weckt einer (Türkontakt vor Wasser vor Bewegung).
 
-## Neu in 1.18.10 – Strom sparen und Akkubetrieb
+### Neu in 1.18.10 – Strom sparen und Akkubetrieb
 
 Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Geräteseite in machsdir.io):
 
@@ -368,7 +337,7 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
   dem Einschalten oder einem Tastendruck (Taste weckt bei ESP32, S2, S3, Heltec). Nicht mit Ausgängen, Funk-Scanner,
   Funkstrecke, LoRaWAN oder eigenem WLAN. Ohne WLAN nach 40 s wieder schlafen, frühestens nach 5 Minuten neuer Versuch.
 
-## Neu in 1.18.9 – Arduino Nesso N1: Display, LoRa, Lagesensor, Akku
+### Neu in 1.18.9 – Arduino Nesso N1: Display, LoRa, Lagesensor, Akku
 
 - **Farbdisplay** (ST7789, 240 × 135): zeigt dasselbe wie das OLED beim Heltec – Name, WLAN/IP, Status, Funkstrecke,
   Einrichtungscode in Großschrift. Display-Modus (immer an / aus nach Zeit / nur bei Ereignis) in der Weboberfläche.
@@ -380,18 +349,18 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
 - Taste **KEY1** wie PRG beim Heltec (kurz: Display wecken, 6 s: Werkseinstellungen).
 - Bau: neue Bibliothek **SparkFun BMI270 Arduino Library** (`arduino-cli lib install "SparkFun BMI270 Arduino Library"`).
 
-## Neu in 1.18.8 – MQTT wirklich eingebaut
+### Neu in 1.18.8 – MQTT wirklich eingebaut
 
 - Die Bibliothek PubSubClient wird jetzt fest eingebunden. Bisher stand sie hinter `__has_include` – arduino-cli und die
   Arduino IDE binden Bibliotheken aber nur über echte `#include`-Zeilen ein. Dadurch liefen alle bisherigen Builds ohne
   MQTT („Diese Firmware wurde ohne MQTT gebaut“) und holten Schaltbefehle nur per HTTP alle 10 s.
 - Selbst bauen: Bibliothek „PubSubClient“ (Nick O'Leary) installieren. Bewusst ohne MQTT: `-DMD_NO_MQTT`.
 
-## Neu in 1.18.7 – Grund, warum kein MQTT
+### Neu in 1.18.7 – Grund, warum kein MQTT
 
 - Läuft MQTT gerade nicht, nennen Weboberfläche und machsdir.io den Grund in Klartext.
 
-## Neu in 1.18.6 – MQTT stabiler, Selbstdiagnose
+### Neu in 1.18.6 – MQTT stabiler, Selbstdiagnose
 
 - Die zweite Verbindung zum Broker von machsdir.io (bei eigenem Broker) meldet sich mit eigener Client-ID (`<gerät>-md`) an.
   Zeigt der „eigene“ Broker in Wahrheit auch auf machsdir.io, werfen sich die beiden Verbindungen nicht mehr gegenseitig hinaus.
@@ -400,11 +369,11 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
 - Selbstdiagnose je Verbindung: verbunden seit, Abbrüche, fehlgeschlagene Anmeldungen, letzter Fehler in Klartext –
   in der Weboberfläche (Aktoren) und auf der Geräteseite in machsdir.io (ab Plattform 4.96.5).
 
-## Neu in 1.18.5 – Name überall „machsdir.io“
+### Neu in 1.18.5 – Name überall „machsdir.io“
 
 - Weboberfläche, USB-Meldungen und Display nennen die Plattform jetzt „machsdir.io“. Nur Texte.
 
-## Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir.io trotzdem sofort
+### Neu in 1.18.4 – Eigener Broker: Befehle aus machsdir.io trotzdem sofort
 
 - Wer einen **eigenen Broker** eingetragen hat (z. B. für Home Assistant), bekam Befehle aus machsdir.io (Dashboard,
   Regeln, Baustein) bisher nur über die HTTP-Abfrage alle 10 s – machsdir.io schickt seine Befehle an den eigenen Broker
@@ -414,7 +383,7 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
 - Weboberfläche (Aktoren): „· Befehle aus machsdir.io sofort (Broker von machsdir.io)“, wenn die zweite Verbindung steht.
 - Ist der eigene Broker derselbe wie der von machsdir.io, bleibt es bei einer Verbindung. ESP8266/Pico: unverändert.
 
-## Neu in 1.18.3 – Schaltbefehle sofort: MQTT in eigener Aufgabe
+### Neu in 1.18.3 – Schaltbefehle sofort: MQTT in eigener Aufgabe
 
 - **ESP32 (alle Varianten):** MQTT läuft in einer eigenen Aufgabe. Bisher wurde der Broker nur in der Hauptschleife
   bedient – während eines HTTPS-Berichts an machsdir.io (TLS-Aufbau 1–3 s, Zeitgrenze 8 s), der WLAN-Suche des
@@ -425,7 +394,7 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
   pünktlich und meldet den neuen Zustand. Gemeinsame Daten werden so nie gleichzeitig verändert.
 - Pico/ESP8266/STM32 unverändert (eine Schleife, MQTT wie bisher auch in Messpausen).
 
-## Neu in 1.18.2 – Helligkeit: unplausible Werte von APDS-9960-Nachbauten verwerfen
+### Neu in 1.18.2 – Helligkeit: unplausible Werte von APDS-9960-Nachbauten verwerfen
 
 - APDS-9960: Werte nur noch lesen, wenn der Chip eine fertige Messung meldet (Status-Bit AVALID).
 - Liegt ein Farbkanal über dem physikalisch möglichen Höchstwert (1025 × 37 = 37925 bei 103 ms Messzeit), wird die
@@ -433,7 +402,7 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
   gleichbleibend um 20.000 lx. Die Rohwerte stehen als Hinweis in der I²C-Suche und im Bericht an machsdir.io.
 - Raspberry Pi Pico (ohne WLAN) baut wieder (ha.h außerhalb des WLAN-Blocks, MD_MQTT-Vorgabe).
 
-## Neu in 1.18.1 – Funkstrecke: Spreizfaktor beim Koppeln angleichen
+### Neu in 1.18.1 – Funkstrecke: Spreizfaktor beim Koppeln angleichen
 
 - **Geräte finden sich immer:** Sender, Empfänger und Repeater müssen auf demselben Spreizfaktor (SF) und in derselben
   Region funken – sonst hören sie sich nicht. Die Kopplung („Netz öffnen“ / „Einem Netz beitreten“) läuft jetzt immer
@@ -444,7 +413,7 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
   Spreizfaktoren oder Regionen, zeigt machsdir.io das auf der Geräteseite an.
 - Kompatibel: Die Antwort der Kopplung trägt den Spreizfaktor als zusätzliches Byte – ältere Geräte ignorieren es.
 
-## Neu in 1.18.0 – Weboberfläche mit Reitern und Home Assistant
+### Neu in 1.18.0 – Weboberfläche mit Reitern und Home Assistant
 
 - **Aufgeräumte Weboberfläche:** fünf Reiter statt einer langen Seite – *Übersicht* (Messwerte, Schalten),
   *Sensoren & Ausgänge*, *Verbindungen* (WLAN, eigenes WLAN, Bluetooth, LoRa, LoRaWAN – aufklappbar, mit Status),
@@ -459,7 +428,7 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
   eintragen (das Passwort bleibt auf dem Gerät). Ausschalten meldet die Einträge wieder ab. Auch in machsdir.io einstellbar.
   Themen: `md/<token|local>/<gerät>/values`, `…/<ausgang>/ha` (Befehle), `…/<ausgang>/ha_state`, `…/status`.
 
-## Neu in 1.17.0 – Bluetooth mit NimBLE: Einrichtung per Handy und BTHome
+### Neu in 1.17.0 – Bluetooth mit NimBLE: Einrichtung per Handy und BTHome
 
 - **Schlanker:** Bluetooth läuft mit [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) statt dem Bluedroid-Stack
   des ESP32-Cores – auf dem klassischen ESP32 rund 50 KB mehr freier Arbeitsspeicher (Funk-Scanner und eigenes WLAN
@@ -474,7 +443,7 @@ Neue Einstellung **Strom** (Weboberfläche des Geräts, aus der Ferne auf der Ge
 - Beides auch in machsdir.io einstellbar (Geräte & Einstellungen → Bluetooth); Boards ohne Bluetooth zeigen
   „nicht verfügbar“. Funk-Scanner nutzt ebenfalls NimBLE.
 
-## Neu in 1.16.0 – WLAN und eigenes WLAN aus machsdir.io
+### Neu in 1.16.0 – WLAN und eigenes WLAN aus machsdir.io
 
 In machsdir.io (Schnittstellen → Geräte & Einstellungen) lassen sich jetzt auch einstellen:
 
@@ -487,7 +456,7 @@ In machsdir.io (Schnittstellen → Geräte & Einstellungen) lassen sich jetzt au
 - **Nur am Gerät:** Geräteschlüssel, Server, Haupt-WLAN, Zertifikatsprüfung und die Passwörter von Weboberfläche und
   Einrichtungs-WLAN – damit niemand über ein fremdes machsdir.io-Konto das Gerät übernehmen kann.
 
-## Neu in 1.15.1 – weniger Speicherbedarf
+### Neu in 1.15.1 – weniger Speicherbedarf
 
 Klassischer ESP32 mit Funk-Scanner (Bluetooth) stürzte nach dem Verbinden ab – der Arbeitsspeicher war aufgebraucht.
 
@@ -497,7 +466,7 @@ Klassischer ESP32 mit Funk-Scanner (Bluetooth) stürzte nach dem Verbinden ab �
   statt Absturz. Ohne PSRAM (ESP32, C3, C6) höchstens 3 Geräte am Repeater.
 - Board-Infos: freier Arbeitsspeicher und Tiefstwert seit dem Start; machsdir.io warnt unter 20 KB.
 
-## Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater
+### Neu in 1.15.0 – Eigenes WLAN: Insel-Hotspot und Repeater
 
 Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
 
@@ -514,7 +483,7 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
 - machsdir.io zeigt am Repeater, welche Geräte darüber verbunden sind, und am Gerät „Verbunden über Repeater …“
   (Geräte fragen dazu `http://192.168.4.1/api/hsid` – nur der Gerätename).
 
-## Neu in 1.14.0 – Zertifikat immer prüfen
+### Neu in 1.14.0 – Zertifikat immer prüfen
 
 - **HTTPS und MQTT mit Zertifikatsprüfung, auch im eigenen WLAN** (vorher nur in offenen WLANs). Ohne Prüfung könnte
   jemand im Netz (gekaperter Router, fremdes Gerät) den Geräteschlüssel mitlesen oder mit gefälschten Antworten Aktoren
@@ -531,7 +500,7 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
   Mobilfunk (T-SIM7080G): TLS läuft im Modem, dort noch ohne Prüfung. LAN-Boards und UNO R4 WiFi prüften schon.
 - Board-Infos: Neustart über USB (z. B. nach dem Flashen) wird als solcher angezeigt.
 
-## Neu in 1.13.0 und machsdir-stm32 1.2 – Board-Infos
+### Neu in 1.13.0 und machsdir-stm32 1.2 – Board-Infos
 
 - **Was kann das Board?** Die Firmware liest aus, was der Chip und das Board mitbringen, und zeigt es in der
   Weboberfläche im neuen Abschnitt „Board“: Chip und Revision, Kerne und Takt, Flash, PSRAM, Arbeitsspeicher,
@@ -545,13 +514,13 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
 - Gemeinsame Datei `common/hwinfo.h` (ESP32-Familie, ESP8266, RP2040/RP2350, nRF52, Renesas RA4M1, STM32).
   machsdir-stm32: alle Varianten außer der Blue Pill (Flash voll).
 
-## Neu in 1.12.3
+### Neu in 1.12.3
 
 - **Einstellungen für Funk-Sender kommen zuverlässig an:** Der Empfänger merkt sich Änderungen aus machsdir.io und schickt
   sie nach jedem Rahmen des Senders erneut (bis zu 6-mal), bis der Sender sie bestätigt. Vorher ging der Rahmen nur
   einmal je Bericht raus – verpasste ihn der Sender, blieb die Änderung „unterwegs“.
 
-## Neu in machsdir-stm32 1.1.1 und beim Bauen
+### Neu in machsdir-stm32 1.1.1 und beim Bauen
 
 - **Black Pill F401/F411:** baut wieder – das ESP-Modul (AT-Firmware) hängt an `Serial2` (USART2, PA2/PA3).
   Angelegt wird sie über `build_opt.h` im Sketch-Ordner (`-DENABLE_HWSERIAL2`); der STM32-Core legt sie sonst nicht an.
@@ -559,7 +528,7 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
 - **ESP32-C5/H2:** gebaut mit ESP32-Core 3.3.5. Ab Core 4.0 gibt es `BLEDevice.h` nicht mehr (neue BLE-Schnittstelle).
   Der Funk-Scanner nutzt auf dem C5 NimBLE – die Adressart heißt dort `BLE_ADDR_PUBLIC` statt `BLE_ADDR_TYPE_PUBLIC` (scan.h).
 
-## Neu in 1.12.2
+### Neu in 1.12.2
 
 - **Zustand sofort in machsdir.io, auch mit MQTT:** Wird am Gerät geschaltet (Weboberfläche, Taste) oder schaltet die
   Sicherheitsabschaltung, meldet das Gerät den neuen Zustand zusätzlich direkt an machsdir.io – sichtbar nach ~2 s statt
@@ -567,7 +536,7 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
 - **Befehle kommen auch an, wenn machsdir.io den Broker nicht erreicht:** Mit dem Broker von machsdir.io fragt das Gerät
   trotzdem jede Minute per HTTP nach (ohne MQTT weiter alle 10 s).
 
-## Neu in 1.12.1
+### Neu in 1.12.1
 
 - **Schneller schalten per MQTT:** Während das Gerät auf Sensoren wartet (DS18B20, DHT, BME680, AHT), nimmt es
   Schaltbefehle trotzdem sofort an – vorher konnten sie bis zu ~2 s liegen bleiben.
@@ -577,7 +546,7 @@ Weboberfläche → **Eigenes WLAN (Hotspot)**, drei Betriebsarten:
   bei Funk-Geräten an, wenn ein Update vorliegt. Ältere Sender (vor 1.12.1) erscheinen als „machsdir-node/lora“ mit Update-Hinweis.
 - **Raspberry Pi Pico:** baut wieder (WLAN-Suche mit `scanNetworks()` ohne Zusatzparameter).
 
-## Neu in 1.12.0 – LoRaWAN
+### Neu in 1.12.0 – LoRaWAN
 
 Heltec WiFi LoRa 32 V3/V4 können jetzt auch als **LoRaWAN-Gerät** laufen (The Things Network, ChirpStack oder jedes
 andere LoRaWAN-Netz mit Gateway in Reichweite). Die Firmware lässt sich damit auch **nur für LoRaWAN** nutzen –
@@ -615,13 +584,13 @@ Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "re
 
 > Class A: Ein Downlink kommt erst nach der nächsten Meldung des Geräts an. Im Tiefschlaf gehen Ausgänge nicht.
 
-## Neu in 1.11.5
+### Neu in 1.11.5
 
 - **Update-Hinweis in der Weboberfläche:** Meldet machsdir.io eine neuere Firmware, zeigt das Gerät „Firmware x.y.z ist verfügbar“
   mit dem Knopf „In machsdir.io aktualisieren“ – er öffnet die Installationsseite mit vorausgewähltem Board und Betriebsart.
   (Das Aktualisieren selbst läuft weiter per USB im Browser; Einstellungen bleiben erhalten.)
 
-## Neu in 1.11.4
+### Neu in 1.11.4
 
 - Helligkeit: neu **VEML7700/VEML6030** auf 0x10 (`veml7700:0`); VEML6075 (UV) wird erkannt und als „keine Helligkeit“ gemeldet.
 - Erkennung auf 0x39/0x49 sicherer: erst ID-Register lesen, dann zuordnen. Ein APDS-Chip wird nicht mehr fälschlich
@@ -633,23 +602,23 @@ Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "re
 - Das Gerät meldet den I²C-Bus beim ersten Bericht und alle 6 Stunden an machsdir.io (Adressen, eingeschaltete I²C-Module,
   Diagnose; nur über WLAN und nur, wenn ein I²C-Modul an ist). machsdir.io zeigt daraus unbekannte und ungenutzte Sensoren.
 
-## Neu in 1.11.3
+### Neu in 1.11.3
 
 - Helligkeit: Erkennung auf 0x39/0x49 robuster – TSL2561 auch als Nachbau (Steuerregister statt ID), dazu
   **APDS-9930/TSL2572** (`apds9930:0`). Wird ein Chip nicht erkannt, zeigt die Weboberfläche Adresse und ID-Bytes an.
 
-## Neu in 1.11.2
+### Neu in 1.11.2
 
 - Modul „Helligkeit“ erkennt neben dem BH1750 (0x23/0x5C) auch **TSL2561** (0x39/0x49) und **APDS-9960** (0x39) automatisch –
   viele als „Lichtsensor“ verkaufte Platinen tragen einen dieser Chips. Messwert als `tsl2561:0` bzw. `apds9960:0` (lx).
 - Die I²C-Suche in der Weboberfläche benennt 0x39 und 0x49.
 
-## Neu in 1.11.1
+### Neu in 1.11.1
 
 - Funk-Region (Funkstandard) lässt sich auch in machsdir.io unter Schnittstellen → Gerät einstellen (nur über WLAN).
 - Hinweis zum offenen Geräte-WLAN klarer; Region ohne Bestätigungs-Häkchen, der Hinweis zum Funkrecht bleibt.
 
-## Neu in 1.11.0
+### Neu in 1.11.0
 
 - **Einrichtungs-Assistent** beim ersten Aufruf der Weboberfläche (Geräte-WLAN absichern → WLAN → machsdir.io → Module/Funk).
   Das Geräte-WLAN `machsdir-XXXX` bekommt dabei **automatisch ein Passwort**. Bestehende Geräte mit offenem Geräte-WLAN
@@ -661,7 +630,7 @@ Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "re
 - **I²C-Fehlersuche:** „I²C-Bus durchsuchen“ zeigt alle Adressen; fehlende Sensoren werden alle 30 s erneut gesucht,
   der BH1750 nach Aussetzern neu gestartet.
 
-## Neu in 1.10.0
+### Neu in 1.10.0
 
 - **Abschalten bei Verbindungsverlust (je Ausgang):** Für Relais und Dimmer lässt sich eine Frist in Minuten
   einstellen (1–1440). Hat das Gerät so lange keinen Kontakt zu machsdir.io (Bericht, Abfrage oder MQTT) und wurde der
@@ -669,6 +638,9 @@ Downlink mit `encodeDownlink`: `{ "interval": 900 }` · `{ "act": [ { "key": "re
   bis ein neuer Befehl kommt, auch wenn die Verbindung zurückkehrt.
 - Weboberfläche: neues Feld „Aus nach … Minuten ohne Verbindung“ je Ausgang, Anzeige „aus – Verbindung verloren“.
 - Bericht an machsdir.io enthält die Frist (`fs`) und den Zustand (`tripped`); machsdir.io zeigt beides beim Ausgang an.
+
+</details>
+<!-- aeltere-versionen:end -->
 
 ## Ausgänge (Aktoren)
 
