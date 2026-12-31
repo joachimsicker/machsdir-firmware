@@ -71,7 +71,7 @@ jobs:
         run: |
           FAIL=""
           node() {
-            if arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" tools/firmware/machsdir-node 2>&1 | tee build.log; then return; fi
+            if arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" "${SK:-tools/firmware/machsdir-node}" 2>&1 | tee build.log; then return; fi
             E=$(grep -m1 -E ': (fatal )?error: ' build.log | sed -E 's#^.*/(tools/firmware/)#\1#' | cut -c1-300 || true)
             [ -n "$QUIET" ] && { FAIL="$FAIL $1"; return; }   # erster Versuch mit PSRAM: still, der Rückfall meldet sich
             case "$1" in heltec|esp32) echo "::error title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}";; *) echo "::warning title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}";; esac
@@ -103,6 +103,20 @@ jobs:
           # Akku-Boards mit ESP32-C6 (1.18.38): eigene Standard-Pins, XIAO mit Antennenschalter, FireBeetle mit Akkumessung
           node xiao-c6    "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
           node fb-c6      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_FB_C6"
+          # Zigbee-Funkstrecke (1.19.0): Sender = Bibliothek „Zigbee ED“, Empfänger = „Zigbee ZCZR“ (Espressif liefert sie getrennt).
+          # Eigene Partitionstabelle (großes Programm + zb_storage/zb_fct) – nur in einer Kopie des Sketches, die anderen Boards bleiben unberührt.
+          rm -rf zbsk && mkdir -p zbsk && cp -r tools/firmware/machsdir-node zbsk/machsdir-node && cp tools/firmware/partitions/md_zigbee_4MB.csv zbsk/machsdir-node/partitions.csv
+          ZBMAX="--build-property upload.maximum_size=3407872"
+          zb() { SK=zbsk/machsdir-node node "$@"; }
+          zb c6-zs      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX"
+          zb c6-zr      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX"
+          zb xiao-c6-zs "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
+          zb xiao-c6-zr "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
+          zb fb-c6-zs   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_FB_C6"
+          zb fb-c6-zr   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_FB_C6"
+          # Arduino Nesso N1: LoRa (SX1262) und Zigbee zugleich – zwei getrennte Funkteile
+          zb nesso-zs   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_NESSO"
+          zb nesso-zr   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_NESSO"
           # Weitere Seeed-XIAO- und FireBeetle-Boards (1.18.39)
           node xiao-s3    "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_S3"
           node xiao-c3    "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_C3"
@@ -171,6 +185,9 @@ jobs:
         if: always()
         run: |
           bash tools/dev/ci-licenses.sh esp32-core-c5 ~/.arduino15/packages/esp32 || echo "::warning::Lizenztexte nicht gesichert"   # Core 3.3 (C5)
+          # Zigbee (ZBOSS, nur vorkompiliert): keine eigene LICENSE-Datei – die Lizenz steht im Kopf von zboss_api.h
+          Z=$(find ~/.arduino15/packages/esp32/tools -path '*esp-zboss-lib/include/zboss_api.h' | head -1)
+          [ -n "$Z" ] && mkdir -p keep && sed -n '1,/\*\//p' "$Z" > keep/ZBOSS-LICENSE.txt || echo "::warning::zboss_api.h nicht gefunden"
           rm -rf ~/.arduino15/staging ~/.cache/arduino ~/.arduino15/packages/esp32
           df -h / | tail -1
 
@@ -180,7 +197,7 @@ jobs:
           # Einzelteile für „Im Browser installieren“: Bootloader, Partitionstabelle, boot_app0 und Programm.
           # Der Bereich mit den Einstellungen (NVS, 0x9000) bleibt so bei einem Update erhalten – das Gesamtabbild
           # (.merged.bin) würde ihn überschreiben. Es liegt nur noch zum Herunterladen bei (esptool, eigene Werkzeuge).
-          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso xiao-c6 fb-c6 xiao-s3 xiao-c3 xiao-c5 fb-e poe wt32; do
+          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso xiao-c6 fb-c6 xiao-s3 xiao-c3 xiao-c5 fb-e poe wt32 c6-zs c6-zr xiao-c6-zs xiao-c6-zr fb-c6-zs fb-c6-zr nesso-zs nesso-zr; do
             d=out/node-$f
             [ -f $d/machsdir-node.ino.merged.bin ] && cp $d/machsdir-node.ino.merged.bin fw/machsdir-node-$f.bin
             [ -f $d/machsdir-node.ino.bin ] && cp $d/machsdir-node.ino.bin fw/machsdir-node-$f.app.bin
@@ -206,6 +223,7 @@ jobs:
           # OneWire hat keine eigene LICENSE-Datei – die Lizenz steht im Kopf von OneWire.cpp
           F=$(find ~/Arduino/libraries -name OneWire.cpp | head -1)
           [ -n "$F" ] && sed -n '1,/\*\//p' "$F" > fw/licenses/OneWire-LICENSE.txt || echo "::warning::OneWire.cpp nicht gefunden"
+          [ -f keep/ZBOSS-LICENSE.txt ] && cp keep/ZBOSS-LICENSE.txt fw/licenses/ZBOSS-LICENSE.txt
           # Lizenztexte der Cores (vor dem Aufräumen gesichert, siehe tools/dev/ci-licenses.sh)
           [ -d keep/licenses ] && cp -r keep/licenses/. fw/licenses/ || echo "::warning::keine Core-Lizenzen gesichert"
           ls fw/licenses || true
