@@ -17,11 +17,11 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.18.39 – Weitere Seeed-XIAO-Boards und FireBeetle 2 ESP32-E](#neu-in-11839--weitere-seeed-xiao-boards-und-firebeetle-2-esp32-e)
 - [Neu in 1.18.38 – Akku-Boards: Seeed XIAO ESP32-C6 und DFRobot FireBeetle 2 ESP32-C6](#neu-in-11838--akku-boards-seeed-xiao-esp32-c6-und-dfrobot-firebeetle-2-esp32-c6)
 - [Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell](#neu-in-11837--nur-lorawan-strom-modus-und-intervall-auch-in-machsdirio-aktuell)
 - [Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku](#neu-in-11836--funkstrecke-sender-schlafen-auf-akku)
 - [Neu in 1.18.35 – Tiefschlaf: Sensoren schlafen mit, Nesso schläft auf Akku von selbst](#neu-in-11835--tiefschlaf-sensoren-schlafen-mit-nesso-schläft-auf-akku-von-selbst)
-- [Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung](#neu-in-11834--nur-lorawan-wlan-wirklich-nur-zur-einrichtung)
 - [Ältere Versionen](#ältere-versionen)
 - [Ausgänge (Aktoren)](#ausgänge-aktoren)
 - [Ohne Cloud steuern](#ohne-cloud-steuern)
@@ -68,6 +68,17 @@ ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
 
+## Neu in 1.18.39 – Weitere Seeed-XIAO-Boards und FireBeetle 2 ESP32-E
+
+Vier weitere Boards mit eigenem Build. Alle sind **vorbereitet und kompilieren, aber noch nicht auf echter Hardware erprobt**.
+
+- **Seeed XIAO ESP32-S3** (`machsdir-node-xiao-s3`, `-DMD_XIAO_S3`): I²C D4/D5 (GPIO 5/6), 1-Wire D3 (4), PIR D0 (1), Kontakt D1 (2), Bodenfeuchte D2 (3), Fotowiderstand D8 (7), Ultraschall D9/D10 (8/9). Alle Stifte messen (ADC1). Tiefschlaf laut Seeed etwa 14 µA.
+- **Seeed XIAO ESP32-C3** (`machsdir-node-xiao-c3`, `-DMD_XIAO_C3`): I²C D4/D5 (GPIO 6/7), 1-Wire D10 (10), PIR D1 (3), Kontakt D3 (5), Bodenfeuchte und Fotowiderstand D2 (4, geteilt), Ultraschall D6/D7 (21/20). Boot-Pins D0, D8, D9 bleiben frei.
+- **Seeed XIAO ESP32-C5** (`machsdir-node-xiao-c5`, `-DMD_XIAO_C5`, WLAN 6 auf 2,4 und 5 GHz): I²C D4/D5 (GPIO 23/24), 1-Wire D3 (7), PIR D1 (0), Kontakt, Bodenfeuchte und Fotowiderstand D0 (1, geteilt – einziger Analog-Stift). **Akkuspannung** über den Teiler an GPIO 6; die Firmware schaltet die Messung mit GPIO 26 nur kurz ein (`MD_BAT_EN`).
+- **DFRobot FireBeetle 2 ESP32-E** (`machsdir-node-fb-e`, `-DMD_FB_E`, ESP32-WROOM-32E): I²C 21/22, 1-Wire 4 (D12), PIR 25 (D2), Kontakt 26 (D3), Bodenfeuchte 34 (A2), Fotowiderstand 35 (A3), Ultraschall 13/14 (D7/D6). GPIO 0, 1, 2, 3 und 12 (Boot-Pins, LED, USB-Seriell) bleiben frei; Taste GPIO 27.
+- Manifeste für „Im Browser installieren“, Bau-Workflow ergänzt (C5-Variante im Schritt mit Core 3.3).
+- Belegung nach den Seeed- und DFRobot-Wikis (31.12.2026). THIRD-PARTY-NOTICES: SparkFun-BMI270-Bibliothek (Nesso N1) nachgetragen, Abschnitt „Marken und Abbildungen“.
+
 ## Neu in 1.18.38 – Akku-Boards: Seeed XIAO ESP32-C6 und DFRobot FireBeetle 2 ESP32-C6
 
 Zwei verbreitete Boards, die für Akkubetrieb gebaut sind (Tiefschlaf laut Hersteller 15 µA bzw. 16–36 µA statt einiger mA bei einfachen DevKits). Beide sind **vorbereitet, aber noch nicht auf echter Hardware erprobt**.
@@ -113,17 +124,17 @@ Zwei verbreitete Boards, die für Akkubetrieb gebaut sind (Tiefschlaf laut Herst
 - **„Nur LoRaWAN“ schläft auf Akku von selbst:** Mit Strom „automatisch“ (Standard) schläft ein Gerät mit Ladestandsanzeige (Nesso N1) zwischen den Messungen, sobald es aus dem Akku läuft. Bisher blieb es wach, wenn nicht eigens „Tiefschlaf“ oder „Akkubetrieb“ gewählt war – der Nesso war so nach 18–24 Stunden leer. Am Ladekabel bleibt es wach; wird das Kabel im Schlaf angesteckt, startet es beim nächsten Aufwachen normal. Mit Ausgängen (Relais, Dimmer) schläft es weiterhin nicht.
 - **Schneller zurück ins WLAN (Akkubetrieb):** Kanal und Zugangspunkt der letzten Verbindung bleiben im RTC-Speicher. Nach dem Aufwachen verbindet sich das Gerät direkt, ohne alle Kanäle abzusuchen – das spart pro Runde 1–3 s Funk. Klappt es nicht, sucht der nächste Versuch wie bisher.
 
-## Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung
-
-- **WLAN aus im Betrieb „Nur LoRaWAN“ (Heltec, Nesso N1):** Bisher blieb das Gerät mit eingetragenem Heim-WLAN dauerhaft verbunden. Es holte die Uhrzeit per NTP, fragte ohne NTP-Antwort alle 5 Min. bei api.machsdir.io nach der Uhrzeit und, ohne Geräteschlüssel, alle paar Sekunden nach der Kopplung. Das kostete Akku und widersprach „WLAN nur zur Einrichtung“.
-- Jetzt ist das WLAN nur noch an: in den ersten 10 Min. nach dem Start, 10 Min. nach einem Tastendruck, solange die Weboberfläche benutzt wird oder jemand im Einrichtungs-WLAN hängt. Danach schaltet das Gerät das WLAN ganz ab (Meldung „Nur LoRaWAN: WLAN aus“ auf der seriellen Konsole).
-- Ausnahme: Mit eigenem WLAN (Insel-Hotspot oder Repeater) bleibt es an.
-
 ## Ältere Versionen
 
 <!-- aeltere-versionen:start -->
 <details>
-<summary>Frühere Versionen aufklappen (52)</summary>
+<summary>Frühere Versionen aufklappen (53)</summary>
+
+### Neu in 1.18.34 – „Nur LoRaWAN“: WLAN wirklich nur zur Einrichtung
+
+- **WLAN aus im Betrieb „Nur LoRaWAN“ (Heltec, Nesso N1):** Bisher blieb das Gerät mit eingetragenem Heim-WLAN dauerhaft verbunden. Es holte die Uhrzeit per NTP, fragte ohne NTP-Antwort alle 5 Min. bei api.machsdir.io nach der Uhrzeit und, ohne Geräteschlüssel, alle paar Sekunden nach der Kopplung. Das kostete Akku und widersprach „WLAN nur zur Einrichtung“.
+- Jetzt ist das WLAN nur noch an: in den ersten 10 Min. nach dem Start, 10 Min. nach einem Tastendruck, solange die Weboberfläche benutzt wird oder jemand im Einrichtungs-WLAN hängt. Danach schaltet das Gerät das WLAN ganz ab (Meldung „Nur LoRaWAN: WLAN aus“ auf der seriellen Konsole).
+- Ausnahme: Mit eigenem WLAN (Insel-Hotspot oder Repeater) bleibt es an.
 
 ### Neu in 1.18.33 – Nesso: LED im Tiefschlaf aus, wenn es sicher geht
 

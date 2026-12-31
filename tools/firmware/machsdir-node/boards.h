@@ -44,6 +44,21 @@ static const int MD_ADC[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
 static const int MD_RES[] = {0, 19, 20, 43, 44, 45, 46};
 static const int MD_BTN = -1;  // B1 (GPIO 0) ist zugleich die grüne LED – Werkseinstellungen über USB oder Weboberfläche
 
+// ---------- Seeed XIAO ESP32-S3 (1.18.39) – gebaut wie S3 mit -DMD_XIAO_S3 ----------
+// Quelle: wiki.seeedstudio.com/xiao_esp32s3_getting_started. 7 + 7 Stifte, USB oben (wie XIAO C6).
+// D0–D10 = GPIO 1, 2, 3, 4, 5 (SDA), 6 (SCL), 43 (TX), 44 (RX), 7, 8, 9. LED GPIO 21 (LOW = an), BOOT GPIO 0.
+// Kein Akku-Messpunkt auf der Platine (Wiki). GPIO 3 ist ein Strapping-Pin (JTAG-Quelle) – als Eingang unkritisch.
+#elif defined(MD_XIAO_S3)
+#define MD_FW_ID "xiao-s3"
+#define MD_BOARD "xiao-esp32-s3"
+#define MD_TITLE "Seeed XIAO ESP32-S3"
+#define MD_WIFI 1
+static const int MD_DEF[9] = {5, 6, 4, 1, 2, 3, 7, 8, 9};  // board:xiaos3  D4 D5 D3 D0 D1 D2 D8 D9 D10
+static const int MD_DIG[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 43, 44};
+static const int MD_ADC[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+static const int MD_RES[] = {0, 19, 20, 21, 45, 46};
+static const int MD_BTN = 0;
+
 // ---------- ESP32-S3 (DevKitC-1) ----------
 #elif defined(CONFIG_IDF_TARGET_ESP32S3)
 #define MD_FW_ID "s3"
@@ -75,6 +90,21 @@ static const int MD_DEF[9] = {12, 22, 10, 11, 25, 4, 5, 0, 1};  // board:h2
 static const int MD_DIG[] = {0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 22, 25};
 static const int MD_ADC[] = {1, 2, 3, 4, 5};
 static const int MD_RES[] = {8, 9, 23, 24, 26, 27};
+static const int MD_BTN = 9;
+
+// ---------- Seeed XIAO ESP32-C3 (1.18.39) – gebaut wie C3 mit -DMD_XIAO_C3 ----------
+// Quelle: wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started. D0–D10 = GPIO 2, 3, 4, 5, 6 (SDA), 7 (SCL), 21 (TX), 20 (RX), 8, 9, 10.
+// Analog nur D0–D3 (D3 = ADC2, unzuverlässig) – Bodenfeuchte und Fotowiderstand teilen sich D2. Wecken aus dem Tiefschlaf
+// nur GPIO 0–5: PIR auf D1, Kontakt auf D3. GPIO 2, 8, 9 sind Strapping-Pins, GPIO 9 = BOOT. Kein Akku-Messpunkt (Wiki).
+#elif defined(MD_XIAO_C3)
+#define MD_FW_ID "xiao-c3"
+#define MD_BOARD "xiao-esp32-c3"
+#define MD_TITLE "Seeed XIAO ESP32-C3"
+#define MD_WIFI 1
+static const int MD_DEF[9] = {6, 7, 10, 3, 5, 4, 4, 21, 20};  // board:xiaoc3  D4 D5 D10 D1 D3 D2 D2 D6 D7
+static const int MD_DIG[] = {2, 3, 4, 5, 6, 7, 10, 20, 21};
+static const int MD_ADC[] = {2, 3, 4};
+static const int MD_RES[] = {8, 9, 18, 19};
 static const int MD_BTN = 9;
 
 // ---------- ESP32-C3 (DevKitM-1) ----------
@@ -139,6 +169,24 @@ static const int MD_RES[] = {0, 4, 5, 8, 9, 12, 13, 15};
 static const int MD_BTN = 9;
 
 // ---------- ESP32-C5 (DevKitC-1: 2,4 + 5 GHz WLAN, Wi-Fi 6) – braucht Arduino-Core ab 3.3 ----------
+// ---------- Seeed XIAO ESP32-C5 (1.18.39) – gebaut wie C5 mit -DMD_XIAO_C5 ----------
+// Quelle: wiki.seeedstudio.com/xiao_esp32c5_getting_started. D0–D10 = GPIO 1, 0, 25, 7, 23 (SDA), 24 (SCL), 11 (TX), 12 (RX), 8, 9, 10.
+// Analog am Stift nur D0 (GPIO 1) – Kontakt, Bodenfeuchte und Fotowiderstand teilen ihn. Akku: GPIO 6 über Teiler 1:2,
+// Messung mit GPIO 26 = HIGH einschalten. BOOT GPIO 28, LED GPIO 27. GPIO 2–5 (JTAG) frei lassen.
+#elif defined(MD_XIAO_C5)
+#define MD_FW_ID "xiao-c5"
+#define MD_BOARD "xiao-esp32-c5"
+#define MD_TITLE "Seeed XIAO ESP32-C5"
+#define MD_WIFI 1
+#define MD_BAT_ADC 6
+#define MD_BAT_MUL 2
+#define MD_BAT_EN 26
+static const int MD_DEF[9] = {23, 24, 7, 0, 1, 1, 1, 25, 11};  // board:xiaoc5  D4 D5 D3 D1 D0 D0 D0 D2 D6
+static const int MD_DIG[] = {0, 1, 7, 8, 9, 10, 11, 12, 23, 24, 25};
+static const int MD_ADC[] = {1};
+static const int MD_RES[] = {2, 3, 4, 5, 6, 26, 27, 28};
+static const int MD_BTN = 28;
+
 #elif defined(CONFIG_IDF_TARGET_ESP32C5)
 #define MD_FW_ID "c5"
 #define MD_BOARD "esp32-c5"
@@ -214,6 +262,21 @@ static const int MD_BTN = 34;  // Taste BUT1 (10 kΩ Pull-up)
 #define MD_HAS_INONLY 1
 
 // ---------- ESP32 (DevKitC, DevKit V1) ----------
+// ---------- DFRobot FireBeetle 2 ESP32-E (1.18.39) – gebaut wie ESP32 mit -DMD_FB_E ----------
+// Quelle: wiki.dfrobot.com/dfr0654 (Pinout-Bild, Pin-Tabelle). Modul ESP32-WROOM-32E, USB-C (CH340), Akkubuchse PH2.0.
+// Leiste links (18): RST 3V3 NC GND EN 18 23 19 22 21 2 13 14 0 26 25 1 3; rechts ab Höhe Stift 5 (14): VCC 3V3 GND 22 21 15 35 34 39 36 12 4 16 17.
+// Taste GPIO 27, LED GPIO 2, RGB-LED GPIO 5. PIR/Kontakt auf GPIO 25/26 wecken aus dem Tiefschlaf. Kein Akku-Messpunkt laut Wiki.
+#elif defined(MD_FB_E)
+#define MD_FW_ID "fb-e"
+#define MD_BOARD "firebeetle2-esp32-e"
+#define MD_TITLE "FireBeetle 2 ESP32-E"
+#define MD_WIFI 1
+static const int MD_DEF[9] = {21, 22, 4, 25, 26, 34, 35, 13, 14};  // board:fbe
+static const int MD_DIG[] = {4, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26};  // ohne 34–39 (nur Eingang) und 12 (Strapping: Flash-Spannung)
+static const int MD_ADC[] = {34, 35, 36, 39};  // nur ADC1 an der Leiste (ADC2 geht nicht mit WLAN)
+static const int MD_RES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 27};
+static const int MD_BTN = 27;
+
 #elif defined(CONFIG_IDF_TARGET_ESP32)
 #define MD_FW_ID "esp32"
 #define MD_BOARD "esp32"

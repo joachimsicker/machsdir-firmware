@@ -1,0 +1,29 @@
+{
+  "name": "machsdir.io Firmware (DFRobot FireBeetle 2 ESP32-E)",
+  "version": "1.9.0",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        {
+          "path": "machsdir-node-fb-e.bootloader.bin",
+          "offset": 4096
+        },
+        {
+          "path": "machsdir-node-fb-e.partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "machsdir-node-fb-e.app.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

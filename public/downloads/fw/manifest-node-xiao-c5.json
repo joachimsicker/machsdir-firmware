@@ -1,0 +1,29 @@
+{
+  "name": "machsdir.io Firmware (Seeed XIAO ESP32-C5)",
+  "version": "1.9.0",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C5",
+      "parts": [
+        {
+          "path": "machsdir-node-xiao-c5.bootloader.bin",
+          "offset": 8192
+        },
+        {
+          "path": "machsdir-node-xiao-c5.partitions.bin",
+          "offset": 32768
+        },
+        {
+          "path": "boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "path": "machsdir-node-xiao-c5.app.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ]
+}

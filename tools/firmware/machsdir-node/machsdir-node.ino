@@ -123,7 +123,7 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.38";
+static const char* FW = "machsdir-node/1.18.39";
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -382,7 +382,15 @@ static void readLive() {
 #endif
 #elif defined(MD_BAT_ADC)
   {  // 1.18.38: Akku über Spannungsteiler (FireBeetle 2 ESP32-C6); unplausible Werte = kein Akku
+#ifdef MD_BAT_EN
+    pinMode(MD_BAT_EN, OUTPUT);
+    digitalWrite(MD_BAT_EN, HIGH);  // 1.18.39: Messung einschalten (XIAO ESP32-C5), danach wieder aus – spart Strom
+    delay(3);
+#endif
     int mv = analogReadMilliVolts(MD_BAT_ADC) * MD_BAT_MUL;
+#ifdef MD_BAT_EN
+    digitalWrite(MD_BAT_EN, LOW);
+#endif
     batMv = mv > 2500 && mv < 4500 ? mv : 0;
   }
 #endif
