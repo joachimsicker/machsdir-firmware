@@ -13,7 +13,8 @@ on:
 
 env:
   ESP32_CORE: '3.2.0'        # Espressif Arduino-Core
-  ESP32_CORE_C5: '3.3.5'     # für C5 (C5 erst ab 3.3). Nicht „neueste“: ab 4.0 gibt es BLEDevice.h nicht mehr (neue BLE-API)
+  ESP32_CORE_C5: '3.3.5'
+  ESP32_CORE_ZB: '3.3.8'     # Zigbee-Funkstrecke: erst ab 3.3 hat ZigbeeEP eigene Cluster (zbCustomClusterCommand) – lokal mit 3.3.8 gebaut und getestet     # für C5 (C5 erst ab 3.3). Nicht „neueste“: ab 4.0 gibt es BLEDevice.h nicht mehr (neue BLE-API)
   RADIOLIB: '7.7.1'          # RadioLib 7.x (8.x hat eine neue Schnittstelle)
   ARDUINOJSON: '7.4.3'
   ONEWIRE: '2.3.8'
@@ -103,20 +104,6 @@ jobs:
           # Akku-Boards mit ESP32-C6 (1.18.38): eigene Standard-Pins, XIAO mit Antennenschalter, FireBeetle mit Akkumessung
           node xiao-c6    "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
           node fb-c6      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_FB_C6"
-          # Zigbee-Funkstrecke (1.19.0): Sender = Bibliothek „Zigbee ED“, Empfänger = „Zigbee ZCZR“ (Espressif liefert sie getrennt).
-          # Eigene Partitionstabelle (großes Programm + zb_storage/zb_fct) – nur in einer Kopie des Sketches, die anderen Boards bleiben unberührt.
-          rm -rf zbsk && mkdir -p zbsk && cp -r tools/firmware/machsdir-node zbsk/machsdir-node && cp tools/firmware/partitions/md_zigbee_4MB.csv zbsk/machsdir-node/partitions.csv
-          ZBMAX="--build-property upload.maximum_size=3407872"
-          zb() { SK=zbsk/machsdir-node node "$@"; }
-          zb c6-zs      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX"
-          zb c6-zr      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX"
-          zb xiao-c6-zs "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
-          zb xiao-c6-zr "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
-          zb fb-c6-zs   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_FB_C6"
-          zb fb-c6-zr   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_FB_C6"
-          # Arduino Nesso N1: LoRa (SX1262) und Zigbee zugleich – zwei getrennte Funkteile
-          zb nesso-zs   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_NESSO"
-          zb nesso-zr   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_NESSO"
           # Weitere Seeed-XIAO- und FireBeetle-Boards (1.18.39)
           node xiao-s3    "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_S3"
           node xiao-c3    "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_C3"
@@ -181,10 +168,41 @@ jobs:
           arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --build-property "compiler.cpp.extra_flags=-DMD_XIAO_C5" --export-binaries --output-dir out/node-xiao-c5 tools/firmware/machsdir-node
           EOS
 
+      - name: Zigbee-Funkstrecke (Core 3.3.8, ersetzt den Core)
+        # 1.19.0: Mit Core 3.2.0 scheiterten alle Zigbee-Builds („zbCustomClusterCommand … does not override“)
+        continue-on-error: true   # Zigbee darf die übrige Firmware nicht aufhalten
+        run: |
+          URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          rm -rf ~/.arduino15/packages/esp32 ~/.cache/arduino
+          arduino-cli core install "esp32:esp32@${ESP32_CORE_ZB}" --additional-urls "$URL"
+          arduino-cli core list
+          FAIL=""
+          node() {
+            if arduino-cli compile --fqbn "$2" $3 --export-binaries --output-dir "out/node-$1" "${SK:-tools/firmware/machsdir-node}" 2>&1 | tee build.log; then return; fi
+            E=$(grep -m1 -E ': (fatal )?error: ' build.log | sed -E 's#^.*/(tools/firmware/)#\1#' | cut -c1-300 || true)
+            echo "::warning title=machsdir Sensor $1 nicht gebaut::${E:-siehe Log}"
+            FAIL="$FAIL $1"
+          }
+          # Zigbee-Funkstrecke (1.19.0): Sender = Bibliothek „Zigbee ED“, Empfänger = „Zigbee ZCZR“ (Espressif liefert sie getrennt).
+          # Eigene Partitionstabelle (großes Programm + zb_storage/zb_fct) – nur in einer Kopie des Sketches, die anderen Boards bleiben unberührt.
+          rm -rf zbsk && mkdir -p zbsk && cp -r tools/firmware/machsdir-node zbsk/machsdir-node && cp tools/firmware/partitions/md_zigbee_4MB.csv zbsk/machsdir-node/partitions.csv
+          ZBMAX="--build-property upload.maximum_size=3407872"
+          zb() { SK=zbsk/machsdir-node node "$@"; }
+          zb c6-zs      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX"
+          zb c6-zr      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX"
+          zb xiao-c6-zs "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
+          zb xiao-c6-zr "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
+          zb fb-c6-zs   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_FB_C6"
+          zb fb-c6-zr   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_FB_C6"
+          # Arduino Nesso N1: LoRa (SX1262) und Zigbee zugleich – zwei getrennte Funkteile
+          zb nesso-zs   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=ed"   "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_NESSO"
+          zb nesso-zr   "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app,ZigbeeMode=zczr" "$ZBMAX --build-property compiler.cpp.extra_flags=-DMD_NESSO"
+          echo "Nicht gebaut:${FAIL:- keins}"
+
       - name: Aufräumen (ESP32)
         if: always()
         run: |
-          bash tools/dev/ci-licenses.sh esp32-core-c5 ~/.arduino15/packages/esp32 || echo "::warning::Lizenztexte nicht gesichert"   # Core 3.3 (C5)
+          bash tools/dev/ci-licenses.sh esp32-core-c5 ~/.arduino15/packages/esp32 || echo "::warning::Lizenztexte nicht gesichert"   # Core 3.3 (C5 und Zigbee)
           # Zigbee (ZBOSS, nur vorkompiliert): keine eigene LICENSE-Datei – die Lizenz steht im Kopf von zboss_api.h
           Z=$(find ~/.arduino15/packages/esp32/tools -path '*esp-zboss-lib/include/zboss_api.h' | head -1)
           [ -n "$Z" ] && mkdir -p keep && sed -n '1,/\*\//p' "$Z" > keep/ZBOSS-LICENSE.txt || echo "::warning::zboss_api.h nicht gefunden"
