@@ -20,6 +20,7 @@ cp "$C/mdp.h" tools/firmware/machsdir-node/mdp.h          # LoRaWAN-Datenformat 
 cp "$C/hwinfo.h" tools/firmware/machsdir-node/hwinfo.h    # Board-Infos (Chip, Schnittstellen)
 cp "$C/ble.h" tools/firmware/machsdir-node/ble.h          # Bluetooth (NimBLE): Einrichtung per Handy, BTHome
 cp "$C/ha.h" tools/firmware/machsdir-node/ha.h            # Home Assistant: MQTT Discovery (1.18)
+cp "$C/zb.h" tools/firmware/machsdir-node/zb.h            # Zigbee-Funkstrecke (1.19.0, ESP32-C6/C5)
 # Weboberfläche auch für den Raspberry Pi (Go, eingebettet)
 mkdir -p tools/cli
 sed -n '/R"HTML(/,/)HTML"/p' "$C/webui.h" | sed '1s/.*R"HTML(//; $s/)HTML".*//' > tools/cli/webui.html

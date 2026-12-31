@@ -111,6 +111,11 @@ body.wz main>section:not(#wiz),body.wz #apbanner,body.wz #apsec{display:none}
 <div class="m" data-t="llaw"></div>
 <div class="banner" data-t="llegal"></div>
 <div class="row"><button id="lsave" data-t="save"></button></div></details></section>
+<section class="card fold" data-tab="net" id="sec-zb" hidden><h2>Zigbee</h2>
+<div class="m" id="zbd"></div>
+<div id="zbstat" style="margin:8px 0"></div>
+<div class="row"><button type="button" class="sec" id="zbopen" hidden data-t="zb_open"></button><button type="button" class="sec" id="zbleave" data-t="zb_leave"></button></div>
+</section>
 <section class="card fold" data-tab="net" id="sec-lw" hidden><h2 data-t="lw"></h2>
 <div class="m" data-t="lw_d"></div>
 <div id="lwstat" style="margin:8px 0"></div>
@@ -145,7 +150,7 @@ body.wz main>section:not(#wiz),body.wz #apbanner,body.wz #apsec{display:none}
 <div class="grid"><div><label data-t="name"></label><input id="name" maxlength="24"></div>
 <div><label data-t="interval"></label><select id="interval"></select></div></div>
 <div class="m" data-t="interval_h"></div>
-<div id="pwrbox"><label data-t="pwr"></label><select id="pwr"><option value="0" data-t="pw0"></option><option value="1" data-t="pw1"></option><option value="2" data-t="pw2"></option><option value="3" data-t="pw3" id="pw3o" hidden></option></select><div class="m" id="pwrh"></div></div>
+<div id="pwrbox"><label data-t="pwr"></label><select id="pwr"><option value="0" data-t="pw0"></option><option value="1" data-t="pw1"></option><option value="2" data-t="pw2"></option><option value="3" data-t="pw3" id="pw3o" hidden></option><option value="4" data-t="pw4" id="pw4o" hidden></option></select><div class="m" id="pwrh"></div></div>
 <div id="webbox"><label data-t="webui"></label><select id="webui"><option value="0" data-t="wu0"></option><option value="1" data-t="wu1"></option></select><div class="m" data-t="wu_h"></div></div>
 <div id="imubox" hidden><label data-t="imu"></label><select id="imu"><option value="0" data-t="im0"></option><option value="1" data-t="im1"></option><option value="2" data-t="im2"></option></select><div class="m" data-t="im_h"></div>
 <div id="imudoor"><label data-t="imz"></label><div class="m" id="imzst"></div><button type="button" id="imzset" data-t="imz_set"></button> <button type="button" id="imzdel" data-t="imz_del" hidden></button>
@@ -216,6 +221,8 @@ const MODS=[
 const I2C=['bh1750','bme280','sht','aht20','bme680','scd4x','sgp','ina','vl53','mpu6050','tsl2591'];
 const UNIT={temperature:'°C',humidity:'%',pressure:'hPa',illuminance:'lx',moisture:'%',raw_mv:'mV',light:'%',distance:'cm',co2:'ppm',eco2:'ppm',tvoc:'ppb',pm1:'µg/m³',pm25:'µg/m³',pm10:'µg/m³',voltage:'V',current:'A',power:'W',energy:'kWh',flow:'l/min',volume:'l',rain:'mm',rain_rate:'mm/h',per_min:'/min',weight:'kg',pitch:'°',roll:'°',vibration:'g',gas:'%',gas_resistance:'kΩ',resistance:'Ω'};
 const $=id=>document.getElementById(id);
+Object.assign(T,de?{pw4:'Akkubetrieb – nur Zigbee',pw_h4:'Schläft zwischen den Messungen und funkt die Werte per Zigbee an den Empfänger – ohne WLAN. Nach dem Einschalten bleibt die Weboberfläche 5 Minuten erreichbar.',rd_zb:'Zigbee',zb_s:'Sender',zb_r:'Empfänger',zb_ds:'Dieses Gerät funkt seine Messwerte per Zigbee an einen Zigbee-Empfänger (zweites ESP32-C6 am Strom mit WLAN). Zum Koppeln am Empfänger „Netz öffnen“ drücken, dann diesen Sender neu starten.',zb_dr:'Dieses Gerät ist der Zigbee-Empfänger: Es nimmt die Werte seiner Sender an und reicht sie per WLAN an machsdir.io weiter. Für wenige Sender gedacht (bis etwa 10).',zb_open:'Netz zur Kopplung öffnen (3 Min.)',zb_leave:'Zigbee-Netz vergessen',zb_q:'Zigbee-Netz vergessen? Das Gerät startet neu und muss danach neu gekoppelt werden.',zb_con:'verbunden',zb_nocon:'nicht verbunden',zb_opn:'offen zur Kopplung noch {n} s',zb_ch:'Kanal',zb_tx:'gesendet',zb_rx:'empfangen',zb_fw:'weitergereicht',zb_rs:'Gespeichert – das Gerät startet neu.'}
+:{pw4:'Battery – Zigbee only',pw_h4:'Sleeps between readings and sends the values via Zigbee to the receiver – no Wi-Fi. After power-on the web interface stays reachable for 5 minutes.',rd_zb:'Zigbee',zb_s:'Sender',zb_r:'Receiver',zb_ds:'This device sends its readings via Zigbee to a Zigbee receiver (a second ESP32-C6 on mains power with Wi-Fi). To pair, press “Open network” on the receiver, then restart this sender.',zb_dr:'This device is the Zigbee receiver: it takes the values of its senders and passes them on to machsdir.io via Wi-Fi. Meant for a few senders (up to about 10).',zb_open:'Open network for pairing (3 min)',zb_leave:'Forget Zigbee network',zb_q:'Forget the Zigbee network? The device restarts and has to be paired again.',zb_con:'connected',zb_nocon:'not connected',zb_opn:'open for pairing for {n} s',zb_ch:'channel',zb_tx:'sent',zb_rx:'received',zb_fw:'passed on',zb_rs:'Saved – the device restarts.'});
 document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T[e.dataset.t]);
 let S=null,first=true;
 function msg(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(msg.h);msg.h=setTimeout(()=>m.style.display='none',4000)}
@@ -343,8 +350,8 @@ function render(s){S=s;renderHw(s.hw);renderHs(s);renderBle(s);if($('tlserr'))$(
  if(s.found&&s.found.hx_raw!==undefined&&$('hxcal'))$('hxcal').textContent='raw '+s.found.hx_raw;
  if(s.soil_mv!==undefined&&$('soilcal'))$('soilcal').textContent=s.cfg.mods.soil_dry+' / '+s.cfg.mods.soil_wet+' mV · '+s.soil_mv+' mV';
  if(first&&s.scan){const sc=s.scan;$('sec-scan').hidden=!sc.available;$('opmode').checked=sc.mode>0;$('scan_wifi').checked=sc.wifi;$('probes').checked=sc.probes;$('commands').checked=sc.commands;opShow()}
- imuSt(s);renderRadios(s);{const ml=memLow(s);['memwarn','memwarn2'].forEach(i=>{const e=$(i);if(e){e.hidden=!ml;if(ml)e.textContent=memNote(s)}})}
- if(first){first=false;const c=s.cfg;$('name').value=c.name;ivFill(c.interval);$('pwrbox').hidden=!s.pwr_ok;$('pw3o').hidden=!s.pwr_ble;$('webui').value=c.web||0;if(s.band5){$('wbandbox').hidden=false;$('wband').value=c.wband||0}if(c.imu!==undefined){$('imubox').hidden=false;$('imu').value=c.imu;$('imuang').value=c.imuang||30}$('pwr').value=c.pwr||0;pwrHint();$('mquser').value=c.mquser||'';$('mqpass').placeholder=c.mqpass_set?'••••••':'';$('ha').checked=!!c.ha;$('hapre').value=c.hapre&&c.hapre!=='homeassistant'?c.hapre:'';$('server').value=c.server;if(s.ble){$('bleimp').checked=c.bleimp!==false;$('bth').value=c.bth||0}if(s.hs){$('hsmode').value=c.hs||0;$('hsssid').value=c.hsssid||'';$('hsssid').placeholder=s.hs.ssid;[['hsm2',s.hs.rep],['hsm1',s.hs.island]].forEach(([id,ok])=>{if(!ok){$(id).disabled=true;$(id).textContent+=' ('+T.hs_na+')'}});hsShow()}if(c.tlsoff!==undefined){$('tlsbox').hidden=false;$('sec-sec').hidden=false;$('tlschk').checked=!c.tlsoff;$('castate').textContent=c.ca_set?T.ca_set:'';$('cadel').hidden=!c.ca_set}$('ssid').value=c.ssid;
+ imuSt(s);renderRadios(s);zbSt(s);{const ml=memLow(s);['memwarn','memwarn2'].forEach(i=>{const e=$(i);if(e){e.hidden=!ml;if(ml)e.textContent=memNote(s)}})}
+ if(first){first=false;const c=s.cfg;$('name').value=c.name;ivFill(c.interval);$('pwrbox').hidden=!s.pwr_ok;$('pw3o').hidden=!s.pwr_ble;$('pw4o').hidden=!s.pwr_zb;$('webui').value=c.web||0;if(s.band5){$('wbandbox').hidden=false;$('wband').value=c.wband||0}if(c.imu!==undefined){$('imubox').hidden=false;$('imu').value=c.imu;$('imuang').value=c.imuang||30}$('pwr').value=c.pwr||0;pwrHint();$('mquser').value=c.mquser||'';$('mqpass').placeholder=c.mqpass_set?'••••••':'';$('ha').checked=!!c.ha;$('hapre').value=c.hapre&&c.hapre!=='homeassistant'?c.hapre:'';$('server').value=c.server;if(s.ble){$('bleimp').checked=c.bleimp!==false;$('bth').value=c.bth||0}if(s.hs){$('hsmode').value=c.hs||0;$('hsssid').value=c.hsssid||'';$('hsssid').placeholder=s.hs.ssid;[['hsm2',s.hs.rep],['hsm1',s.hs.island]].forEach(([id,ok])=>{if(!ok){$(id).disabled=true;$(id).textContent+=' ('+T.hs_na+')'}});hsShow()}if(c.tlsoff!==undefined){$('tlsbox').hidden=false;$('sec-sec').hidden=false;$('tlschk').checked=!c.tlsoff;$('castate').textContent=c.ca_set?T.ca_set:'';$('cadel').hidden=!c.ca_set}$('ssid').value=c.ssid;
   $('key').placeholder=c.key_set?'mdk_… ('+T.set+')':'mdk_…';$('pass').placeholder=c.pass_set?'•••••• ('+T.set+')':'';$('uipass').placeholder=c.uipass_set?'•••••• ('+T.set+')':'';$('appass').placeholder=c.appass_set?'•••••• ('+T.set+')':T.appass_open;
   $('ssid2').value=c.ssid2||'';$('ssid3').value=c.ssid3||'';$('pass2').placeholder=c.pass2_set?'•••••• ('+T.set+')':'';$('pass3').placeholder=c.pass3_set?'•••••• ('+T.set+')':'';$('wopen').checked=!!c.wopen;
   $('dispbox').hidden=!s.oled;if(s.oled){$('dmode').value=c.dmode||0;$('dsec').value=c.dsec||30}buildMods(c.mods,s.pins,s.found||{})}}
@@ -395,12 +402,12 @@ $('opmode').onchange=opShow;
 const IVS=[30,60,120,300,600,900,1800,3600,7200,10800,21600,43200,86400];
 function ivLabel(s){return s<60?s+(de?' Sek.':' s'):s<3600?Math.floor(s/60)+(de?' Min.':' min')+(s%60?' '+s%60+(de?' Sek.':' s'):''):Math.floor(s/3600)+(de?' Std.':' h')+(s%3600>=60?' '+Math.floor(s%3600/60)+(de?' Min.':' min'):'')}
 function ivFill(v){v=+v||300;const l=IVS.includes(v)||v<30||v>86400?IVS:[...IVS,v].sort((a,b)=>a-b);$('interval').innerHTML=l.map(s=>'<option value="'+s+'">'+ivLabel(s)+'</option>').join('');$('interval').value=v}
-function pwrHint(){const v=+$('pwr').value;let e='';if(v==2&&S&&S.pwr_event)e=' '+(S.pwr_wake>=0?T.pw_wake.replace('%',S.pwr_wake):T.pw_nowake);$('pwrh').textContent=v==3?T.pw_h3:v==2?(S&&S.pwr_lw?T.pw_lw:S&&S.pwr_lora?T.pw_lr:S&&S.pwr_chip===false?T.pw_chip:(S&&S.pwr_deep===false&&S.cfg&&S.cfg.pwr==2?T.pw_no+' ':'')+T.pw_h2+e):v==0?T.pw_h0:''}
+function pwrHint(){const v=+$('pwr').value;let e='';if(v==2&&S&&S.pwr_event)e=' '+(S.pwr_wake>=0?T.pw_wake.replace('%',S.pwr_wake):T.pw_nowake);$('pwrh').textContent=v==4?T.pw_h4:v==3?T.pw_h3:v==2?(S&&S.pwr_lw?T.pw_lw:S&&S.pwr_lora?T.pw_lr:S&&S.pwr_chip===false?T.pw_chip:(S&&S.pwr_deep===false&&S.cfg&&S.cfg.pwr==2?T.pw_no+' ':'')+T.pw_h2+e):v==0?T.pw_h0:''}
 $('pwr').onchange=pwrHint;
 let RK='';
 function renderRadios(s){const c=s.cfg||{},hi=(s.hw||{}).if||[],ble=s.ble&&s.ble.avail,sc=s.scan||{},R=[],lw=s.lorawan_ok,lwOn=LWM&&LWM!=='off',lOn=s.lora&&s.lora.mode!=='off';
  const r=(id,n,on,av,st,sec,lock)=>R.push({id,n,on:!!on,av:!!av,st,sec,lock:!!lock});
- const via=[LWM==='only'?'LoRaWAN':'',c.pwr==3?'Bluetooth':''].filter(Boolean).join(' / ');
+ const via=[LWM==='only'?'LoRaWAN':'',c.pwr==3?'Bluetooth':'',c.pwr==4?'Zigbee':''].filter(Boolean).join(' / ');
  const ch=s.sta&&s.sta.ch;
  r('wifi',T.rd_wifi,!s.no_wifi,!s.no_wifi,(s.sta&&s.sta.ok?T.st_con+' – '+esc(s.sta.ssid||'')+(ch?' · '+(ch>14?'5':'2,4')+' GHz':''):T.st_nocon)+'<br>'+(via?T.rd_wsetup+via:T.rd_wfix),'sec-wifi',1);
  r('w5',T.rd_w5,s.band5&&c.wband!=1,s.band5,s.band5?T.rd_band+': '+[T.wb0,T.wb1,T.wb2][c.wband||0]:T.rd_w5na,'sec-wifi',1);
@@ -409,14 +416,20 @@ function renderRadios(s){const c=s.cfg||{},hi=(s.hw||{}).if||[],ble=s.ble&&s.ble
  r('scan',T.rd_scan,sc.mode>0,sc.available,!sc.available?T.rd_na:sc.mode>0?T.st_on:T.st_off,'sec-scan');
  r('hs',T.rd_hs,c.hs>0,!!s.hs,!s.hs?T.rd_na:c.hs>0?[T.hs_m0,T.hs_m1,T.hs_m2][c.hs]:T.st_off,'sec-hs');
  r('lora',T.rd_lora,lOn&&!lwOn,!!s.lora,!s.lora?T.rd_na:lwOn?T.st_off+' · '+T.rd_chip:LF?T.rd_wait:lOn?T['l'+s.lora.mode]||s.lora.mode:T.st_off+(lw?' · '+T.rd_chip:''),'sec-lora',s.lora&&(LF||lwOn));
+ if(s.zigbee){const z=s.zigbee;r('zb',T.rd_zb+' ('+(z.role==='sender'?T.zb_s:T.zb_r)+')',z.mode>0,1,z.mode>0?(z.connected?T.zb_con:T.zb_nocon):T.st_off,'sec-zb')}
  r('lw',T.rd_lw,lwOn,lw,!lw?T.rd_na:LWF?T.rd_wait:lwOn?T['lw_'+LWM]:T.st_off+(s.lora?' · '+T.rd_chip:''),'sec-lw',lw&&LWF);
  const k=JSON.stringify(R);if(k===RK)return;RK=k;
  $('radios').innerHTML=R.map((x,i)=>'<div class="rrow'+(x.av?'':' na')+'"><div class="tx"><b>'+esc(x.n)+'</b><div class="m">'+x.st+(x.av?' · <a data-sec="'+x.sec+'">'+T.rd_set+' ›</a>':'')+'</div></div><label class="sw"><input type="checkbox" data-i="'+i+'"'+(x.on?' checked':'')+(!x.av||x.lock?' disabled':'')+'><span></span></label></div>').join('');
  $('radios').querySelectorAll('a[data-sec]').forEach(a=>a.onclick=()=>tab('net',a.dataset.sec));
  $('radios').querySelectorAll('input[data-i]').forEach(e=>e.onchange=()=>rTog(R[+e.dataset.i],e.checked))}
+function zbSt(s){const z=s.zigbee;$('sec-zb').hidden=!z;if(!z)return;const rv=z.role==='receiver';$('zbd').textContent=rv?T.zb_dr:T.zb_ds;$('zbopen').hidden=!rv||!z.ok;
+ $('zbstat').textContent=[z.connected?T.zb_con:T.zb_nocon,z.channel?T.zb_ch+' '+z.channel:'',rv&&z.open_s>0?T.zb_opn.replace('{n}',z.open_s):'',rv?T.zb_rx+' '+z.rx+' · '+T.zb_fw+' '+z.fwd:T.zb_tx+' '+z.tx,z.error||''].filter(Boolean).join(' · ')}
+$('zbopen').onclick=async()=>{try{await api('/api/zigbee',{action:'open'});msg(T.zb_opn.replace('{n}',180))}catch(e){msg(T.err)}};
+$('zbleave').onclick=async()=>{if(!confirm(T.zb_q))return;try{await api('/api/zigbee',{action:'leave'})}catch(e){}msg(T.zb_rs)};
 function rTog(x,on){const back=()=>{RK='';renderRadios(S)},ask=q=>{if(confirm(q.replace('{n}',x.n)))return true;back();return false},save=()=>$('save').click();
  if(x.id==='lw'){if(on){tab('net','sec-lw');$('lwmode').value='only';$('lwmode').onchange();msg(T.rd_lw_on);back()}else if(ask(T.rd_q)){$('lwmode').value='off';$('lwsave').click()}return}
  if(x.id==='lora'){if(on){tab('net','sec-lora');$('lmode').value='sender';msg(T.rd_l_on);back()}else if(ask(T.rd_q)){$('lmode').value='off';$('lsave').click()}return}
+ if(x.id==='zb'){if(ask(on?T.rd_q_on:T.rd_q))api('/api/zigbee',{mode:on?1:0}).then(()=>msg(T.zb_rs)).catch(()=>msg(T.err));return}
  if(x.id==='hs'){if(on){tab('net','sec-hs');msg(T.rd_hs_on);back()}else if(ask(T.rd_q)){$('hsmode').value='0';save()}return}
  if(on&&['bth','scan'].includes(x.id)&&S.hw&&S.hw.psram_kb===0&&!confirm(T.mem_on))return back();
  if(!ask(on?T.rd_q_on:T.rd_q))return;

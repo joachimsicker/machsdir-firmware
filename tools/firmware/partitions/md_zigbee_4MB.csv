@@ -1,0 +1,9 @@
+# machsdir-node mit Zigbee (1.19.0): großes Programm (3,25 MB) wie „huge_app“ plus die beiden Speicherbereiche der Zigbee-Bibliothek
+# Name,     Type, SubType, Offset,   Size,     Flags
+nvs,        data, nvs,     0x9000,   0x5000,
+otadata,    data, ota,     0xe000,   0x2000,
+app0,       app,  ota_0,   0x10000,  0x340000,
+spiffs,     data, spiffs,  0x350000, 0x9B000,
+zb_storage, data, fat,     0x3EB000, 0x4000,
+zb_fct,     data, fat,     0x3EF000, 0x1000,
+coredump,   data, coredump,0x3F0000, 0x10000,

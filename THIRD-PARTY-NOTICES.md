@@ -21,6 +21,7 @@ Firmware und Programme von machsdir.io stehen unter der MIT-Lizenz (siehe `LICEN
 | VL53L0X / VL53L1X (Pololu) | MIT (Pololu) und BSD-3-Clause-artig (von ST abgeleiteter Teil: Hinweis bei Weitergabe beifügen) | Firmware (Laser-Abstand) | https://github.com/pololu/vl53l0x-arduino |
 | PubSubClient (Nick O’Leary) | MIT | Firmware (MQTT) | https://github.com/knolleary/pubsubclient |
 | NimBLE-Arduino (Ryan Powell, h2zero) und Apache NimBLE | Apache-2.0 (NOTICE wird mitgeliefert) | Firmware ESP32-Boards (Bluetooth, ab 1.17) | https://github.com/h2zero/NimBLE-Arduino |
+| Espressif Zigbee SDK (esp-zigbee-lib) und ZBOSS (DSR Corporation, Espressif) | Apache-2.0 (esp-zigbee-lib); ZBOSS: BSD-artige Lizenz, nur vorkompiliert, Reverse Engineering untersagt (Text in licenses/ZBOSS-LICENSE.txt) | Firmware ESP32-C6, Zigbee-Bauten (ab 1.19.0) | https://github.com/espressif/esp-zigbee-sdk |
 | SparkFun BMI270 Arduino Library mit Bosch BMI270 Sensor API | MIT (SparkFun) und BSD-3-Clause (Bosch) | Firmware Arduino Nesso N1 (Lagesensor, ab 1.18.9) | https://github.com/sparkfun/SparkFun_BMI270_Arduino_Library |
 | Go-Standardbibliothek und Laufzeit | BSD-3-Clause | Kommandozeile, .deb, .exe, macOS | https://go.dev/LICENSE |
 | Kotlin-Standardbibliothek | Apache-2.0 | Android-App | https://github.com/JetBrains/kotlin |
@@ -44,6 +45,7 @@ Jedes Firmware-Paket enthält diese Datei, `LICENSE.txt` (MIT), `BUILD-INFO.txt`
 
 - **LGPL:** Für die LGPL-Bestandteile (Arduino-Cores für ESP32 und Raspberry Pi Pico) ist der vollständige Quellcode samt Bau-Workflow öffentlich; jede Firmware lässt sich mit geänderten Bibliotheken neu bauen.
 - **Herstellertreiber:** Die WLAN-/Bluetooth-Treiber von Espressif stehen laut Projekt unter Apache-2.0. Die Android-App zeigt ihre Lizenzen unter „Open-Source-Lizenzen“.
+- **Zigbee (ZBOSS):** Nur die Zigbee-Bauten (Sender/Empfänger, ab 1.19.0) enthalten den Zigbee-Stack ZBOSS. Espressif liefert ihn nur vorkompiliert; seine Lizenz (im Kopf von `zboss_api.h`) liegt als `licenses/ZBOSS-LICENSE.txt` bei. Diese Teile lassen sich nicht aus Quellcode neu bauen.
 - **Apache-2.0 (NimBLE-Arduino):** Lizenztext und NOTICE-Datei der Bibliothek liegen jeder Firmware im Ordner `licenses/` bei.
 - **Pololu VL53L0X/L1X:** Ein von ST abgeleiteter Teil verlangt bei Weitergabe als Programmdatei, dass Copyright-Hinweis und Haftungsausschluss beiliegen – der Bau-Workflow legt dafür die Lizenztexte aller eingebundenen Bibliotheken wörtlich in den Ordner `licenses/` jedes Firmware-Pakets. Der Name STMicroelectronics wird nicht zur Werbung genutzt.
 

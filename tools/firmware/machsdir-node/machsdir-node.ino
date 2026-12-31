@@ -110,6 +110,17 @@ struct PubSubClient {
 #define HELTEC 0
 #define NESSO 0
 #endif
+// Zigbee-Funkstrecke (1.19.0, nur ESP32-C6/C5): Bau mit „Zigbee ED“ = Sender, mit „Zigbee ZCZR“ = Empfänger (zb.h)
+#if defined(ZIGBEE_MODE_ED)
+#define MD_ZB 1
+#elif defined(ZIGBEE_MODE_ZCZR)
+#define MD_ZB 2
+#else
+#define MD_ZB 0
+#endif
+#if MD_ZB
+#include "zb.h"
+#endif
 #include "ha.h"      // Home Assistant: MQTT Discovery (1.18) – außerhalb von MD_WIFI, Einstellungen gibt es auf jedem Board (Pico ohne W: ungenutzt)
 #include "hwinfo.h"  // Board-Infos: Chip, Speicher, WLAN/Bluetooth/USB/LAN/LoRa
 // Repeater (eigenes WLAN mit Internet-Weitergabe): braucht NAPT im ESP-IDF (ab 5.1, im Arduino-Core 3.x eingeschaltet)
@@ -123,7 +134,13 @@ struct PubSubClient {
 #endif
 #endif
 
-static const char* FW = "machsdir-node/1.18.39";
+#if defined(ZIGBEE_MODE_ED)  // Zigbee-Bau (1.19.0): Kennung hinten, damit machsdir.io beim Update wieder den Zigbee-Bau anbietet
+static const char* FW = "machsdir-node/1.19.0+zs";
+#elif defined(ZIGBEE_MODE_ZCZR)
+static const char* FW = "machsdir-node/1.19.0+zr";
+#else
+static const char* FW = "machsdir-node/1.19.0";
+#endif
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
 String cName = "";
@@ -188,6 +205,9 @@ int cWeb = 0;           // Weboberfläche (1.18.14): 0 immer an, 1 nur 10 Min. n
 #define MD_DEEP 0
 #endif
 #define BLE_SLEEP (MD_DEEP && MD_BLE)  // Akkubetrieb „nur Bluetooth“ (1.18.21)
+#define ZB_SLEEP (MD_DEEP && MD_ZB == 1)  // Akkubetrieb „nur Zigbee“ (1.19.0): Strom-Modus 4
+#define PWR_MAX (ZB_SLEEP ? 4 : (BLE_SLEEP ? 3 : 2))
+static void zbSleepCycle(bool woke);
 static bool deepOk();
 static bool pwrTimerWake();
 static void deepWakePin();
@@ -219,6 +239,9 @@ mdcfg::Field FIELDS[] = {
     {"pwr", mdcfg::INT, &cPwr, false},
     {"web", mdcfg::INT, &cWeb, false},
     {"wband", mdcfg::INT, &cWband, false},
+#if MD_ZB
+    {"zbmode", mdcfg::INT, &zb::cMode, false},
+#endif
 #if NESSO
     {"imu", mdcfg::INT, &sens::cImu, false}, {"imuang", mdcfg::INT, &sens::cImuAng, false},
     {"imuzp", mdcfg::INT, &sens::cImuZp, false}, {"imuzr", mdcfg::INT, &sens::cImuZr, false},
@@ -486,6 +509,7 @@ static void baseDoc(JsonDocument& doc) {
   JsonObject caps = doc["caps"].to<JsonObject>();
   caps["oled"] = (bool)HELTEC;
   caps["lora"] = (bool)HELTEC;
+  caps["zigbee"] = MD_ZB;  // 0 nein, 1 Sender, 2 Empfänger (1.19.0)
   caps["scan"] = (bool)(MD_WIFI && MD_SCAN);
   caps["act"] = (bool)MD_WIFI;
 #if defined(ARDUINO_ARCH_ESP32)
@@ -610,8 +634,14 @@ static void applyRemote(JsonVariantConst set, uint32_t seq, bool viaLora) {
 #endif
   if (s["pwr"].is<int>()) {  // gilt sofort (powerTick/deepTick lesen cPwr laufend)
     int v = s["pwr"].as<int>();
-    if (v >= 0 && v <= (BLE_SLEEP ? 3 : 2)) { cPwr = v; storeInt("pwr", v); pwrSleep = -1; n++; }
+    if (v >= 0 && v <= PWR_MAX) { cPwr = v; storeInt("pwr", v); pwrSleep = -1; n++; }
   }
+#if MD_ZB
+  if (s["zbmode"].is<int>()) {  // Zigbee an/aus (1.19.0) – braucht einen Neustart
+    int v = s["zbmode"].as<int>();
+    if (v == 0 || v == 1) { storeInt("zbmode", v); restart = true; n++; }
+  }
+#endif
 #if HELTEC
   if (s["dmode"].is<int>()) {
     int v = s["dmode"].as<int>();
@@ -1960,6 +1990,8 @@ static void hState() {
   d["pwr_ok"] = true;          // Stromsparen einstellbar (1.18.10)
   d["pwr_deep"] = deepOk();    // Tiefschlaf gerade möglich?
   d["pwr_ble"] = (bool)BLE_SLEEP;
+  d["pwr_zb"] = (bool)ZB_SLEEP;  // Akkubetrieb „nur Zigbee“ möglich (1.19.0)
+  d["zb_role"] = MD_ZB;
   d["band5"] = (bool)MD_BAND5;  // WLAN-Band wählbar (1.18.22)  // Akkubetrieb „nur Bluetooth“ möglich (1.18.21)
   d["pwr_chip"] = (bool)MD_DEEP;
   d["reset"] = resetName();  // Grund des letzten Neustarts
@@ -2110,6 +2142,9 @@ static void hState() {
   pinLists(d.as<JsonObject>());
 #if HELTEC
   lora::state(d["lora"].to<JsonObject>());
+#endif
+#if MD_ZB
+  zb::state(d["zigbee"].to<JsonObject>());
 #endif
   sendJson(d);
 }
@@ -2276,7 +2311,10 @@ static void hConfig() {
     store("ca", c.length() ? c + "\n" : c);
   }
   if (!d["dmode"].isNull()) storeInt("dmode", constrain(d["dmode"].as<int>(), 0, 2));
-  if (!d["pwr"].isNull()) storeInt("pwr", constrain(d["pwr"].as<int>(), 0, BLE_SLEEP ? 3 : 2));
+  if (!d["pwr"].isNull()) storeInt("pwr", constrain(d["pwr"].as<int>(), 0, PWR_MAX));
+#if MD_ZB
+  if (!d["zbmode"].isNull()) storeInt("zbmode", constrain(d["zbmode"].as<int>(), 0, 1));
+#endif
   if (!d["web"].isNull()) storeInt("web", constrain(d["web"].as<int>(), 0, 1));
   if (!d["wband"].isNull()) storeInt("wband", constrain(d["wband"].as<int>(), 0, 2));
 #if NESSO
@@ -2473,6 +2511,71 @@ static void hReset() {
   delay(300);
   factoryReset();
 }
+
+// ---------------- Zigbee-Funkstrecke (1.19.0) ----------------
+#if MD_ZB == 2
+// Empfänger: Pakete der Sender (MDP) an machsdir.io weiterreichen – machsdir.io entschlüsselt MDP selbst
+static String zbQ[6];
+static int zbN = 0;
+static void zbForward(const String& j) {
+  if (zbN < 6) zbQ[zbN++] = j;
+}
+static void zbForwardLoop() {
+  if (!zbN || !netUp() || !cKey.length()) return;
+  String err;
+  int c = httpPost(zbQ[0], err);
+  if (c != 200) mdcfg::out.printf("Zigbee weiterreichen: HTTP %d %s\n", c, err.c_str());
+  if (c > 0) {  // Serverantwort (auch Fehler): nicht endlos wiederholen
+    for (int i = 1; i < zbN; i++) zbQ[i - 1] = zbQ[i];
+    zbN--;
+  }
+}
+#endif
+#if MD_ZB
+static void zbHooks() {
+  zb::myValues = []() { return liveJson; };
+  zb::myNode = []() { return nodeId; };
+  zb::myFw = []() { return FW; };
+  zb::myBoard = []() { return boardName.c_str(); };
+  zb::myInterval = []() { return (uint32_t)cInterval; };
+  zb::myBattery = []() { return batMv; };
+  zb::myPct = []() { return batPct; };
+  zb::myPwr = []() { return cPwr; };
+#if MD_ZB == 2
+  zb::forward = zbForward;
+#endif
+}
+static void hZb() {
+  if (!auth()) return;
+  JsonDocument d;
+  zb::state(d.to<JsonObject>());
+  sendJson(d);
+}
+// {"mode":0|1} schaltet Zigbee an/aus (Neustart), {"action":"open"} öffnet das Netz des Empfängers zur Kopplung,
+// {"action":"leave"} vergisst das Netz (Sender sucht danach neu, Empfänger gründet ein neues)
+static void hZbCfg() {
+  JsonDocument d;
+  if (!jsonPost(d)) return;
+  String a = d["action"] | "";
+  if (!d["mode"].isNull()) {
+    storeInt("zbmode", constrain((int)(d["mode"] | 0), 0, 1));
+    web.send(200, "application/json", "{\"ok\":true,\"restart\":true}");
+    restartSoon();
+    return;
+  }
+  if (a == "open" && MD_ZB == 2) zb::openNet();
+  else if (a == "leave") {
+    web.send(200, "application/json", "{\"ok\":true,\"restart\":true}");
+    delay(200);
+    Zigbee.factoryReset(true);
+    return;
+  } else {
+    web.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  web.send(200, "application/json", "{\"ok\":true}");
+}
+#endif
 
 #if HELTEC
 // ---------------- Funkstrecke (LoRa) ----------------
@@ -2921,6 +3024,10 @@ static void webBegin() {
   web.on("/api/restart", HTTP_POST, hRestart);
   web.on("/api/reset", HTTP_POST, hReset);
   web.on("/api/act", HTTP_POST, hAct);
+#if MD_ZB
+  web.on("/api/zigbee", HTTP_GET, hZb);
+  web.on("/api/zigbee", HTTP_POST, hZbCfg);
+#endif
 #if HELTEC
   web.on("/api/lora", HTTP_GET, hLora);
   web.on("/api/lora", HTTP_POST, hLoraCfg);
@@ -3085,6 +3192,10 @@ void setup() {
   // Akkubetrieb nur Bluetooth (1.18.21), vom Zeitgeber oder einem Melder geweckt: messen, BTHome senden, schlafen
   if (cPwr == 3 && pwrTimerWake()) bleSleepCycle(true);
 #endif
+#if ZB_SLEEP
+  // Akkubetrieb nur Zigbee (1.19.0), vom Zeitgeber geweckt: messen, an den Empfänger funken, schlafen
+  if (cPwr == 4 && zb::cMode && pwrTimerWake()) zbSleepCycle(true);
+#endif
 #if HELTEC
   // LoRaWAN mit Tiefschlaf, vom Zeitgeber geweckt: messen, senden, wieder schlafen – ohne WLAN und Weboberfläche
   if (lw::cMode == lw::ONLY && (lw::cSleep || cPwr == 2 || (cPwr == 0 && lwAutoSlept)) && lw::wokeByTimer()) lwSleepCycle();
@@ -3140,6 +3251,13 @@ void setup() {
   }
 #endif
   readLive();
+#if MD_ZB
+  zbHooks();
+  if (zb::cMode) {
+    zb::begin(MD_ZB == 1 ? 15000 : 30000);
+    mdcfg::out.printf("Zigbee (%s): %s %s\n", MD_ZB == 1 ? "Sender" : "Empfaenger", zb::ok ? "bereit" : "aus", zb::lastErr.c_str());
+  }
+#endif
 #if HELTEC
   lora::forward = loraForward;
   lora::onData = [](int r) {  // Ergebnis des Funkens für die Statuszeile
@@ -3363,6 +3481,64 @@ static void deepWakePin() {
 // Aufwachen, messen, die Werte ~1,5 s lang als BTHome senden (alle 100 ms), schlafen. Kein WLAN, kein LoRa – das
 // sparsamste, was geht. Ein anderes machsdir.io-Gerät mit Funk-Scanner (oder Home Assistant, Shelly-Gateway) in
 // Reichweite empfängt die Werte und reicht sie weiter. Melder an einem weckfähigen Pin wecken sofort.
+// ---- Akkubetrieb nur Zigbee (1.19.0) ----
+// Aufwachen, messen, dem Netz wieder beitreten (aus dem Speicher, ~1 s), Werte als MDP-Pakete an den Empfänger funken,
+// schlafen. Kein WLAN – der Empfänger (zweites C6-Board am Strom) reicht die Werte an machsdir.io weiter.
+static void zbSleepCycle(bool woke) {
+#if ZB_SLEEP
+  uint32_t t0 = millis();
+#if NESSO
+  if (woke) oled.power(false);
+#endif
+  if (woke)
+    while ((millis() - t0 < 1200 || !sens::heavyReady()) && millis() - t0 < 60000) {
+      sens::tick();
+      delay(10);
+    }
+  readLive();
+  zbHooks();
+  if (!zb::ok) zb::begin(woke ? 8000 : 15000);
+  int k = 0;
+  if (zb::ok) {
+    uint32_t w = millis();
+    while (!Zigbee.connected() && millis() - w < 5000) delay(20);
+    k = zb::sendAll();
+    delay(400);  // Pakete hinausgehen lassen
+  }
+  uint32_t iv = (uint32_t)cInterval, awake = (millis() - t0) / 1000;
+  if (!woke) awake = 0;
+  uint32_t sec = iv > awake + 5 ? iv - awake : 5;
+  if (!k && sec < 60) sec = 60;  // kein Empfänger erreichbar: nicht im Sekundentakt versuchen
+  sens::sleepAll();
+  mdcfg::out.printf("Zigbee-Akkubetrieb: %d Pakete, Tiefschlaf fuer %u s\n", k, (unsigned)sec);
+  mdcfg::out.flush();
+#if HELTEC
+  oled.power(false);
+#if NESSO
+  board::keepGrove = sens::m.mhz;
+#endif
+  board::sleepPins();
+#if !NESSO
+  board::vext(false);
+#endif
+#endif
+#if MD_WIFI
+  if (!woke) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
+#endif
+  esp_sleep_enable_timer_wakeup((uint64_t)sec * 1000000ULL);
+  deepWakePin();
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
+  if (MD_BTN >= 0 && esp_sleep_is_valid_wakeup_gpio((gpio_num_t)MD_BTN)) esp_sleep_enable_ext0_wakeup((gpio_num_t)MD_BTN, 0);
+#endif
+  esp_deep_sleep_start();
+#else
+  (void)woke;
+#endif
+}
+
 static void bleSleepCycle(bool woke) {
 #if BLE_SLEEP
   uint32_t t0 = millis();
@@ -3644,6 +3820,26 @@ static void loopBody() {
 #if BLE_SLEEP
   // Akkubetrieb nur Bluetooth: nach dem Einschalten 5 Min. Weboberfläche (und ein Bericht über WLAN), dann schlafen
   if (cPwr == 3 && !restartAt && millis() > 300000UL && (!webAt || millis() - webAt > 120000UL)) bleSleepCycle(false);
+#endif
+#if MD_ZB == 1
+  {  // Zigbee-Sender ohne Akkubetrieb: Werte im Intervall an den Empfänger funken
+    static uint32_t zbAt = 0;
+    if (zb::ok && zb::cMode && cPwr != 4 && Zigbee.connected() && (!zbAt || millis() - zbAt > (uint32_t)cInterval * 1000UL)) {
+      zbAt = millis();
+      int k = zb::sendAll();
+      lastPath = "zigbee";
+      lastCode = k ? 200 : -5;
+      lastMsg = k ? String("") : String("zigbee");
+      lastSend = millis();
+    }
+  }
+#elif MD_ZB == 2
+  zb::loop();
+  zbForwardLoop();
+#endif
+#if ZB_SLEEP
+  // Akkubetrieb nur Zigbee: nach dem Einschalten 5 Min. Weboberfläche (Kopplung, Einstellungen), dann schlafen
+  if (cPwr == 4 && zb::cMode && !restartAt && millis() > 300000UL && (!webAt || millis() - webAt > 120000UL)) zbSleepCycle(false);
 #endif
 #if MD_WIFI
   // Funk-Scanner: Bluetooth-Suche läuft im Hintergrund, Bericht alle 30 s (oder wie machsdir.io es vorgibt)
