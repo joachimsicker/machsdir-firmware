@@ -135,11 +135,11 @@ struct PubSubClient {
 #endif
 
 #if defined(ZIGBEE_MODE_ED)  // Zigbee-Bau (1.19.0): Kennung hinten, damit machsdir.io beim Update wieder den Zigbee-Bau anbietet
-static const char* FW = "machsdir-node/1.19.1+zs";
+static const char* FW = "machsdir-node/1.19.2+zs";
 #elif defined(ZIGBEE_MODE_ZCZR)
-static const char* FW = "machsdir-node/1.19.1+zr";
+static const char* FW = "machsdir-node/1.19.2+zr";
 #else
-static const char* FW = "machsdir-node/1.19.1";
+static const char* FW = "machsdir-node/1.19.2";
 #endif
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
@@ -436,8 +436,11 @@ static void hwDoc(JsonObject o, bool local) {
   if ((MD_SCAN && scan::cMode) || ble::used()) hw::add(on, "ble");  // Funk-Scanner, BTHome oder Einrichtung per Handy
 #if HELTEC
   hw::add(has, "lora");
-  hw::add(on, "lora");
+  if (lora::cMode || lw::cMode) hw::add(on, "lora");  // 1.19.2: nur wenn genutzt (war immer grün)
   if (lw::cMode) hw::add(on, "lorawan");
+#endif
+#if MD_ZB
+  if (zb::ok) hw::add(on, "thread");  // 1.19.2: Zigbee läuft – Funkteil „Thread / Zigbee“ grün
 #endif
   hw::add(on, "usb");  // Einstellungen und Updates über USB gehen immer
 #if MD_WIFI
@@ -899,15 +902,32 @@ static String mqHost = "";    // aktuell verwendet (PubSubClient merkt sich nur 
 static int mqPort = 0;
 static int mqErr = 0;
 static uint32_t mqTryAt = 0, mqWait = 5000, actPollAt = 0, actRepAt = 0;
+#if defined(ARDUINO_ARCH_ESP32)
+// 1.19.2: PubSubClient wartet nach dem Anmelden in einer Schleife ohne Pause auf die Antwort des Brokers. Auf Chips mit
+// einem Kern (C6, C5, C3) bekam der Netzwerkteil mit Core 3.3 dann keine Rechenzeit – die Antwort kam nie an (Fehler -4,
+// jeder Versuch kostete zudem Speicher). Beim Warten jeweils 1 ms abgeben.
+template <class C>
+class MdYield : public C {
+ public:
+  int available() override {
+    int n = C::available();
+    if (n <= 0) delay(1);
+    return n;
+  }
+};
+MdYield<WiFiClientSecure> mqTls;
+MdYield<WiFiClient> mqPlain;
+#else
 WiFiClientSecure mqTls;
 WiFiClient mqPlain;
+#endif
 PubSubClient mq;
 // Zweite Verbindung (ab 1.18.4, nur ESP32): Mit eigenem Broker (z. B. Home Assistant) schickt machsdir.io seine Befehle
 // trotzdem an den Broker von machsdir.io – ohne diese Verbindung kämen sie erst mit der HTTP-Abfrage (alle 10 s) an.
 #if MD_MQTT && defined(ARDUINO_ARCH_ESP32)
 #define MQ2 1
-WiFiClientSecure mq2Tls;
-WiFiClient mq2Plain;
+MdYield<WiFiClientSecure> mq2Tls;
+MdYield<WiFiClient> mq2Plain;
 PubSubClient mq2;
 static String mq2Host = "";
 static int mq2Err = 0;
@@ -1057,6 +1077,17 @@ static String mqBase() {
 }
 
 // Ziel ermitteln: Einstellung „mqtt“ (host[:port]) oder Angabe von machsdir.io
+// 1.19.2: Zigbee-Empfänger ohne PSRAM (C6): Zigbee, WLAN und die HTTPS-Berichte lassen für eine dauerhafte MQTT-Verbindung
+// (TLS ~40 KB) zu wenig Speicher – im Test fiel der Tiefstwert auf 0–8 KB, Verbindungen scheiterten an „Memory allocation“.
+// Dann kein MQTT über machsdir.io: Ausgänge schalten weiter per HTTP (alle 10 s). Ein eigener Broker bleibt möglich.
+static bool zbLowMem() {
+#if MD_ZB == 2 && defined(ARDUINO_ARCH_ESP32)
+  return zb::cMode && !psramFound();
+#else
+  return false;
+#endif
+}
+static bool mqZbNoMem() { return zbLowMem() && !mqOwn(); }
 static bool mqTarget(String& h, int& port, bool& tls) {
   if (cMqtt == "off") return false;
   if (cMqtt.length() && cMqtt != "auto") {
@@ -1066,6 +1097,7 @@ static bool mqTarget(String& h, int& port, bool& tls) {
     tls = port != 1883;
     return h.length() > 0 && port > 0;
   }
+  if (mqZbNoMem()) return false;
   if (!mqHostRx.length()) return false;
   h = mqHostRx;
   port = mqPortRx;
@@ -1113,7 +1145,7 @@ static void mqPublishStates() {
 #if MQ2
 // Verbindung zum Broker von machsdir.io zusätzlich zum eigenen – nur Befehle (…/set) und Zustände (…/state)
 static bool mq2Want() {
-  return mqOwn() && act::n > 0 && mqHostRx.length() && !(mqHostRx == mqHost && mqPortRx == mqPort);
+  return mqOwn() && act::n > 0 && mqHostRx.length() && !(mqHostRx == mqHost && mqPortRx == mqPort) && !zbLowMem();  // zweite TLS-Verbindung: zu viel neben Zigbee
 }
 static void mq2Loop() {
   if (!mq2Want()) {
@@ -1268,7 +1300,17 @@ static void mqttLoop() {
     // 5 s, 10 s, … – mit Ausgängen höchstens 1 Min. (Befehle sollen schnell wieder ankommen), sonst 5 Min.
     uint32_t cap = act::n > 0 ? 60000 : 300000;
     mqWait = mqWait < cap ? mqWait * 2 : cap;
+#if defined(ARDUINO_ARCH_ESP32)
+    // 1.19.2: mit TLS-Fehler und Speicher – „Fehler -2“ allein sagte nicht, ob Netz, Zertifikat oder RAM
+    {
+      char tb[96] = {0};
+      if (tls) mqTls.lastError(tb, sizeof tb);
+      mdcfg::out.printf("MQTT %s:%d: Fehler %d%s%s (frei %u KB, groesster Block %u KB)\n", mqHost.c_str(), mqPort, mqErr, tb[0] ? " – " : "", tb,
+                        (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMaxAllocHeap() / 1024));
+    }
+#else
     mdcfg::out.printf("MQTT %s:%d: Fehler %d\n", mqHost.c_str(), mqPort, mqErr);
+#endif
     return;
   }
   mqErr = 0;
@@ -1297,6 +1339,7 @@ static const char* mqWhy() {
   String h, t, s2;
   int p = 0;
   bool tl = true;
+  if (mqZbNoMem()) return "zbmem";             // Zigbee-Empfänger ohne PSRAM: zu wenig Speicher für MQTT
   if (!mqTarget(h, p, tl)) return "nohost";     // machsdir.io hat (noch) keinen Broker mitgeteilt
   if (!keyParts(t, s2) && !mqOwn()) return "nokey";
   if (mqErr) return "err";
@@ -1504,7 +1547,12 @@ static int report() {
     }
   }
   if (code != 200) mdcfg::out.printf("Bericht: HTTP %d %s\n", code, lastMsg.c_str());
+#if defined(ARDUINO_ARCH_ESP32)
+  else mdcfg::out.printf("Bericht: OK (frei %u KB, Block %u KB, Tiefstwert %u KB)\n", (unsigned)(ESP.getFreeHeap() / 1024),
+                         (unsigned)(ESP.getMaxAllocHeap() / 1024), (unsigned)(ESP.getMinFreeHeap() / 1024));
+#else
   else mdcfg::out.println("Bericht: OK");
+#endif
   lastSend = millis();
   return code;
 }
@@ -1803,6 +1851,10 @@ static void connectSta() {
     return;
   }
   if (fastTried) rtcCh = 0;  // schneller Weg hat nicht geklappt: beim nächsten Aufwachen normal suchen
+  // 1.19.2: Alle Kanäle absuchen und den stärksten Zugangspunkt nehmen. Vorgabe der Bibliothek ist „schnell“ = der erste
+  // gefundene – bei mehreren Zugangspunkten (Mesh, Repeater) landete das Gerät am schwachen (Nesso: -73 statt -33 dBm).
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 #endif
   WiFi.begin(netSsid.c_str(), pw.c_str());
 }
@@ -1830,7 +1882,24 @@ static bool ethLoop() {
 
 static bool apQuiet();
 static bool lwWifiOff();
+static volatile bool wifiDiagScan = false;  // 1.19.2: einmal ausgeben, welche Netze das Gerät sieht (bei „NO_AP_FOUND“)
+static void wifiDiag() {
+  static bool done = false;
+  if (done || !wifiDiagScan) return;
+  done = true;
+  WiFi.disconnect();
+  delay(200);
+  int n = WiFi.scanNetworks(false, true);
+  mdcfg::out.printf("WLAN-Suche: %d Netze, gesucht \"%s\"\n", n, cSsid.c_str());
+  for (int i = 0; i < n && i < 15; i++)
+    mdcfg::out.printf("  %-32s Kanal %2ld  %4ld dBm%s\n", WiFi.SSID(i).c_str(), (long)WiFi.channel(i), (long)WiFi.RSSI(i), WiFi.SSID(i) == cSsid ? "  <- gesucht" : "");
+  WiFi.scanDelete();
+  wifi_country_t c;
+  if (esp_wifi_get_country(&c) == ESP_OK) mdcfg::out.printf("WLAN-Land: %.2s, Kanaele %d-%d\n", c.cc, c.schan, c.schan + c.nchan - 1);
+  connectSta();
+}
 static void wifiLoop() {
+  wifiDiag();
 #if HELTEC
   // 1.18.34: „Nur LoRaWAN“ – WLAN nur zur Einrichtung. Vorher blieb das Gerät dauerhaft im Heim-WLAN, holte die
   // Uhrzeit (NTP) und fragte ohne Geräteschlüssel ständig bei machsdir.io nach der Kopplung.
@@ -2588,7 +2657,8 @@ static void zbTick() {
 #endif
   tried = true;
   zb::begin(MD_ZB == 1 ? 15000 : 30000);
-  mdcfg::out.printf("Zigbee (%s): %s %s\n", MD_ZB == 1 ? "Sender" : "Empfaenger", zb::ok ? "bereit" : "aus", zb::lastErr.c_str());
+  mdcfg::out.printf("Zigbee (%s): %s %s (frei %u KB, groesster Block %u KB)\n", MD_ZB == 1 ? "Sender" : "Empfaenger", zb::ok ? "bereit" : "aus",
+                    zb::lastErr.c_str(), (unsigned)zb::heapKb, (unsigned)zb::blockKb);
 }
 static void hZb() {
   if (!auth()) return;
@@ -3170,6 +3240,12 @@ static void wakeDisplay() {
 #endif
 
 void setup() {
+#if defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C5)
+  // 1.19.1: Nach einem Reset über die USB-Leitung (Flash-Werkzeug, Web-Flasher: rst 0x15) blieb das WLAN des C6 mit
+  // Core 3.3 taub – die Suche fand kein einziges Netz („NO_AP_FOUND“), nach esp_restart() ging alles. Deshalb sofort
+  // einmal selbst neu starten (dauert Sekundenbruchteile). Nesso N1, Arduino-Core 3.3.8.
+  if (esp_reset_reason() == ESP_RST_USB) esp_restart();
+#endif
   bool loraCycle = false;  // 1.18.36: Sender der Funkstrecke, aus dem Tiefschlaf geweckt – Runde ohne WLAN
 #if defined(ARDUINO_ARCH_ESP32) && (MD_UART0 || !ARDUINO_USB_CDC_ON_BOOT)
   Serial0.setRxBufferSize(4096);  // vor begin(), sonst bleibt der Puffer klein (Einrichtung über USB braucht 4 KB)
@@ -3195,6 +3271,21 @@ void setup() {
   md_board_init();  // z. B. Nesso N1: 5 V für die Grove-Buchse
 #endif
   BOOT("einstellungen");
+#if MD_WIFI && defined(ARDUINO_ARCH_ESP32)
+  // 1.19.2: Warum klappt das WLAN nicht? Grund der Trennung und die Adresse über USB ausgeben (höchstens alle 10 s)
+  WiFi.onEvent([](WiFiEvent_t e, WiFiEventInfo_t info) {
+    static uint32_t last = 0;
+    if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      if (info.wifi_sta_disconnected.reason == WIFI_REASON_NO_AP_FOUND) wifiDiagScan = true;
+      if (last && millis() - last < 10000) return;
+      last = millis();
+      mdcfg::out.printf("WLAN: getrennt, Grund %u (%s)\n", info.wifi_sta_disconnected.reason,
+                        WiFi.disconnectReasonName((wifi_err_reason_t)info.wifi_sta_disconnected.reason));
+    } else if (e == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+      mdcfg::out.printf("WLAN: verbunden, %s, Kanal %d, %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.channel(), WiFi.RSSI());
+    }
+  });
+#endif
   mdcfg::extra = cfgExtra;
   mdcfg::begin(FIELDS, sizeof(FIELDS) / sizeof(FIELDS[0]), FW, boardName.c_str());
 #if NESSO
@@ -3469,6 +3560,9 @@ static void powerTick() {
   at = millis();
   bool save = pwrSave();
   int want = save || scan::active() ? 1 : 0;  // neben Bluetooth (Funk-Scanner) muss Modem-Sleep immer an bleiben
+#if MD_ZB
+  if (zb::ok) want = 1;  // 1.19.2: ebenso neben Zigbee (Funk-Aufteilung braucht Modem-Sleep)
+#endif
   if (WiFi.status() == WL_CONNECTED && pwrSleep != want) {
     pwrSleep = want;
     WiFi.setSleep(want == 1);

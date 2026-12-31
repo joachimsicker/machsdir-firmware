@@ -17,11 +17,11 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.19.2 – Zigbee-Empfänger: WLAN, MQTT und Speicher](#neu-in-1192--zigbee-empfänger-wlan-mqtt-und-speicher)
 - [Neu in 1.19.1 – Zigbee auf echter Hardware: Fehler behoben](#neu-in-1191--zigbee-auf-echter-hardware-fehler-behoben)
 - [Neu in 1.19.0 – Zigbee-Funkstrecke (ESP32-C6)](#neu-in-1190--zigbee-funkstrecke-esp32-c6)
 - [Neu in 1.18.39 – Weitere Seeed-XIAO-Boards und FireBeetle 2 ESP32-E](#neu-in-11839--weitere-seeed-xiao-boards-und-firebeetle-2-esp32-e)
 - [Neu in 1.18.38 – Akku-Boards: Seeed XIAO ESP32-C6 und DFRobot FireBeetle 2 ESP32-C6](#neu-in-11838--akku-boards-seeed-xiao-esp32-c6-und-dfrobot-firebeetle-2-esp32-c6)
-- [Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell](#neu-in-11837--nur-lorawan-strom-modus-und-intervall-auch-in-machsdirio-aktuell)
 - [Ältere Versionen](#ältere-versionen)
 - [Ausgänge (Aktoren)](#ausgänge-aktoren)
 - [Ohne Cloud steuern](#ohne-cloud-steuern)
@@ -37,7 +37,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.19.1 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Seeed XIAO ESP32-C6, DFRobot FireBeetle 2 ESP32-C6, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), Zigbee-Funkstrecke (C6-Boards, eigener Bau), USB (Pico ohne W) |
+| `machsdir-node` | 1.19.2 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Seeed XIAO ESP32-C6, DFRobot FireBeetle 2 ESP32-C6, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), Zigbee-Funkstrecke (C6-Boards, eigener Bau), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -68,6 +68,18 @@ ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
 
+## Neu in 1.19.2 – Zigbee-Empfänger: WLAN, MQTT und Speicher
+
+Weiterer Test mit dem Nesso N1 als Zigbee-Empfänger. Gefunden und behoben:
+
+- **Stärkster Zugangspunkt statt des ersten (alle ESP32):** Die WLAN-Bibliothek verbindet sich standardmäßig mit dem ersten gefundenen Zugangspunkt. Bei mehreren (Mesh, Repeater) hing der Nesso an -73 statt -31 dBm – hohe Pings. Jetzt Suche über alle Kanäle, stärkster zuerst (der schnelle Weg nach dem Tiefschlaf bleibt).
+- **MQTT auf Chips mit einem Kern (C6, C5, C3; Core 3.3):** PubSubClient wartet nach dem Anmelden in einer Schleife ohne Pause auf den Broker – der Netzwerkteil bekam keine Rechenzeit, die Antwort kam nie an (Fehler -4, jeder Versuch kostete ~40 KB Speicher). Die MQTT-Verbindungen geben beim Warten jetzt 1 ms ab (`MdYield`).
+- **Zigbee braucht weniger Speicher:** Tabellen und Puffer für ein kleines Netz (16 Geräte, 32 Puffer statt 64/80). Dem Empfänger bleiben danach 107 statt 31–38 KB am Stück – genug für TLS.
+- **Zigbee-Empfänger ohne PSRAM: kein MQTT über machsdir.io.** Zigbee, WLAN und die HTTPS-Berichte lassen auf dem C6 zu wenig Speicher für eine dauerhafte MQTT-TLS-Verbindung (im Test Tiefstwert 0–8 KB, Verbindungen scheiterten an „Memory allocation“). Ausgänge schalten trotzdem, Befehle kommen per HTTP (alle 10 s); Grund `zbmem` in Weboberfläche und machsdir.io. Ein eigener Broker (`host:port`) bleibt möglich.
+- **Weboberfläche:** Kachel „Zigbee“, Status im Zigbee-Abschnitt und in „Funk an/aus“ (Empfänger: „bereit“ statt „nicht verbunden“), „Thread / Zigbee“ grün, wenn Zigbee läuft. „LoRa“ war beim Nesso und bei Heltec immer grün – jetzt nur, wenn LoRa oder LoRaWAN an ist. Speicher (frei, Block, Tiefstwert) in der Zeile „Bericht: OK“ der USB-Ausgabe.
+- **WLAN und Zigbee teilen sich den Funk:** `esp_coex_wifi_i154_enable()` wie im Espressif-Beispiel, Modem-Sleep neben Zigbee immer an.
+- **Diagnose:** Die USB-Ausgabe zeigt den Grund jeder WLAN-Trennung, Adresse, Kanal und Signal; bei `NO_AP_FOUND` einmal die gefundenen Netze und den Kanalbereich.
+
 ## Neu in 1.19.1 – Zigbee auf echter Hardware: Fehler behoben
 
 Erster Test mit zwei Arduino Nesso N1. Gefunden und behoben:
@@ -75,6 +87,7 @@ Erster Test mit zwei Arduino Nesso N1. Gefunden und behoben:
 - **Zigbee-Bauten fehlten:** Mit Core 3.2.0 scheiterten alle acht Zigbee-Varianten (`zbCustomClusterCommand … does not override`), der Lauf zeigte das nur als Warnung. Der Workflow baut sie jetzt in einem eigenen Schritt mit Core **3.3.8** (`ESP32_CORE_ZB`). Scheitert dieser Schritt, wird die übrige Firmware trotzdem fertig.
 - **Nesso: Display schwarz (Core 3.3):** UART0 liegt auf dem ESP32-C6 auf GPIO 16/17, beim Nesso die Display-Leitungen DC und CS. `mdcfg` startete `Serial0` nach dem Display, ab Core 3.3 holt das die Pins zurück. Auf dem Nesso läuft die serielle Einrichtung jetzt nur über USB (`MD_UART0`).
 - **Einrichtungs-WLAN ging mit Zigbee nicht:** Zugangspunkt und Zigbee vertragen sich auf dem C6 nicht – das WLAN war sichtbar, Verbinden ging nicht. Zigbee startet jetzt erst, wenn kein Einrichtungs-WLAN offen ist; der Empfänger zusätzlich erst, wenn er im WLAN ist (er muss weiterreichen). Ein Zigbee-Sender schließt das Einrichtungs-WLAN nach 10 Minuten. Die Weboberfläche zeigt, worauf Zigbee wartet.
+- **WLAN nach Reset über USB taub (C6/C5, Core 3.3):** Nach einem Reset über die USB-Leitung (Flash-Werkzeug, Web-Flasher: `rst:0x15`) fand die WLAN-Suche kein einziges Netz (`NO_AP_FOUND`), auch ohne Zigbee; nach `esp_restart()` ging alles. Die Firmware startet nach so einem Reset jetzt sofort einmal selbst neu.
 - **„Netz suchen“ trennte das Handy (alle ESP32):** Die Suche der WLAN-Bibliothek springt 2–4 s über alle Kanäle, ohne zum eigenen zurückzukehren. Mit offenem Einrichtungs-WLAN sucht die Firmware jetzt selbst: höchstens 120 ms je Kanal, dazwischen 60 ms zurück auf dem eigenen Kanal.
 - **Fehler behoben (alle ESP32-C6/C5):** Diese Chips liefern die MAC als EUI-64 (8 Byte, `FF FE` in der Mitte). Bis 1.19.0 kamen Gerätekennung, LoRa-Kennung und LoRaWAN-DevEUI deshalb aus den falschen Bytes, z. B. `machsdir-fffe15` – gleich für alle Boards einer Charge, beim Nesso N1 klappte die LoRa-Kopplung zweier solcher Boards nicht. Außerdem lief in `hwinfo.h` ein 6-Byte-Puffer über. Jetzt nutzt `md_chip_id()` die echte 6-Byte-MAC. **Folge:** C6/C5-Geräte melden sich nach dem Update einmal unter neuer Kennung (letzte drei MAC-Bytes), ein Nesso mit LoRaWAN hat eine neue DevEUI (bei TTN/ChirpStack neu eintragen).
 
@@ -116,17 +129,17 @@ Zwei verbreitete Boards, die für Akkubetrieb gebaut sind (Tiefschlaf laut Herst
 - PIR-Melder und Türkontakt liegen bei beiden auf Pins, die das Gerät aus dem Tiefschlaf wecken (LP-GPIO 0–7).
 - Belegung abgelesen aus den Pinout-Bildern im Seeed-Wiki und im DFRobot-Wiki (30.12.2026).
 
-## Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell
-
-- Im Betrieb „Nur LoRaWAN“ meldet das Gerät nicht mehr per WLAN, also auch keine Einstellungen. machsdir.io zeigte deshalb dauerhaft den Stand des letzten WLAN-Berichts – etwa „Automatisch, 5 Min.“, obwohl am Gerät „Akkubetrieb, 15 Min.“ eingestellt war, samt falscher Warnung „bleibt dauerhaft wach“.
-- Die Statusmeldung (Port 12) trägt jetzt zusätzlich den Strom-Modus (ein Byte nach dem Neustartgrund; ältere Decoder ignorieren es). Ändern sich Intervall oder Strom-Modus, geht gleich mit dem nächsten Senden ein neuer Status raus – auch im Tiefschlaf (zuletzt gemeldete Werte im RTC-Speicher).
-- Formatter für TTN/ChirpStack: Feld `power` (auto, full, battery, ble).
-
 ## Ältere Versionen
 
 <!-- aeltere-versionen:start -->
 <details>
-<summary>Frühere Versionen aufklappen (55)</summary>
+<summary>Frühere Versionen aufklappen (56)</summary>
+
+### Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell
+
+- Im Betrieb „Nur LoRaWAN“ meldet das Gerät nicht mehr per WLAN, also auch keine Einstellungen. machsdir.io zeigte deshalb dauerhaft den Stand des letzten WLAN-Berichts – etwa „Automatisch, 5 Min.“, obwohl am Gerät „Akkubetrieb, 15 Min.“ eingestellt war, samt falscher Warnung „bleibt dauerhaft wach“.
+- Die Statusmeldung (Port 12) trägt jetzt zusätzlich den Strom-Modus (ein Byte nach dem Neustartgrund; ältere Decoder ignorieren es). Ändern sich Intervall oder Strom-Modus, geht gleich mit dem nächsten Senden ein neuer Status raus – auch im Tiefschlaf (zuletzt gemeldete Werte im RTC-Speicher).
+- Formatter für TTN/ChirpStack: Feld `power` (auto, full, battery, ble).
 
 ### Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku
 

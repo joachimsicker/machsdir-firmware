@@ -17,6 +17,8 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "Zigbee.h"
+#include <esp_coexist.h>
+#include <WiFi.h>
 #include "mdp.h"
 
 namespace zb {
@@ -38,6 +40,7 @@ static uint32_t txCount = 0, rxCount = 0, fwdCount = 0, txFail = 0;
 static String lastErr = "";
 static uint32_t openUntil = 0;
 static bool ok = false;
+static uint32_t heapKb = 0, blockKb = 0;  // freier Speicher direkt nach dem Start (Diagnose)
 
 // vom Sketch gesetzt
 static String (*myValues)() = nullptr;      // aktuelle Messwerte als JSON (wie für LoRa/LoRaWAN)
@@ -212,6 +215,14 @@ static bool begin(uint32_t waitMs = 10000) {
   Zigbee.addEndpoint(ep);
   Zigbee.setTimeout(waitMs);
   if (ROLE == 2) Zigbee.setRebootOpenNetwork(PAIR_S);  // nach dem Start 3 Minuten zum Koppeln offen
+  // 1.19.2: Tabellen und Puffer für ein kleines Netz (bis etwa 10 Sender) statt der Vorgaben (64 Geräte, je 80 Puffer).
+  // Mit den Vorgaben blieben dem Empfänger (C6 ohne PSRAM) nur 31–38 KB am Stück – zu wenig für TLS (MQTT scheiterte
+  // mit -2/-4, „X509 … verification failed“). Wirkt nur vor esp_zb_init (Zigbee.begin).
+  esp_zb_overall_network_size_set(16);
+  esp_zb_io_buffer_size_set(32);
+  esp_zb_scheduler_queue_size_set(32);
+  esp_zb_aps_src_binding_table_size_set(4);
+  esp_zb_aps_dst_binding_table_size_set(4);
 #if defined(ZIGBEE_MODE_ED)
   esp_zb_cfg_t cfg = ZIGBEE_DEFAULT_ED_CONFIG();
   cfg.nwk_cfg.zed_cfg.keep_alive = 10000;  // wie im Espressif-Beispiel für schlafende Sensoren
@@ -219,6 +230,16 @@ static bool begin(uint32_t waitMs = 10000) {
 #else
   ok = Zigbee.begin(ZIGBEE_COORDINATOR);
 #endif
+  // 1.19.2: WLAN und Zigbee teilen sich auf dem C6 eine Antenne. Ohne diese Aufteilung (wie im Espressif-Beispiel)
+  // und ohne Modem-Sleep bekam das WLAN kaum Sendezeit – Ping 0,5–6 s und Aussetzer (Nesso N1 als Empfänger).
+#if CONFIG_ESP_COEX_SW_COEXIST_ENABLE && !defined(MD_NO_COEX)
+  if (ok) esp_coex_wifi_i154_enable();
+#endif
+#if !defined(MD_NO_COEX)
+  if (ok && WiFi.getMode() != WIFI_MODE_NULL) WiFi.setSleep(true);
+#endif
+  heapKb = ESP.getFreeHeap() / 1024;
+  blockKb = ESP.getMaxAllocHeap() / 1024;
   if (ROLE == 2 && ok) openUntil = millis() + PAIR_S * 1000UL;
   if (!ok) lastErr = ROLE == 1 ? "kein Zigbee-Netz gefunden (Empfänger zur Kopplung öffnen)" : "Zigbee-Start fehlgeschlagen";
   return ok;
