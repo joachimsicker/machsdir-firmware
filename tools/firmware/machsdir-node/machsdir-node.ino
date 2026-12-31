@@ -135,11 +135,11 @@ struct PubSubClient {
 #endif
 
 #if defined(ZIGBEE_MODE_ED)  // Zigbee-Bau (1.19.0): Kennung hinten, damit machsdir.io beim Update wieder den Zigbee-Bau anbietet
-static const char* FW = "machsdir-node/1.19.0+zs";
+static const char* FW = "machsdir-node/1.19.1+zs";
 #elif defined(ZIGBEE_MODE_ZCZR)
-static const char* FW = "machsdir-node/1.19.0+zr";
+static const char* FW = "machsdir-node/1.19.1+zr";
 #else
-static const char* FW = "machsdir-node/1.19.0";
+static const char* FW = "machsdir-node/1.19.1";
 #endif
 
 // ---------------- Einstellungen (Vorgaben; was im Gerät gespeichert ist, hat Vorrang) ----------------
@@ -1719,10 +1719,36 @@ static bool anySaved() { return cSsid.length() || cSsid2.length() || cSsid3.leng
 // Nächstes WLAN probieren: gespeicherte der Reihe nach, dann (wenn erlaubt) das stärkste offene Netz
 
 // WLAN-Suche (blockierend, ohne versteckte Netze). arduino-pico kennt nur scanNetworks(async).
+#if defined(ARDUINO_ARCH_ESP32)
+// Zugang zu den Statusbits der WLAN-Bibliothek (geschützt) – für eine Suche mit eigenen Einstellungen
+struct MdScanBits : WiFiGenericClass {
+  static void start() {
+    clearStatusBits(WIFI_SCAN_DONE_BIT);
+    setStatusBits(WIFI_SCANNING_BIT);
+  }
+  static void stop() { clearStatusBits(WIFI_SCANNING_BIT); }
+};
+#endif
 static int wifiScan() {
 #if defined(ARDUINO_ARCH_RP2040)
   return WiFi.scanNetworks();
 #else
+  // 1.19.0: Mit offenem Einrichtungs-WLAN springt die Suche sonst 2–4 s lang über alle Kanäle, ohne zum eigenen zurückzukehren
+  // (die Bibliothek setzt home_chan_dwell_time = 0) – das Handy verlor das Einrichtungs-WLAN („Netz suchen“ trennte).
+  // Deshalb hier selbst: höchstens 120 ms je Kanal, dazwischen 60 ms zurück auf dem Kanal des Einrichtungs-WLANs.
+  if (WiFi.getMode() & WIFI_MODE_AP) {
+    WiFi.enableSTA(true);
+    WiFi.scanDelete();
+    wifi_scan_config_t c = {};
+    c.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    c.scan_time.active.min = 0;
+    c.scan_time.active.max = 120;
+    c.home_chan_dwell_time = 60;
+    MdScanBits::start();
+    if (esp_wifi_scan_start(&c, false) == ESP_OK && WiFiGenericClass::waitStatusBits(WIFI_SCAN_DONE_BIT, 15000)) return WiFi.scanComplete();
+    MdScanBits::stop();
+    return 0;
+  }
   return WiFi.scanNetworks(false, false);
 #endif
 }
@@ -1902,10 +1928,16 @@ static uint32_t webWakeAt = 0;
 // 1.18.32: Strom sparen ohne WLAN – eingerichtetes Gerät auf Akku (Akkubetrieb gewählt, Ladestandsanzeige meldet Entladen)
 // oder mit Funk als Weg ins Internet: Einrichtungs-WLAN nur 10 Min. nach dem Start oder einem Tastendruck
 static bool apQuiet() {
+#if MD_ZB
+  if (zb::ok) return true;  // Zugangspunkt und Zigbee gehen nicht zusammen (siehe zbTick)
+#endif
 #if HELTEC
   bool radio = lw::cMode == lw::ONLY || lora::cMode == lora::SENDER || lora::cMode == lora::REPEATER;
 #else
   bool radio = false;
+#endif
+#if MD_ZB == 1
+  radio = radio || zb::cMode;  // Zigbee-Sender braucht kein WLAN: Einrichtungs-WLAN nach 10 Min. zu
 #endif
   bool battery = cPwr >= 2 || radio || (batMv && batMa < -5);
   bool configured = cKey.length() > 0 || radio;
@@ -2545,6 +2577,19 @@ static void zbHooks() {
   zb::forward = zbForward;
 #endif
 }
+// Zigbee und der eigene Zugangspunkt (Einrichtungs-WLAN) vertragen sich auf dem ESP32-C6 nicht: Mit laufendem Zigbee
+// war das Einrichtungs-WLAN sichtbar, Verbinden ging aber nicht (Nesso N1, 1.19.0). WLAN als Client neben Zigbee geht.
+// Deshalb: Zigbee erst, wenn kein Zugangspunkt offen ist – der Empfänger zusätzlich erst im WLAN (er muss weiterreichen).
+static void zbTick() {
+  static bool tried = false;
+  if (!zb::cMode || zb::ok || tried || apOn || cHs != 0) return;
+#if MD_ZB == 2
+  if (!netUp()) return;
+#endif
+  tried = true;
+  zb::begin(MD_ZB == 1 ? 15000 : 30000);
+  mdcfg::out.printf("Zigbee (%s): %s %s\n", MD_ZB == 1 ? "Sender" : "Empfaenger", zb::ok ? "bereit" : "aus", zb::lastErr.c_str());
+}
 static void hZb() {
   if (!auth()) return;
   JsonDocument d;
@@ -3115,14 +3160,18 @@ static void wakeDisplay() {
 // ---------------- Start ----------------
 // Startschritte auf der seriellen Konsole (ESP Web Tools → Logs & Console): zeigt bei einem Absturz, wie weit der Start kam
 #if defined(ARDUINO_ARCH_ESP32)
+#if MD_UART0 || !ARDUINO_USB_CDC_ON_BOOT
 #define BOOT(x) do { Serial0.printf("[start] %s\n", x); Serial0.flush(); } while (0)
+#else
+#define BOOT(x) do { } while (0)
+#endif
 #else
 #define BOOT(x) do { } while (0)
 #endif
 
 void setup() {
   bool loraCycle = false;  // 1.18.36: Sender der Funkstrecke, aus dem Tiefschlaf geweckt – Runde ohne WLAN
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(ARDUINO_ARCH_ESP32) && (MD_UART0 || !ARDUINO_USB_CDC_ON_BOOT)
   Serial0.setRxBufferSize(4096);  // vor begin(), sonst bleibt der Puffer klein (Einrichtung über USB braucht 4 KB)
   Serial0.begin(115200);
   Serial0.printf("\n[start] %s\n", FW);
@@ -3252,11 +3301,9 @@ void setup() {
 #endif
   readLive();
 #if MD_ZB
-  zbHooks();
-  if (zb::cMode) {
-    zb::begin(MD_ZB == 1 ? 15000 : 30000);
-    mdcfg::out.printf("Zigbee (%s): %s %s\n", MD_ZB == 1 ? "Sender" : "Empfaenger", zb::ok ? "bereit" : "aus", zb::lastErr.c_str());
-  }
+  zbHooks();  // Start später in zbTick(): nicht neben dem Einrichtungs-WLAN (siehe dort)
+  if (zb::cMode) mdcfg::out.println(MD_ZB == 1 ? "Zigbee (Sender): startet, sobald das Einrichtungs-WLAN zu ist"
+                                               : "Zigbee (Empfaenger): startet, sobald das Geraet im WLAN ist");
 #endif
 #if HELTEC
   lora::forward = loraForward;
@@ -3497,6 +3544,9 @@ static void zbSleepCycle(bool woke) {
     }
   readLive();
   zbHooks();
+#if MD_WIFI
+  if (!woke && apOn) stopAp();  // Zugangspunkt und Zigbee gehen nicht zusammen
+#endif
   if (!zb::ok) zb::begin(woke ? 8000 : 15000);
   int k = 0;
   if (zb::ok) {
@@ -3820,6 +3870,9 @@ static void loopBody() {
 #if BLE_SLEEP
   // Akkubetrieb nur Bluetooth: nach dem Einschalten 5 Min. Weboberfläche (und ein Bericht über WLAN), dann schlafen
   if (cPwr == 3 && !restartAt && millis() > 300000UL && (!webAt || millis() - webAt > 120000UL)) bleSleepCycle(false);
+#endif
+#if MD_ZB
+  zbTick();
 #endif
 #if MD_ZB == 1
   {  // Zigbee-Sender ohne Akkubetrieb: Werte im Intervall an den Empfänger funken

@@ -17,11 +17,11 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 - [Firmwares und Boards](#firmwares-und-boards)
 - [Schnell starten](#schnell-starten)
+- [Neu in 1.19.1 – Zigbee auf echter Hardware: Fehler behoben](#neu-in-1191--zigbee-auf-echter-hardware-fehler-behoben)
 - [Neu in 1.19.0 – Zigbee-Funkstrecke (ESP32-C6)](#neu-in-1190--zigbee-funkstrecke-esp32-c6)
 - [Neu in 1.18.39 – Weitere Seeed-XIAO-Boards und FireBeetle 2 ESP32-E](#neu-in-11839--weitere-seeed-xiao-boards-und-firebeetle-2-esp32-e)
 - [Neu in 1.18.38 – Akku-Boards: Seeed XIAO ESP32-C6 und DFRobot FireBeetle 2 ESP32-C6](#neu-in-11838--akku-boards-seeed-xiao-esp32-c6-und-dfrobot-firebeetle-2-esp32-c6)
 - [Neu in 1.18.37 – „Nur LoRaWAN“: Strom-Modus und Intervall auch in machsdir.io aktuell](#neu-in-11837--nur-lorawan-strom-modus-und-intervall-auch-in-machsdirio-aktuell)
-- [Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku](#neu-in-11836--funkstrecke-sender-schlafen-auf-akku)
 - [Ältere Versionen](#ältere-versionen)
 - [Ausgänge (Aktoren)](#ausgänge-aktoren)
 - [Ohne Cloud steuern](#ohne-cloud-steuern)
@@ -37,7 +37,7 @@ Weboberfläche im Browser, ohne Programmieren. Heltec-Boards laufen ab 1.12.0 au
 
 | Sketch | Version | Boards | Verbindung |
 |---|---|---|---|
-| `machsdir-node` | 1.19.0 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Seeed XIAO ESP32-C6, DFRobot FireBeetle 2 ESP32-C6, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), Zigbee-Funkstrecke (C6-Boards, eigener Bau), USB (Pico ohne W) |
+| `machsdir-node` | 1.19.1 | ESP32, ESP32-S2/S3/C3/C5/C6, Heltec WiFi LoRa 32 V3/V4, Arduino Nano ESP32, Arduino Nesso N1, Seeed XIAO ESP32-C6, DFRobot FireBeetle 2 ESP32-C6, Olimex ESP32-POE-ISO, WT32-ETH01, Raspberry Pi Pico W / Pico 2 W (ESP32-P4 vorbereitet) | WLAN, Ethernet (POE-ISO, WT32), LoRa-Funkstrecke oder LoRaWAN (Heltec, Nesso N1), Zigbee-Funkstrecke (C6-Boards, eigener Bau), USB (Pico ohne W) |
 
 **Nicht mehr unterstützt** (seit Dezember 2026, zu wenig Speicher für HTTPS, Bluetooth und MQTT zugleich): STM32
 (Nucleo, Black/Blue Pill), Arduino Uno/Nano (klassisch) und UNO R4, ESP8266, Raspberry Pi Pico/Pico 2 ohne W,
@@ -68,9 +68,19 @@ ChirpStack eintragen und „Jetzt anmelden“ – Details unter [Neu in 1.12.0](
 
 Bauanleitungen und Anschlusspläne für jedes Board: [machsdir.io/build](https://machsdir.io/build)
 
+## Neu in 1.19.1 – Zigbee auf echter Hardware: Fehler behoben
+
+Erster Test mit zwei Arduino Nesso N1. Gefunden und behoben:
+
+- **Zigbee-Bauten fehlten:** Mit Core 3.2.0 scheiterten alle acht Zigbee-Varianten (`zbCustomClusterCommand … does not override`), der Lauf zeigte das nur als Warnung. Der Workflow baut sie jetzt in einem eigenen Schritt mit Core **3.3.8** (`ESP32_CORE_ZB`). Scheitert dieser Schritt, wird die übrige Firmware trotzdem fertig.
+- **Nesso: Display schwarz (Core 3.3):** UART0 liegt auf dem ESP32-C6 auf GPIO 16/17, beim Nesso die Display-Leitungen DC und CS. `mdcfg` startete `Serial0` nach dem Display, ab Core 3.3 holt das die Pins zurück. Auf dem Nesso läuft die serielle Einrichtung jetzt nur über USB (`MD_UART0`).
+- **Einrichtungs-WLAN ging mit Zigbee nicht:** Zugangspunkt und Zigbee vertragen sich auf dem C6 nicht – das WLAN war sichtbar, Verbinden ging nicht. Zigbee startet jetzt erst, wenn kein Einrichtungs-WLAN offen ist; der Empfänger zusätzlich erst, wenn er im WLAN ist (er muss weiterreichen). Ein Zigbee-Sender schließt das Einrichtungs-WLAN nach 10 Minuten. Die Weboberfläche zeigt, worauf Zigbee wartet.
+- **„Netz suchen“ trennte das Handy (alle ESP32):** Die Suche der WLAN-Bibliothek springt 2–4 s über alle Kanäle, ohne zum eigenen zurückzukehren. Mit offenem Einrichtungs-WLAN sucht die Firmware jetzt selbst: höchstens 120 ms je Kanal, dazwischen 60 ms zurück auf dem eigenen Kanal.
+- **Fehler behoben (alle ESP32-C6/C5):** Diese Chips liefern die MAC als EUI-64 (8 Byte, `FF FE` in der Mitte). Bis 1.19.0 kamen Gerätekennung, LoRa-Kennung und LoRaWAN-DevEUI deshalb aus den falschen Bytes, z. B. `machsdir-fffe15` – gleich für alle Boards einer Charge, beim Nesso N1 klappte die LoRa-Kopplung zweier solcher Boards nicht. Außerdem lief in `hwinfo.h` ein 6-Byte-Puffer über. Jetzt nutzt `md_chip_id()` die echte 6-Byte-MAC. **Folge:** C6/C5-Geräte melden sich nach dem Update einmal unter neuer Kennung (letzte drei MAC-Bytes), ein Nesso mit LoRaWAN hat eine neue DevEUI (bei TTN/ChirpStack neu eintragen).
+
 ## Neu in 1.19.0 – Zigbee-Funkstrecke (ESP32-C6)
 
-Werte per Zigbee statt WLAN senden – wie die LoRa-Funkstrecke, aber mit 2,4-GHz-Zigbee auf dem eingebauten Funk des ESP32-C6. **Vorbereitet und kompiliert, aber noch nicht auf echter Hardware erprobt.**
+Werte per Zigbee statt WLAN senden – wie die LoRa-Funkstrecke, aber mit 2,4-GHz-Zigbee auf dem eingebauten Funk des ESP32-C6. **Ab 1.19.1 auf zwei Nesso N1 im Test** (siehe oben).
 
 - **Sender** (Bau `…-zs`, Zigbee-Endgerät): misst, funkt seine Werte als MDP-Pakete (dasselbe Format wie über LoRaWAN) an den Empfänger, braucht kein WLAN. Neuer Strom-Modus **4 „Akkubetrieb – nur Zigbee“**: aufwachen, dem Netz aus dem Speicher wieder beitreten, senden, schlafen. Nach dem Einschalten bleibt die Weboberfläche 5 Minuten erreichbar.
 - **Empfänger** (Bau `…-zr`, Zigbee-Koordinator, am Netzteil): nimmt die Pakete an und reicht sie per WLAN an machsdir.io weiter. Für wenige Sender gedacht (bis etwa 10), weil WLAN und Zigbee sich den Funk teilen.
@@ -112,7 +122,13 @@ Zwei verbreitete Boards, die für Akkubetrieb gebaut sind (Tiefschlaf laut Herst
 - Die Statusmeldung (Port 12) trägt jetzt zusätzlich den Strom-Modus (ein Byte nach dem Neustartgrund; ältere Decoder ignorieren es). Ändern sich Intervall oder Strom-Modus, geht gleich mit dem nächsten Senden ein neuer Status raus – auch im Tiefschlaf (zuletzt gemeldete Werte im RTC-Speicher).
 - Formatter für TTN/ChirpStack: Feld `power` (auto, full, battery, ble).
 
-## Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku
+## Ältere Versionen
+
+<!-- aeltere-versionen:start -->
+<details>
+<summary>Frühere Versionen aufklappen (55)</summary>
+
+### Neu in 1.18.36 – Funkstrecke: Sender schlafen auf Akku
 
 - **Tiefschlaf für Sender der LoRa-Funkstrecke:** Bisher blieb ein Sender dauernd wach (Funkchip auf Empfang, ESP32 an). Jetzt schläft er zwischen den Messungen, wenn Strom „Akkubetrieb“ gewählt ist – oder bei „automatisch“, sobald die Ladestandsanzeige Akkubetrieb meldet (Nesso N1).
   - Nach dem Aufwachen: messen, Werte funken, 2,5 s zuhören (in dieser Zeit schickt der Empfänger neue Einstellungen), weiterschlafen – ganz ohne WLAN.
@@ -122,12 +138,6 @@ Zwei verbreitete Boards, die für Akkubetrieb gebaut sind (Tiefschlaf laut Herst
   - Nach dem Einschalten bleibt der Sender wie bisher 5 Minuten wach (Einrichtung).
 - **Grenzen:** Ein Repeater muss dauernd zuhören und schläft nie. Mit Ausgängen oder eigenem WLAN schläft ein Sender ebenfalls nicht. Was in der Schlafzeit an ihn gefunkt wird (Kurznachrichten, „Werte anfordern“), kommt nicht an.
 - Weboberfläche: Hinweis zum Akkubetrieb passend für Sender der Funkstrecke und für den Nesso.
-
-## Ältere Versionen
-
-<!-- aeltere-versionen:start -->
-<details>
-<summary>Frühere Versionen aufklappen (54)</summary>
 
 ### Neu in 1.18.35 – Tiefschlaf: Sensoren schlafen mit, Nesso schläft auf Akku von selbst
 

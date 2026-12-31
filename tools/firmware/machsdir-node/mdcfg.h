@@ -33,19 +33,26 @@ static void (*extra)(JsonObject) = nullptr;
 // Optional: jedes empfangene Byte zusätzlich weitergeben (Improv Serial für „Im Browser installieren“)
 static void (*onByte)(uint8_t) = nullptr;
 
+// UART0 zusätzlich zu USB-CDC. 1.19.1: nicht auf dem Nesso N1 – dort liegen UART0-TX/RX (GPIO 16/17) auf den
+// Display-Leitungen DC/CS. Ab Core 3.3 holte Serial0.begin() die Pins zurück: Display blieb schwarz.
+#if defined(ARDUINO_ARCH_ESP32) && ARDUINO_USB_CDC_ON_BOOT && !defined(MD_NESSO)
+#define MD_UART0 1
+#else
+#define MD_UART0 0
+#endif
 // Ausgabe auf allen seriellen Wegen (USB-CDC und UART, je nach Board)
 class Dual : public Print {
  public:
   size_t write(uint8_t c) override {
     Serial.write(c);
-#if defined(ARDUINO_ARCH_ESP32) && ARDUINO_USB_CDC_ON_BOOT
+#if MD_UART0
     Serial0.write(c);
 #endif
     return 1;
   }
   size_t write(const uint8_t* b, size_t n) override {
     Serial.write(b, n);
-#if defined(ARDUINO_ARCH_ESP32) && ARDUINO_USB_CDC_ON_BOOT
+#if MD_UART0
     Serial0.write(b, n);
 #endif
     return n;
@@ -74,7 +81,7 @@ static void begin(Field* f, size_t n, const char* fw, const char* board) {
   Serial.setRxBufferSize(4096);
 #endif
   Serial.begin(115200);
-#if defined(ARDUINO_ARCH_ESP32) && ARDUINO_USB_CDC_ON_BOOT
+#if MD_UART0
   Serial0.setRxBufferSize(4096);
   Serial0.begin(115200);
 #endif
@@ -155,7 +162,7 @@ static void read(Stream& in, String& buf) {
 static void poll() {
   static String a;
   read(Serial, a);
-#if defined(ARDUINO_ARCH_ESP32) && ARDUINO_USB_CDC_ON_BOOT
+#if MD_UART0
   static String b;
   read(Serial0, b);
 #endif

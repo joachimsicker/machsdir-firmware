@@ -261,6 +261,7 @@ static void state(JsonObject o) {
   if (ok && Zigbee.connected()) o["channel"] = esp_zb_get_current_channel();
   if (ROLE == 2) o["open_s"] = openUntil > millis() ? (openUntil - millis()) / 1000 : 0;
   if (lastErr.length()) o["error"] = lastErr;
+  else if (cMode && !ok) o["wait"] = true;  // startet erst ohne Einrichtungs-WLAN (Empfänger: im WLAN)
 }
 
 }  // namespace zb

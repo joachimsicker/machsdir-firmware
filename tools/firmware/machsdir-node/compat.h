@@ -8,7 +8,23 @@
 
 #if defined(ARDUINO_ARCH_ESP32)
 #include <Preferences.h>
-static inline uint64_t md_chip_id() { return ESP.getEfuseMac(); }
+#include <esp_mac.h>
+// MAC des Chips (6 Byte, wie aufgedruckt, Byte 0 im untersten Byte). Chips mit Zigbee/Thread-Funk (C6, C5, H2) liefern
+// die Werks-MAC als EUI-64 mit FF FE in der Mitte (8 Byte) – bis 1.19.0 ergab das Kennungen wie „machsdir-fffe15“,
+// gleich für alle Boards einer Charge (auch LoRa-Kennung und DevEUI des Nesso N1). Ab 1.19.1 auf 6 Byte zurückgeführt.
+static inline uint64_t md_chip_id() {
+  uint8_t m[8] = {0};
+  esp_efuse_mac_get_default(m);
+#if CONFIG_SOC_IEEE802154_SUPPORTED
+  if (m[3] == 0xFF && m[4] == 0xFE) {
+    m[3] = m[5]; m[4] = m[6]; m[5] = m[7];
+    m[6] = m[7] = 0;
+  }
+#endif
+  uint64_t v = 0;
+  for (int i = 5; i >= 0; i--) v = (v << 8) | m[i];
+  return v;
+}
 static inline void md_restart() { ESP.restart(); }
 static inline int md_adc_mv(int pin) { return (int)analogReadMilliVolts(pin); }
 static inline void md_adc_begin() {}

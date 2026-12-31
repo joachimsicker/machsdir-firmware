@@ -100,8 +100,11 @@ static JsonArray fill(JsonObject o, bool local = false) {
 #endif
   add(has, "usb");
   if (local) {
-    uint8_t m[6] = {0};
+    uint8_t m[8] = {0};   // C6/C5: 8 Byte (EUI-64) – mit 6 Byte lief der Puffer über
     esp_efuse_mac_get_default(m);
+#if CONFIG_SOC_IEEE802154_SUPPORTED
+    if (m[3] == 0xFF && m[4] == 0xFE) { m[3] = m[5]; m[4] = m[6]; m[5] = m[7]; }
+#endif
     char b[18];
     snprintf(b, sizeof b, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
     o["mac"] = b;
