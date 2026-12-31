@@ -1,5 +1,5 @@
 {
-  "name": "machsdir.io Firmware (DFRobot FireBeetle 2 ESP32-E)",
+  "name": "machsdir.io Firmware (FireBeetle 2 ESP32-E)",
   "version": "1.9.0",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
