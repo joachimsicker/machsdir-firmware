@@ -103,6 +103,10 @@ jobs:
           # Akku-Boards mit ESP32-C6 (1.18.38): eigene Standard-Pins, XIAO mit Antennenschalter, FireBeetle mit Akkumessung
           node xiao-c6    "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_C6"
           node fb-c6      "esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_FB_C6"
+          # Weitere Seeed-XIAO- und FireBeetle-Boards (1.18.39)
+          node xiao-s3    "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_S3"
+          node xiao-c3    "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_XIAO_C3"
+          node fb-e       "esp32:esp32:esp32:PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_FB_E"
           # Olimex ESP32-POE-ISO: ESP32 mit Ethernet (LAN8720)
           node poe        "esp32:esp32:esp32:PartitionScheme=huge_app" "--build-property compiler.cpp.extra_flags=-DMD_POE"
           # WT32-ETH01: ESP32 mit Ethernet (LAN8720, Takt vom Oszillator an GPIO 0)
@@ -159,6 +163,8 @@ jobs:
           # Mit PSRAM (viele C5-Module haben 4 oder 8 MB); geht das nicht, ohne
           arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app,PSRAM=enabled" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node \
             || { echo "::warning title=machsdir Sensor c5 ohne PSRAM::Bau mit PSRAM ging nicht – ohne PSRAM gebaut"; arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --export-binaries --output-dir out/node-c5 tools/firmware/machsdir-node; }
+          # Seeed XIAO ESP32-C5 (1.18.39): ohne PSRAM, eigene Pins und Akkumessung
+          arduino-cli compile --fqbn "esp32:esp32:esp32c5:CDCOnBoot=cdc,PartitionScheme=huge_app" --build-property "compiler.cpp.extra_flags=-DMD_XIAO_C5" --export-binaries --output-dir out/node-xiao-c5 tools/firmware/machsdir-node
           EOS
 
       - name: Aufräumen (ESP32)
@@ -174,7 +180,7 @@ jobs:
           # Einzelteile für „Im Browser installieren“: Bootloader, Partitionstabelle, boot_app0 und Programm.
           # Der Bereich mit den Einstellungen (NVS, 0x9000) bleibt so bei einem Update erhalten – das Gesamtabbild
           # (.merged.bin) würde ihn überschreiben. Es liegt nur noch zum Herunterladen bei (esptool, eigene Werkzeuge).
-          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso xiao-c6 fb-c6 poe wt32; do
+          for f in esp32 s3 s2 c3 c5 c6 p4 heltec nano-esp32 nesso xiao-c6 fb-c6 xiao-s3 xiao-c3 xiao-c5 fb-e poe wt32; do
             d=out/node-$f
             [ -f $d/machsdir-node.ino.merged.bin ] && cp $d/machsdir-node.ino.merged.bin fw/machsdir-node-$f.bin
             [ -f $d/machsdir-node.ino.bin ] && cp $d/machsdir-node.ino.bin fw/machsdir-node-$f.app.bin
